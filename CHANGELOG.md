@@ -5,6 +5,22 @@ first. A new section here, merged to `main`, is a release: CI tags it
 `vX.Y.Z` and pushes the image to `ghcr.io/opensi-health/opensi-health` as
 `:vX.Y.Z` and `:latest`.
 
+## v0.1.38 (2026-12-26)
+
+### Changed
+
+- **A sponsor's sign goes up with nobody in between**, once it is sold (it is
+  still off). The sponsor types their website, and we check it in seconds, show
+  the sign with the logo found there, and ask for proof that the website is
+  theirs: a code by email to admin@, administrator@, webmaster@, hostmaster@ or
+  postmaster@ at its domain, or a line on the website or in its DNS. Then they
+  pay and it lights. PNG, JPEG, WebP and SVG logos are taken, and large ones are
+  made smaller in the browser. The website is checked again every day, and the
+  sign is dark while it fails or cannot be checked. After three dark days it
+  is over and the days left are paid back, the dark ones too when we could not
+  check it. A sponsor who is replaced, or who takes a sign back before it goes
+  up, is paid back by itself.
+
 ## v0.1.37 (2026-12-26)
 
 ### Fixed

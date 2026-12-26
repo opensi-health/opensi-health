@@ -301,7 +301,7 @@ func startJourney(t *testing.T) *journey {
 	}
 
 	harden(app, s, site, nil, nil)
-	j.acct.wire(app, s, d, st, holder, guard, site, j.eng, now)
+	j.acct.wire(app, s, d, st, holder, guard, site, j.eng, now, &uplink{})
 	site.Register(app)
 
 	api.New(api.Deps{

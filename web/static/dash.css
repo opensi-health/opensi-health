@@ -1026,6 +1026,6 @@ html[data-theme="dark"]:has(> body.app) { background: #0c1416; }
 /* the sponsors: a logo beside its name, and before a yes the logo large */
 .sp-who { display: flex; align-items: center; gap: 12px; } .sp-who > span { min-width: 0; } .sp-who img, .sp-look img { flex: none; border-radius: 22%; outline: 1px solid var(--line, rgba(128, 128, 128, .3)); outline-offset: -1px; }
 #price-form .fld { margin-bottom: 16px; } #signs td small, #refunds td small, #rest td small { display: block; }
-.sp-look { display: flex; align-items: center; gap: 16px; margin-bottom: 16px; } .sp-checks { margin: 8px 0 16px; padding-left: 20px; list-style: disc; } .sp-checks li { margin: 4px 0; } .sp-switch { display: grid; gap: 12px; justify-items: start; margin-top: 24px; padding: 16px; }
+#asks > .help { padding: 0 24px 8px; } .sp-look { display: flex; align-items: center; gap: 16px; margin-bottom: 16px; } .sp-checks { margin: 8px 0 16px; padding-left: 20px; list-style: disc; } .sp-checks li { margin: 4px 0; } .sp-switch { display: grid; gap: 12px; justify-items: start; margin-top: 24px; padding: 16px; }
 /* A website can be 300 characters with no place to break. */
 .app #asks td a { overflow-wrap: anywhere; } @media (min-width: 720px) { .app #asks .row-acts { flex-wrap: wrap; } }

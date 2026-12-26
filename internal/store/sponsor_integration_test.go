@@ -30,14 +30,18 @@ func TestSponsorsOnRealMySQL(t *testing.T) {
 
 	id, err := st.AddSponsorOrder(ctx, SponsorOrder{
 		Token: "0123456789abcdef0123456789abcdef01234567", Name: "Zoë & Söhne 株式会社", URL: "https://acme.com", Email: "ann@acme.com", LogoID: "0123456789abcdef01234567",
-		Length: "month", Price: 9900, Currency: "USD", CreatedAt: now,
-	}, []byte("\x89PNG logo"), "asked")
+		Length: "month", Price: 9900, Currency: "USD", CreatedAt: now, ProofKey: "00112233445566778899aabbccddeeff", CheckedAt: now,
+	}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
 
+	sponsorProofs(ctx, t, st, id, now)
+
+	as := SponsorOrder{ID: id, Name: "Zoë & Söhne 株式会社", LogoID: "0123456789abcdef01234567", Proved: "hand"}
+
 	for i, want := range []bool{true, false} {
-		if ok, err := st.AnswerSponsor(ctx, id, SponsorApproved, "", "approved", now); err != nil || ok != want {
+		if ok, err := st.AnswerSponsor(ctx, as, SponsorApproved, "", "", now); err != nil || ok != want {
 			t.Fatalf("answer %d: %v %v", i+1, ok, err)
 		}
 	}
@@ -116,14 +120,59 @@ func TestSponsorsOnRealMySQL(t *testing.T) {
 
 		return SponsorChange{
 			Orders: []SponsorOrder{o}, Mails: []SponsorMail{{OrderID: id, Kind: "replaced"}},
-			Refunds: []SponsorRefund{{Payment: b.Payments[0].ID, OrderID: id, Why: "replaced", Unused: 20, Of: 30, Amount: 7854, Currency: "USD"}},
+			Refunds: []SponsorRefund{{Payment: b.Payments[0].ID, OrderID: id, Why: "replaced", Unused: 20, Of: 30, Amount: 7854, Currency: "USD", NextAt: cut.Add(time.Hour)}},
+		}, nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	// One that is owed can be dropped, and one that is on its way undoes the
+	// change that drops it.
+	drop := func(state string) error {
+		if _, err := db.ExecContext(ctx, `UPDATE sponsor_refunds SET state = ?`, state); err != nil {
+			t.Fatal(err)
+		}
+
+		_, err := st.ChangeSponsors(ctx, id, nil, cut, func(b SponsorBook) (SponsorChange, error) {
+			o := b.Orders[0]
+			o.CutAt, o.CutWhy = time.Time{}, ""
+
+			return SponsorChange{Orders: []SponsorOrder{o}, Dropped: []uint64{b.Refunds[0].ID}}, nil
+		})
+
+		return err
+	}
+
+	if err := drop(RefundAsked); err == nil {
+		t.Fatal("a refund that is on its way was dropped")
+	}
+
+	if o, _, err := st.SponsorOrder(ctx, id); err != nil || !o.CutAt.Equal(cut) {
+		t.Fatalf("the sign stays though its money went back: %+v, %v", o, err)
+	}
+
+	if err := drop(RefundOwed); err != nil {
+		t.Fatal(err)
+	}
+
+	if o, _, err := st.SponsorOrder(ctx, id); err != nil || !o.CutAt.IsZero() {
+		t.Fatalf("the sign does not stay: %+v, %v", o, err)
+	}
+
+	if _, err := st.ChangeSponsors(ctx, id, nil, cut, func(b SponsorBook) (SponsorChange, error) {
+		o := b.Orders[0]
+		o.CutAt, o.CutWhy = cut, "replaced"
+
+		return SponsorChange{
+			Orders:  []SponsorOrder{o},
+			Refunds: []SponsorRefund{{Payment: b.Payments[0].ID, OrderID: id, Why: "replaced", Unused: 20, Of: 30, Amount: 7854, Currency: "USD", NextAt: cut.Add(time.Hour)}},
 		}, nil
 	}); err != nil {
 		t.Fatal(err)
 	}
 
 	owed, err := st.OpenSponsorRefunds(ctx)
-	if err != nil || len(owed) != 1 || owed[0].State != RefundOwed || owed[0].Amount != 7854 || owed[0].Unused != 20 {
+	if err != nil || len(owed) != 1 || owed[0].State != RefundOwed || owed[0].Amount != 7854 || owed[0].Unused != 20 || !owed[0].NextAt.Equal(cut.Add(time.Hour)) {
 		t.Fatalf("owed is %+v, %v", owed, err)
 	}
 
@@ -157,6 +206,20 @@ func TestSponsorsOnRealMySQL(t *testing.T) {
 		t.Fatalf("the refund reads back as %+v of %+v, %v %v", r, p, ok, err)
 	}
 
+	// It could not be sent, and is tried again later.
+	r.State, r.Tries, r.NextAt = RefundOwed, 1, cut.Add(time.Hour)
+	if ok, err := st.MoveSponsorRefund(ctx, r, []string{RefundAsked, RefundSent}, "", cut); err != nil || !ok {
+		t.Fatal(ok, err)
+	}
+
+	if open, err := st.OpenSponsorRefunds(ctx); err != nil || len(open) != 1 || open[0].Tries != 1 || !open[0].NextAt.Equal(cut.Add(time.Hour)) {
+		t.Fatalf("%+v, %v", open, err)
+	}
+
+	if ok, err := st.PressSponsorRefund(ctx, r.ID, cut); err != nil || !ok {
+		t.Fatal(ok, err)
+	}
+
 	r.State, r.RefundID, r.DoneAt = RefundDone, "ref_1", cut
 	for i, want := range []bool{true, false} {
 		if ok, err := st.MoveSponsorRefund(ctx, r, []string{RefundAsked, RefundSent}, "refunded", cut); err != nil || ok != want {
@@ -166,6 +229,12 @@ func TestSponsorsOnRealMySQL(t *testing.T) {
 
 	if left, err := st.OpenSponsorRefunds(ctx); err != nil || len(left) != 0 {
 		t.Fatalf("still owed: %+v, %v", left, err)
+	}
+
+	for range 2 {
+		if err := st.OwedSponsorMail(ctx, id, "lit", cut); err != nil {
+			t.Fatal(err)
+		}
 	}
 
 	mails, err := st.SponsorMailsDue(ctx, 50)
@@ -178,19 +247,19 @@ func TestSponsorsOnRealMySQL(t *testing.T) {
 		kinds += m.Kind + " "
 	}
 
-	if kinds != "approved paid replaced refunded asked " {
+	if kinds != "closed paid replaced refunded lit " {
 		t.Fatalf("emails owed: %s", kinds)
 	}
 
 	// An ask that nobody paid for is deleted in time; a sale never is.
 	if _, err := st.AddSponsorOrder(ctx, SponsorOrder{
 		Token: "1123456789abcdef0123456789abcdef01234567", Name: "Later", URL: "https://later.dev", Email: "b@later.dev", LogoID: "1123456789abcdef01234567", Length: "week", Price: 2900, Currency: "USD", CreatedAt: now,
-	}, []byte("x"), "asked"); err != nil {
+	}, []byte("x")); err != nil {
 		t.Fatal(err)
 	}
 
 	// One that was asked long ago and approved just now can still be paid.
-	if ok, err := st.AnswerSponsor(ctx, id+1, SponsorApproved, "", "approved", now.AddDate(1, 0, 0)); err != nil || !ok {
+	if ok, err := st.AnswerSponsor(ctx, SponsorOrder{ID: id + 1, Name: "Later", LogoID: "1123456789abcdef01234567"}, SponsorApproved, "", "approved", now.AddDate(1, 0, 0)); err != nil || !ok {
 		t.Fatal(ok, err)
 	}
 
@@ -204,6 +273,147 @@ func TestSponsorsOnRealMySQL(t *testing.T) {
 
 	if all, err := st.SponsorOrders(ctx, 10); err != nil || len(all) != 1 || all[0].ID != id {
 		t.Fatalf("left are %+v, %v", all, err)
+	}
+}
+
+// sponsorProofs walks an ask through its code, its logo and the looks at its
+// website.
+func sponsorProofs(ctx context.Context, t *testing.T, st *Store, id uint64, now time.Time) {
+	t.Helper()
+
+	read := func() SponsorOrder {
+		o, ok, err := st.SponsorOrder(ctx, id)
+		if err != nil || !ok {
+			t.Fatal(ok, err)
+		}
+
+		return o
+	}
+
+	if o := read(); o.ProofKey != "00112233445566778899aabbccddeeff" || !o.CheckedAt.Equal(now) || o.Proved != "" {
+		t.Fatalf("it starts as %+v", o)
+	}
+
+	// Two codes are all it gets here, and the second takes the place of the first.
+	for i, want := range []bool{true, true, false} {
+		ok, err := st.NewSponsorCode(ctx, id, "bob@acme.com", "sum"+string(rune('1'+i)), now.Add(time.Hour), now, 10, 2)
+		if err != nil || ok != want {
+			t.Fatalf("code %d: %v %v", i+1, ok, err)
+		}
+	}
+
+	if o := read(); o.Code != "sum2" || o.Email != "bob@acme.com" || !o.CodeUntil.Equal(now.Add(time.Hour)) {
+		t.Fatalf("%+v", o)
+	}
+
+	// The tries are counted, from however many sides.
+	var (
+		wg   sync.WaitGroup
+		mu   sync.Mutex
+		good int
+	)
+
+	for range 12 {
+		wg.Go(func() {
+			ok, err := st.TrySponsorCode(ctx, id, 5)
+
+			mu.Lock()
+			defer mu.Unlock()
+
+			if err != nil {
+				t.Error(err)
+			}
+
+			if ok {
+				good++
+			}
+		})
+	}
+
+	wg.Wait()
+
+	if good != 5 {
+		t.Fatalf("%d tries", good)
+	}
+
+	// A code whose email failed is taken back, and counts for nothing when it
+	// surely did.
+	if err := st.DropSponsorCode(ctx, id, "another", true); err != nil || read().Code != "sum2" {
+		t.Fatalf("another code than the one it has: %v", err)
+	}
+
+	if err := st.DropSponsorCode(ctx, id, "sum2", true); err != nil || read().Code != "" || !read().CodeUntil.IsZero() {
+		t.Fatalf("dropped: %v", err)
+	}
+
+	if ok, err := st.NewSponsorCode(ctx, id, "bob@acme.com", "sum3", now.Add(time.Hour), now, 10, 2); err != nil || !ok {
+		t.Fatalf("the code after one that did not go out: %v %v", ok, err)
+	}
+
+	// Saved twice with nothing new in it, which MySQL counts as no row. An
+	// address and a proof are not saved this way.
+	o := read()
+	o.Proved, o.LogoID, o.URL, o.Email = "email", "0123456789abcdef01234567", "https://victim.example", "x@victim.example"
+
+	for i := range 2 {
+		if ok, err := st.SaveSponsorAsk(ctx, o, []byte("\x89PNG logo")); err != nil || !ok {
+			t.Fatalf("save %d: %v %v", i+1, ok, err)
+		}
+	}
+
+	if got := read(); got.URL == o.URL || got.Email == o.Email || got.Proved != "" || got.LogoID != o.LogoID {
+		t.Fatalf("what did not pass was saved: %+v", got)
+	}
+
+	// It is approved once, with what was checked, and only with the logo that was.
+	o = read()
+	o.Proved, o.LogoID = "email", "another"
+
+	if ok, err := st.ApproveSponsorAsk(ctx, o, nil, now); err != nil || ok {
+		t.Fatalf("approved with a logo that nobody checked: %v %v", ok, err)
+	}
+
+	o.LogoID = read().LogoID
+
+	for i, want := range []bool{true, false} {
+		if ok, err := st.ApproveSponsorAsk(ctx, o, nil, now); err != nil || ok != want {
+			t.Fatalf("approve %d: %v %v", i+1, ok, err)
+		}
+	}
+
+	if _, err := st.DB.ExecContext(ctx, `UPDATE sponsor_orders SET state = ?, answered_at = NULL WHERE id = ?`, SponsorAsked, id); err != nil {
+		t.Fatal(err)
+	}
+
+	was := o.CheckedAt
+	o.CheckedAt, o.FailedAt, o.FailedWhy, o.DarkAt, o.Unsure = now.Add(time.Hour), now, "It doesn’t open.", now, 3
+
+	for i, want := range []bool{true, false} {
+		if ok, err := st.SaveSponsorCheck(ctx, o, was, ""); err != nil || ok != want {
+			t.Fatalf("check %d: %v %v", i+1, ok, err)
+		}
+	}
+
+	// A website that is closed is told of once from when it failed.
+	for i, since := range []time.Time{now, now, now.Add(9 * time.Hour)} {
+		was, o.CheckedAt, o.FailedAt = o.CheckedAt, now.Add(time.Duration(10+i)*time.Hour), since
+		if ok, err := st.SaveSponsorCheck(ctx, o, was, "closed"); err != nil || !ok {
+			t.Fatalf("closed %d: %v %v", i+1, ok, err)
+		}
+	}
+
+	var told int
+	if err := st.DB.QueryRowContext(ctx, `SELECT COUNT(*) FROM sponsor_mails WHERE order_id = ? AND kind = 'closed'`, id).Scan(&told); err != nil || told != 1 {
+		t.Fatalf("%d emails that it is closed, %v", told, err)
+	}
+
+	was, o.CheckedAt, o.FailedAt = o.CheckedAt, now.Add(20*time.Hour), now
+	if _, err := st.SaveSponsorCheck(ctx, o, was, ""); err != nil {
+		t.Fatal(err)
+	}
+
+	if got := read(); got.FailedWhy != o.FailedWhy || !got.DarkAt.Equal(now) || !got.FailedAt.Equal(now) || got.Proved != "email" || got.Unsure != 3 {
+		t.Fatalf("%+v", got)
 	}
 }
 

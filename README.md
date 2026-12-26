@@ -638,8 +638,10 @@ One company at a time can pay for a lit sign with its logo in the city on the
 home page, at `/sponsor`. It is there once `DODO_PRODUCT_SPONSOR` names a
 one-time product at Dodo Payments with "Pay what you want" on, tax not included,
 and the webhook also sends `payment.succeeded`, `refund.succeeded` and
-`refund.failed`. An operator looks at each ask on `/admin/sponsors`, where the
-prices, the refunds and the switch for all of it are too.
+`refund.failed`. Nobody has to say yes: the site checks the sponsor's website,
+logo and right to speak for it, and refunds go out by themselves. Each sign that
+goes up is reported to `CONTACT_EMAIL`, and `/admin/sponsors` takes it down. The
+prices and the switch for all of it are there too.
 
 ### Launch day
 

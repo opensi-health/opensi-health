@@ -257,7 +257,7 @@ func (a *accounts) leftOut(st *store.Store) func(ctx *gofr.Context) int {
 }
 
 func (a *accounts) wire(app *gofr.App, s settings, d account.Deps, st *store.Store, holder *config.Holder, guard *sched.Guard, site *web.Web,
-	eng *engine.Engine, now func() time.Time) {
+	eng *engine.Engine, now func() time.Time, up *uplink) {
 	a.st, a.eng, a.holder, a.log = st, eng, holder, app.Logger()
 
 	d.BaseURL = s.baseURL
@@ -335,7 +335,7 @@ func (a *accounts) wire(app *gofr.App, s settings, d account.Deps, st *store.Sto
 	a.h = account.NewHandlers(d)
 	a.h.Register(app)
 	a.wireOwners(app, holder)
-	a.wireSponsors(app, holder, site)
+	a.wireSponsors(app, s, holder, site, up)
 
 	opts := notify.Options{
 		BaseURL: s.baseURL, Logger: app.Logger(), Now: now,
@@ -366,7 +366,7 @@ func (a *accounts) wire(app *gofr.App, s settings, d account.Deps, st *store.Sto
 	}
 
 	if a.sponsors != nil {
-		a.sponsors.Budget = a.disp.TakeLetter
+		a.sponsors.Budget, a.sponsors.CodeBudget = a.disp.TakeLetter, a.disp.TakeCode
 	}
 
 	a.letters = account.NewLetters(a.h, st, app.Config.Get("CONTACT_EMAIL"), web.IssueKind)

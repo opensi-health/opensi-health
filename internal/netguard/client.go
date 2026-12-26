@@ -99,6 +99,11 @@ type Answer struct {
 	Challenged bool
 	// Type is the answer's media type.
 	Type string
+	// Next is where a redirect leads that was not followed: https and a public
+	// name, or empty. It holds what the site wrote, a query too.
+	Next string
+	// At is the address of the last answer, where a redirect was followed.
+	At string
 }
 
 // Verdict is what an answer says about whether a website responds.
@@ -331,7 +336,7 @@ func (c *Client) Resolve(ctx context.Context, address string) Reason {
 }
 
 // Get asks one address once. It returns no error: every outcome is an Answer,
-// and none of its fields but Host and Body holds anything of the address.
+// and none of its fields but Host, Body, Next and At holds anything of the address.
 // A query is allowed here, for our own lookups and rows stored earlier.
 func (c *Client) Get(ctx context.Context, address string, ask Ask) Answer {
 	parent := ctx
@@ -352,6 +357,7 @@ func (c *Client) Get(ctx context.Context, address string, ask Ask) Answer {
 	}
 
 	home, _ := Domain(host)
+	at := ""
 
 	for follow := min(ask.Follow, MaxFollow); ; follow-- {
 		u.Host, u.Fragment, u.RawFragment = host, "", ""
@@ -363,16 +369,19 @@ func (c *Client) Get(ctx context.Context, address string, ask Ask) Answer {
 
 		a := Answer{
 			Code: resp.StatusCode, Took: time.Since(start), Host: host,
-			Challenged: resp.Header.Get("Cf-Mitigated") != "", Type: resp.Header.Get("Content-Type"),
+			At: at, Challenged: resp.Header.Get("Cf-Mitigated") != "", Type: resp.Header.Get("Content-Type"),
 		}
 
-		if follow > 0 {
-			if next, nextHost, ok := c.next(u, resp, home); ok {
+		if next, nextHost, ok := c.next(u, resp); ok {
+			if d, _ := Domain(nextHost); follow > 0 && d == home {
 				_ = resp.Body.Close()
-				u, host = next, nextHost
+				u, host, at = next, nextHost, next.String()
 
 				continue
 			}
+
+			next.Host = nextHost
+			a.Next = next.String()
 		}
 
 		return read(parent, resp, a, ask.Body)
@@ -396,9 +405,10 @@ func (c *Client) send(ctx context.Context, u *url.URL, accept string) (*http.Res
 	return c.rt.RoundTrip(req)
 }
 
-// next is where a redirect leads, if it may be followed: https on port 443,
-// a public name, and the registered domain first asked.
-func (c *Client) next(from *url.URL, resp *http.Response, home string) (*url.URL, string, bool) {
+// next is where a redirect leads, if that can be asked at all: https on port
+// 443 and a public name. Get follows it only inside the registered domain that
+// was asked first.
+func (c *Client) next(from *url.URL, resp *http.Response) (*url.URL, string, bool) {
 	switch resp.StatusCode {
 	case http.StatusMovedPermanently, http.StatusFound, http.StatusSeeOther,
 		http.StatusTemporaryRedirect, http.StatusPermanentRedirect:
@@ -413,10 +423,6 @@ func (c *Client) next(from *url.URL, resp *http.Response, home string) (*url.URL
 
 	host, err := checkHost(to, c.o.Own)
 	if err != nil {
-		return nil, "", false
-	}
-
-	if d, _ := Domain(host); d != home {
 		return nil, "", false
 	}
 

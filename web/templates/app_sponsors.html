@@ -6,37 +6,39 @@
 {{if not .Set.On}}<p class="help" id="sp-off">It is off. The home page shows no sign and no button, and the page about it answers “not found”.</p>
 {{else if not .Product}}<p class="help" id="sp-unset">Nobody sees it yet: DODO_PRODUCT_SPONSOR is not set, or Dodo Payments is not. It has to name a product at Dodo that is paid once and lets the buyer name the price.</p>
 {{else if .Tests}}<p class="help" id="sp-test">Dodo Payments is in test mode: only operators see the button, the page and a sign that was paid with a test card.</p>{{end}}
-{{if not .Mail}}<p class="help">No email leaves this site, so tell the sponsors yourself what became of their ask.</p>{{end}}
+{{if not .Mail}}<p class="help">No email leaves this site, so a sponsor gets no code: they have to put the line on their website.</p>{{end}}
 
 <div class="stats">
 <div class="pane stat" id="sp-prices"><span class="k">1 week</span><span class="v">{{.Week}}</span><span class="k">1 month {{.Month}}</span></div>
 <div class="pane stat"><span class="k">Secured week</span><span class="v">{{.Secured}}</span><span class="k">{{.Secure}} on top of a week, or to secure a sign that is up</span></div>
-<div class="pane stat" id="sp-owed"><span class="k">Owed back</span><span class="v">{{if .Owed}}{{.Owed}}{{else}}Nothing{{end}}</span><span class="k">{{if .Owed}}Nothing is sent by itself: press the refund below{{else}}No refund waits{{end}}</span></div>
+<div class="pane stat" id="sp-owed"><span class="k">Owed back</span><span class="v">{{if .Owed}}{{.Owed}}{{else}}Nothing{{end}}</span><span class="k">{{if .Owed}}It goes out by itself. What didn’t go through waits for you below{{else}}No refund waits{{end}}</span></div>
 </div>
 
-<section class="pane acts-row" id="asks" aria-labelledby="asks-h"><div class="pane-h"><h2 id="asks-h">Waiting for your answer</h2><span class="sub">{{len .Asked}}</span></div>
-{{if .Asked}}<div class="tw"><table class="t st"><thead><tr><th scope="col">Sponsor</th><th scope="col">Website</th><th scope="col">Wants</th><th scope="col">Asked</th><th scope="col" class="r"><span class="sr">Actions</span></th></tr></thead><tbody>
-{{range .Asked}}<tr><td data-l="Sponsor" class="what"><span class="sp-who"><img src="{{.Logo}}" width="56" height="56" alt="Logo of {{.Name}}"><span><b>{{.Name}}</b>{{if .Test}} <span class="badge">Test</span>{{end}}<small class="break-words">{{.Email}}</small></span></span></td>
-<td data-l="Website"><a class="break-words" href="{{.URL}}" target="_blank" rel="noopener noreferrer nofollow">{{.URL}}</a>{{with .Listed}}<small class="err">We track {{.}}: turn it down</small>{{end}}</td>
-<td data-l="Wants" class="what">{{.Length}}<small>{{.Price}}</small></td><td data-l="Asked" class="sub">{{.Asked}}</td>
-<td class="r"><div class="row-acts">{{if not .Listed}}<a class="bt bt-p bt-sm" href="{{$path}}?do=approve&amp;id={{.ID}}" aria-label="Approve {{.Name}}">Approve</a>{{end}}<a class="bt bt-d bt-sm" href="{{$path}}?do=refuse&amp;id={{.ID}}" aria-label="Turn down {{.Name}}">Turn down</a></div></td></tr>
-{{end}}</tbody></table></div>
-{{else}}<div class="blank"><span class="ic">{{icon "tag"}}</span><h3>Nobody is waiting</h3><p>An ask from the page about the sign shows here.</p></div>{{end}}</section>
-
-{{if .Signs}}<section class="pane" id="signs" aria-labelledby="signs-h"><div class="pane-h"><h2 id="signs-h">Up and coming</h2></div>
-<div class="tw"><table class="t st"><thead><tr><th scope="col">Sponsor</th><th scope="col">State</th><th scope="col">Days (UTC)</th><th scope="col">Bought</th><th scope="col" class="r"><span class="sr">Actions</span></th></tr></thead><tbody>
+<section class="pane" id="signs" aria-labelledby="signs-h"><div class="pane-h"><h2 id="signs-h">Up and coming</h2></div>
+{{if .Signs}}<div class="tw"><table class="t st"><thead><tr><th scope="col">Sponsor</th><th scope="col">State</th><th scope="col">Days (UTC)</th><th scope="col">Bought</th><th scope="col" class="r"><span class="sr">Actions</span></th></tr></thead><tbody>
 {{range .Signs}}<tr><td data-l="Sponsor" class="what"><span class="sp-who"><img src="{{.Logo}}" width="56" height="56" alt="Logo of {{.Name}}"><span><b>{{.Name}}</b>{{if .Test}} <span class="badge">Test</span>{{end}}<small class="break-words">{{.Email}}</small></span></span></td>
-<td data-l="State"><span class="pill {{if .Up}}pill-ok{{else}}pill-nodata{{end}}">{{if .Up}}{{dot "ok"}}{{else}}{{dot "nodata"}}{{end}}{{.State}}</span>{{if .Secured}}<small>Secured now</small>{{end}}{{with .Note}}<small>{{.}}</small>{{end}}</td>
+<td data-l="State"><span class="pill {{if and .Up (not .Dark)}}pill-ok{{else}}pill-nodata{{end}}">{{if and .Up (not .Dark)}}{{dot "ok"}}{{else}}{{dot "nodata"}}{{end}}{{if .Dark}}Dark for now{{else}}{{.State}}{{end}}</span>{{if .Secured}}<small>Secured now</small>{{end}}{{with .Note}}<small>{{.}}</small>{{end}}</td>
 <td data-l="Days (UTC)">{{.Days}}</td><td data-l="Bought" class="what">{{.Length}}<small>{{.Price}}</small></td>
 <td class="r"><div class="row-acts"><a class="bt bt-d bt-sm" href="{{$path}}?do=stop&amp;id={{.ID}}" aria-label="Take down {{.Name}}">Take down</a></div></td></tr>
-{{end}}</tbody></table></div></section>{{end}}
+{{end}}</tbody></table></div>
+{{else}}<div class="blank"><span class="ic">{{icon "tag"}}</span><h3>No sign is up or paid for</h3><p>One goes up by itself once its website and logo pass and it is paid.</p></div>{{end}}</section>
 
 {{if .Open}}<section class="pane acts-row" id="refunds" aria-labelledby="refunds-h"><div class="pane-h"><h2 id="refunds-h">Money owed back</h2></div>
 <div class="tw"><table class="t st"><thead><tr><th scope="col">Sponsor</th><th scope="col">Amount</th><th scope="col">Why</th><th scope="col">State</th><th scope="col">Dodo takes it until</th><th scope="col" class="r"><span class="sr">Actions</span></th></tr></thead><tbody>
 {{range .Open}}<tr><td data-l="Sponsor" class="what"><b>{{.Name}}</b><small class="mono break-words">{{.PaymentID}}</small></td><td data-l="Amount" class="what"><b>{{.Amount}}</b><small>{{.Unused}} of {{.Of}} not used</small></td><td data-l="Why">{{.Why}}</td>
 <td data-l="State">{{.State}}{{with .Note}} <small>{{.}}</small>{{end}}</td><td data-l="Dodo takes it until">{{.Until}}{{if .Late}}<small class="err">Over: pay it back another way</small>{{end}}</td>
-<td class="r"><div class="row-acts">{{if .Send}}<a class="bt bt-p bt-sm" href="{{$path}}?do=refund&amp;id={{.ID}}" aria-label="Refund {{.Name}}">Refund</a>{{end}}{{if .ByHand}}<a class="bt bt-s bt-sm" href="{{$path}}?do=byhand&amp;id={{.ID}}" aria-label="{{.Name}} was paid back another way">Paid another way</a>{{end}}{{if .Look}}<form method="post" action="{{$path}}"><input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="id" value="{{.ID}}"><button class="bt bt-s bt-sm" name="do" value="look" type="submit">Look again</button></form>{{end}}</div></td></tr>
+<td class="r"><div class="row-acts">{{if .Send}}<a class="bt bt-p bt-sm" href="{{$path}}?do=refund&amp;id={{.ID}}" aria-label="Try the refund of {{.Name}} again">Try again</a>{{end}}{{if .ByHand}}<a class="bt bt-s bt-sm" href="{{$path}}?do=byhand&amp;id={{.ID}}" aria-label="{{.Name}} was paid back another way">Paid another way</a>{{end}}{{if .Look}}<form method="post" action="{{$path}}"><input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="id" value="{{.ID}}"><button class="bt bt-s bt-sm" name="do" value="look" type="submit">Look again</button></form>{{end}}</div></td></tr>
 {{end}}</tbody></table></div></section>{{end}}
+
+{{if .Asked}}<section class="pane acts-row" id="asks" aria-labelledby="asks-h"><div class="pane-h"><h2 id="asks-h">Not finished yet</h2><span class="sub">{{len .Asked}}</span></div>
+<p class="help">Nothing here waits for you: each goes on once its sender has the logo and the proof. Say yes yourself only where a check is wrong.</p>
+<div class="tw"><table class="t st"><thead><tr><th scope="col">Sponsor</th><th scope="col">Website</th><th scope="col">Wants</th><th scope="col">Asked</th><th scope="col" class="r"><span class="sr">Actions</span></th></tr></thead><tbody>
+{{range .Asked}}<tr><td data-l="Sponsor" class="what"><span class="sp-who">{{with .Logo}}<img src="{{.}}" width="56" height="56" alt="">{{end}}<span><b>{{or .Name "No name yet"}}</b>{{if .Test}} <span class="badge">Test</span>{{end}}<small class="break-words">{{.Email}}</small></span></span></td>
+<td data-l="Website"><a class="break-words" href="{{.URL}}" target="_blank" rel="noopener noreferrer nofollow">{{.URL}}</a>{{with .Listed}}<small class="err">We track {{.}}: turn it down</small>{{end}}</td>
+<td data-l="Wants" class="what">{{.Length}}<small>{{.Price}}</small></td><td data-l="Asked" class="sub">{{.Asked}}</td>
+<td class="r"><div class="row-acts">{{if and (not .Listed) .Logo .Name}}<a class="bt bt-s bt-sm" href="{{$path}}?do=approve&amp;id={{.ID}}" aria-label="Approve {{.Name}}">Approve</a>{{end}}<a class="bt bt-d bt-sm" href="{{$path}}?do=refuse&amp;id={{.ID}}" aria-label="Turn down {{.Name}}">Turn down</a></div></td></tr>
+{{end}}</tbody></table></div>
+</section>{{end}}
 
 {{if .Closed}}<details class="pane" id="refunded"><summary class="pane-h"><h2>Paid back</h2><span class="sub">{{len .Closed}}</span></summary>
 <div class="tw"><table class="t st"><thead><tr><th scope="col">Sponsor</th><th scope="col">Amount</th><th scope="col">Why</th><th scope="col">State</th></tr></thead><tbody>
@@ -76,8 +78,8 @@
 <form class="drawer" method="post" action="{{$path}}">{{template "sp-head" (printf "Approve %s?" .Name)}}
 <div class="db"><input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="id" value="{{.ID}}">
 <div class="sp-look"><img src="{{.Logo}}" width="128" height="128" alt="Logo of {{.Name}}"><p><a class="break-words" href="{{.URL}}" target="_blank" rel="noopener noreferrer nofollow">{{.URL}}</a></p></div>
-<p>Look at these first:</p>
-<ul class="sp-checks"><li>The website works, and it is of this company or product.</li><li>We don’t track it. Only its website was compared with those we know, so look for its name too.</li><li>No gambling, adult content, crypto, scams or politics.</li><li>The logo is theirs, and no text ad.</li></ul>
+<p>You say yes in place of the checks, and they don’t look at this website again. Look at these first:</p>
+<ul class="sp-checks"><li>The website works, and it is of whoever asks. Nothing has shown that yet.</li><li>We don’t track it.</li><li>No gambling, adult content, crypto, scams or politics.</li><li>The logo is theirs, and no text ad.</li></ul>
 <p>They get an email with the price, {{.Price}} for {{.Length}}, and can pay for 14 days. The sign lights only once it is paid.</p></div>
 <div class="df"><a class="bt bt-g" href="{{$path}}">Cancel</a><button class="bt bt-p" type="submit" name="do" value="approve">Approve</button></div></form></div>{{end}}
 {{if eq $do "refuse"}}{{template "sp-drawer" dict "ID" "refuse"}}
@@ -89,7 +91,7 @@
 <form class="drawer" method="post" action="{{$path}}">{{template "sp-head" (printf "Take down %s?" .Name)}}
 <div class="db"><input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="id" value="{{.ID}}">
 <p>Its sign goes dark at once and can’t be lit again. {{if not .Up}}It isn’t up yet. {{end}}They get an email.{{if .Takes}} A sign that was to make room for it still goes dark on its date, and is still owed its unused days.{{end}}</p>
-<p><b>For a reason of ours:</b> every unused day is owed back. The amount shows here, and you press the refund.</p>
+<p><b>For a reason of ours:</b> every unused day is paid back, by itself within a minute or two.</p>
 <p><b>It broke the rules:</b> nothing is owed back.</p></div>
 <div class="df"><a class="bt bt-g" href="{{$path}}">Cancel</a><button class="bt bt-d" type="submit" name="do" value="broke">It broke the rules</button><button class="bt bt-p" type="submit" name="do" value="stop">Our reason, pay back</button></div></form></div>{{end}}
 {{end}}

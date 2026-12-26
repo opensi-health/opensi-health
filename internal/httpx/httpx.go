@@ -255,6 +255,9 @@ type Options struct {
 	Uploads []string
 	// UploadsOpen reports whether those paths take one now. nil means always.
 	UploadsOpen func() bool
+	// Unread lists the paths, whole, whose form is left unread while
+	// UploadsOpen says no: what is closed reads nothing that is sent to it.
+	Unread []string
 }
 
 // ForLog makes the request GoFr's request log reads hold no link secret and no
@@ -300,6 +303,10 @@ func Middleware(o Options) func(http.Handler) http.Handler {
 			e.req = r
 
 			if r.Body != nil && (r.Method == http.MethodPost || r.Method == http.MethodPut || r.Method == http.MethodPatch) {
+				if slices.Contains(o.Unread, r.URL.Path) && o.UploadsOpen != nil && !o.UploadsOpen() {
+					r.Body = http.NoBody
+				}
+
 				raw := false
 
 				for _, p := range o.RawBody {

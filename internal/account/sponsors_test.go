@@ -3,6 +3,7 @@ package account
 import (
 	"context"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/url"
 	"slices"
@@ -13,13 +14,15 @@ import (
 	"gofr.dev/pkg/gofr"
 
 	"github.com/opensi-health/opensi-health/internal/httpx"
+	"github.com/opensi-health/opensi-health/internal/netguard"
 	"github.com/opensi-health/opensi-health/internal/sponsor"
 	"github.com/opensi-health/opensi-health/internal/store"
 )
 
 const aDay = 24 * time.Hour
 
-// From the form to the last day: asked, approved, paid, lit, dark.
+// From a website to the last day, with nobody of ours in between: checked,
+// shown to be theirs, paid, lit, dark.
 func TestASponsorAsksPaysAndItsSignGoesDark(t *testing.T) {
 	r := newSponsorRig(t, DodoLive)
 
@@ -28,45 +31,53 @@ func TestASponsorAsksPaysAndItsSignGoesDark(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	for _, want := range []string{"Put your logo in the city", "$29", "$99", "$1,029", "and $1,000 more", "Paying never changes a status", "can be replaced", "Starts when you pay"} {
+	for _, want := range []string{"Put your logo in the city", "$29", "$99", "$1,029", "and $1,000 more", "Paying never changes a status", "can be replaced", "Starts when you pay",
+		"After three dark days it is over, and you get back the days that are left. When we could not check your website, you get back the dark days too."} {
 		if !strings.Contains(html(t, page), want) {
 			t.Errorf("the page lacks %q", want)
 		}
 	}
 
-	to, err := r.sends("", logoFile(t, 1))
+	r.web.site("acme.com", "Acme", "")
+
+	to, err := r.sends("", "url", "Acme.com/?ref=1")
 	if err != nil {
 		t.Fatal(err)
 	}
 
 	o := r.repo.orders[0]
-	if to != "redirect /sponsor/order?token="+o.Token || o.URL != "https://acme.com" || o.Price != 9900 || o.Currency != "USD" || o.Test {
+	if to != "redirect /sponsor/order?token="+o.Token || o.URL != "https://acme.com" || o.Name != "Acme" || o.Price != 9900 || o.Currency != "USD" || o.Test {
 		t.Fatalf("%s: %+v", to, o)
 	}
 
-	if p := r.order(o, ""); !strings.Contains(p, "We have your ask") || strings.Contains(p, "/sponsor/pay") {
-		t.Errorf("before the answer: %s", p)
+	if p := r.order(o, ""); !strings.Contains(p, "Your sign for acme.com") || !strings.Contains(p, "Code from the email") || strings.Contains(p, "/sponsor/pay") {
+		t.Errorf("before the rest: %s", p)
 	}
 
-	// The operators hear of it, and the address in the form gets nothing.
-	if m := r.letters(); len(m) != 1 || m[0].To != "hello@site.example" || !strings.Contains(m[0].Text, "acme[.]com") {
-		t.Errorf("mails %+v", m)
+	// The one email so far is the code. Nobody of ours is asked anything.
+	code := r.code()
+	if len(r.mail.sent) != 1 || r.mail.sent[0].To != "admin@acme.com" || r.mail.sent[0].Subject != "Your code for acme.com" || len(r.letters()) != 0 {
+		t.Errorf("mails %+v", r.mail.sent)
+	}
+
+	if strings.Contains(o.Code, code) || strings.Contains(r.order(o, ""), code) {
+		t.Error("the code stands somewhere else than in the email")
+	}
+
+	if _, why := r.follows("token=" + o.Token + "&shown=slot+now"); why == "" {
+		t.Error("it can be paid before it passed")
+	}
+
+	if to, err := r.rest(o, logoFile(t, 1), "code", strings.ToLower(code)); err != nil || to != "redirect /sponsor/order?token="+o.Token {
+		t.Fatalf("%s, %v", to, err)
+	}
+
+	if o = r.repo.orders[0]; o.State != store.SponsorApproved || o.Proved != "email" || o.LogoID == "" {
+		t.Fatalf("%+v", o)
 	}
 
 	if _, ok := r.s.Sign(false); ok {
 		t.Error("a sign is up before anybody paid")
-	}
-
-	if why := r.press("do", "approve", "id", "1"); why != "" {
-		t.Fatal(why)
-	}
-
-	if why := r.press("do", "approve", "id", "1"); !strings.Contains(why, "answered that one already") {
-		t.Errorf("approved twice: %q", why)
-	}
-
-	if m := r.letters(); len(m) != 1 || m[0].To != "ann@acme.com" || m[0].ReplyTo != "hello@site.example" || !strings.Contains(m[0].Text, "$99, before tax") || !strings.Contains(m[0].Text, o.Token) {
-		t.Errorf("mails %+v", m)
 	}
 
 	o = r.pays(r.repo.orders[0])
@@ -78,8 +89,20 @@ func TestASponsorAsksPaysAndItsSignGoesDark(t *testing.T) {
 		t.Errorf("the checkout asked for %v", got)
 	}
 
-	if m := r.letters(); len(m) != 1 || !strings.Contains(m[0].Text, "is lit") || !strings.Contains(m[0].Text, "can take the place") {
+	m := r.letters()
+	if len(m) != 2 || !strings.Contains(m[0].Text, "is lit") || !strings.Contains(m[0].Text, "can take the place") {
 		t.Errorf("mails %+v", m)
+	}
+
+	// The operators hear of it, with the way to take it down.
+	if m[1].To != "hello@site.example" || !strings.Contains(m[1].Text, "/admin/sponsors?do=stop&id=1") || !strings.Contains(m[1].Text, "acme[.]com") {
+		t.Errorf("the operators read %+v", m[1])
+	}
+
+	r.works()
+
+	if m := r.letters(); len(m) != 0 {
+		t.Errorf("told again: %+v", m)
 	}
 
 	r.later(30*aDay - time.Second)
@@ -101,60 +124,488 @@ func TestASponsorAsksPaysAndItsSignGoesDark(t *testing.T) {
 
 func TestWhatASponsorCantSend(t *testing.T) {
 	r := newSponsorRig(t, DodoLive)
-	logo := logoFile(t, 1)
+	r.web.site("acme.com", "Acme", "")
 
 	for name, c := range map[string]struct {
-		file []byte
 		kv   []string
 		want string
 	}{
-		"a service we track":       {logo, []string{"url", "https://www.acme-ai.com/x"}, "We track Acme AI"},
-		"an address without https": {logo, []string{"url", "http://acme.com"}, "https://"},
-		"a script":                 {logo, []string{"url", "javascript:alert(1)"}, "https://"},
-		"an address with a name":   {logo, []string{"url", "https://acme.com@evil.example"}, "https://"},
-		"a machine's address":      {logo, []string{"url", "https://127.0.0.1/"}, "https://"},
-		"a number for a host":      {logo, []string{"url", "https://acme.2130706433"}, "https://"},
-		"a local name":             {logo, []string{"url", "https://localhost"}, "https://"},
-		"a service with a dot":     {logo, []string{"url", "https://acme-ai.com./"}, "We track Acme AI"},
-		"an address that grows":    {logo, []string{"url", "https://acme.com/" + strings.Repeat("^", 280)}, "https://"},
-		"dots alone at the end":    {logo, []string{"url", "https://acme.com../"}, "https://"},
-		"a port":                   {logo, []string{"url", "https://acme.com:8443"}, "https://"},
-		"no name":                  {logo, []string{"name", " "}, "name of your company"},
-		"a name with a link":       {logo, []string{"name", "https://acme.com"}, "name of your company"},
-		"a name that turns round":  {logo, []string{"name", "Acme\u202egnp"}, "name of your company"},
-		"a long name":              {logo, []string{"name", strings.Repeat("a", 41)}, "name of your company"},
-		"no email":                 {logo, []string{"email", "ann"}, "email address"},
-		"a length there is not":    {logo, []string{"length", "year"}, "how long"},
-		"no logo":                  {nil, nil, "Pick a file"},
-		"an SVG":                   {[]byte("<svg/>"), nil, "PNG, JPEG or WebP"},
-		"no yes to the rules":      {logo, []string{"agree", ""}, "Tick the box"},
+		"a service we track":       {[]string{"url", "https://www.acme-ai.com/x"}, "We track Acme AI"},
+		"a name like a service's":  {[]string{"url", "getacmeai.com"}, "has the name of Acme AI in it. A sign must not be taken for Acme AI’s. If it is yours, tell us through Talk to us, at /contact."},
+		"a chat":                   {[]string{"url", "https://t.me/acme"}, "That is a chat"},
+		"a short link":             {[]string{"url", "https://bit.ly/3x"}, "That is a short link"},
+		"a page on another site":   {[]string{"url", "https://www.linkedin.com/company/acme"}, "a page on another website"},
+		"a site that is not there": {[]string{"url", "nothing.example.org"}, "We can’t open nothing.example.org"},
+		"an address without https": {[]string{"url", "http://acme.com"}, "https://"},
+		"a script":                 {[]string{"url", "javascript:alert(1)"}, "https://"},
+		"an address with a name":   {[]string{"url", "https://acme.com@evil.example"}, "https://"},
+		"a machine's address":      {[]string{"url", "https://127.0.0.1/"}, "https://"},
+		"a number for a host":      {[]string{"url", "https://acme.2130706433"}, "https://"},
+		"a local name":             {[]string{"url", "https://localhost"}, "https://"},
+		"a service with a dot":     {[]string{"url", "https://acme-ai.com./"}, "We track Acme AI"},
+		"an address that grows":    {[]string{"url", "https://acme.com/" + strings.Repeat("^", 280)}, "https://"},
+		"dots alone at the end":    {[]string{"url", "https://acme.com../"}, "https://"},
+		"a port":                   {[]string{"url", "https://acme.com:8443"}, "https://"},
+		"no email":                 {[]string{"email", "ann"}, "email address"},
+		"a length there is not":    {[]string{"length", "year"}, "how long"},
 	} {
-		_, err := r.sends("", c.file, c.kv...)
-		if err == nil || !strings.Contains(err.Error(), c.want) {
+		if _, err := r.sends("", c.kv...); err == nil || !strings.Contains(err.Error(), c.want) {
 			t.Errorf("%s: %v, want %q", name, err, c.want)
 		}
+
+		r.s.limits = newSponsorLimits(r.s.now)
 	}
 
-	if len(r.repo.orders) != 0 {
-		t.Errorf("%d orders were stored", len(r.repo.orders))
+	if len(r.repo.orders) != 0 || len(r.mail.sent) != 0 {
+		t.Errorf("%d orders were stored, %d emails sent", len(r.repo.orders), len(r.mail.sent))
 	}
 
 	// One address can't fill the list.
-	for i := range 7 {
-		ex := exchange("", url.Values{"name": {"Acme"}, "url": {"acme.com"}, "email": {"ann@acme.com"}, "length": {"week"}, "agree": {"1"}})
-		ex.Path, ex.File, ex.IP = SponsorPath, logo, "198.51.100.7"
+	for i := range sponsorAsksHour + 2 {
+		ex := exchange("", url.Values{"url": {"acme.com"}, "email": {"admin@acme.com"}, "length": {"week"}})
+		ex.Path, ex.IP = SponsorPath, "198.51.100.7"
 
 		if _, err := r.req(r.s.Post, ex, ""); (err == nil) != (i < sponsorAsksHour) {
 			t.Errorf("ask %d: %v", i+1, err)
 		}
 	}
 
-	ex := exchange("", url.Values{})
-	ex.Path = SponsorPath
-	ex.Header.Set("Sec-Fetch-Site", "cross-site")
+	for path, do := range map[string]func(*gofr.Context) (any, error){SponsorPath: r.s.Post, SponsorOrderPath: r.s.OrderPost} {
+		ex := exchange("", url.Values{})
+		ex.Path = path
+		ex.Header.Set("Sec-Fetch-Site", "cross-site")
 
-	if _, err := r.req(r.s.Post, ex, ""); statusOf(err) != http.StatusForbidden {
-		t.Errorf("from another site: %v", err)
+		if _, err := r.req(do, ex, ""); statusOf(err) != http.StatusForbidden {
+			t.Errorf("%s from another site: %v", path, err)
+		}
+	}
+}
+
+func TestWhatTheRestOfAnAskCantBe(t *testing.T) {
+	r := newSponsorRig(t, DodoLive)
+	r.web.site("acme.com", "Acme", "")
+
+	if _, err := r.sends(""); err != nil {
+		t.Fatal(err)
+	}
+
+	o, logo, code := r.repo.orders[0], logoFile(t, 1), r.code()
+
+	for name, c := range map[string]struct {
+		file []byte
+		kv   []string
+		want string
+	}{
+		"no logo":                 {nil, []string{"code", code}, "Pick a file"},
+		"an SVG":                  {[]byte("<svg/>"), []string{"code", code}, "PNG, JPEG or WebP"},
+		"a copy of ours":          {logoFile(t, 250), []string{"code", code}, "That is the logo of Acme AI"},
+		"no name":                 {logo, []string{"name", " ", "code", code}, "name of your company"},
+		"a name with a link":      {logo, []string{"name", "https://acme.com", "code", code}, "name of your company"},
+		"a name that turns round": {logo, []string{"name", "Acme\u202egnp", "code", code}, "name of your company"},
+		"a long name":             {logo, []string{"name", strings.Repeat("a", 41), "code", code}, "name of your company"},
+		"somebody else's name":    {logo, []string{"name", "Globex", "code", code}, "We don’t find “Globex”"},
+		"the name of a service":   {logo, []string{"name", "Acme AI", "code", code}, "can be taken for Acme AI, so a sign can’t have it. If it is yours, tell us through Talk to us, at /contact."},
+		"no yes to the rules":     {logo, []string{"agree", "", "code", code}, "Tick the box"},
+	} {
+		if _, err := r.rest(o, c.file, c.kv...); err == nil || !strings.Contains(err.Error(), c.want) {
+			t.Errorf("%s: %v, want %q", name, err, c.want)
+		}
+	}
+
+	if _, err := r.rest(o, logo); err == nil || !strings.Contains(err.Error(), "Type the code") {
+		t.Errorf("no proof: %v", err)
+	}
+
+	if r.repo.orders[0].State != store.SponsorAsked {
+		t.Error("one of them passed")
+	}
+
+	// The logo that was right stayed, so the code is all that is missing.
+	if _, err := r.rest(o, nil, "code", code); err != nil || r.repo.orders[0].State != store.SponsorApproved {
+		t.Errorf("with the code: %v", err)
+	}
+}
+
+// A code can't be guessed, and an old one is worth nothing.
+func TestACodeHasFewTries(t *testing.T) {
+	r := newSponsorRig(t, DodoLive)
+	r.web.site("acme.com", "Acme", "")
+	_, _ = r.sends("")
+	o, first := r.repo.orders[0], r.code()
+
+	for i := range sponsorCodeTries {
+		if _, err := r.rest(o, logoFile(t, 1), "code", "AAAAA"+string("BCDEF"[i])); err == nil || !strings.Contains(err.Error(), "not right") {
+			t.Errorf("try %d: %v", i+1, err)
+		}
+	}
+
+	if _, err := r.rest(o, nil, "code", first); err == nil || !strings.Contains(err.Error(), "can’t be used any more") {
+		t.Errorf("the right one after five wrong ones: %v", err)
+	}
+
+	if to, err := r.rest(o, nil, "do", "code", "email", "webmaster@acme.com"); err != nil || !strings.HasSuffix(to, "&sent=1#code") {
+		t.Fatalf("%s, %v", to, err)
+	}
+
+	second := r.code()
+	r.clk.add(sponsorCodeFor)
+
+	if _, err := r.rest(o, nil, "code", second); err == nil || !strings.Contains(err.Error(), "can’t be used any more") {
+		t.Errorf("after half an hour: %v", err)
+	}
+
+	// Nor does one go to an address that shows nothing.
+	for _, bad := range []string{"admin@gmail.com", "ann@acme.com", "admin@acme.co", "admin@notacme.com", "admin@acme.com.evil.example"} {
+		if _, err := r.rest(o, nil, "do", "code", "email", bad); err == nil || !strings.Contains(err.Error(), "or postmaster@acme.com") {
+			t.Errorf("%s: %v", bad, err)
+		}
+	}
+}
+
+// Codes for one website, or asked for from one place, don't use up everybody's.
+func TestNobodyUsesUpTheCodes(t *testing.T) {
+	r := newSponsorRig(t, DodoLive)
+	r.web.site("acme.com", "Acme", "")
+	r.web.site("beta.dev", "Beta", "")
+
+	for i := range 9 {
+		if _, err := r.sends("", "email", "postmaster@acme.com"); err != nil {
+			t.Fatalf("ask %d: %v", i+1, err)
+		}
+	}
+
+	if n := len(r.mail.sent); n != sponsorCodesTo {
+		t.Errorf("%d codes went to one website", n)
+	}
+
+	if _, err := r.sends("", "url", "beta.dev", "email", "admin@beta.dev"); err != nil || len(r.mail.sent) != sponsorCodesTo+1 {
+		t.Errorf("another website got none: %v", err)
+	}
+
+	// The page of the one without a code has the line for the website.
+	if p := r.order(r.repo.orders[8], ""); strings.Contains(p, "Code from the email") || !strings.Contains(p, "opensi-verify") {
+		t.Error("the page asks for a code that was not sent")
+	}
+
+	r = newSponsorRig(t, DodoLive)
+
+	for i := range sponsorCodesFrom + 1 {
+		host := fmt.Sprintf("acme%c.com", 'a'+i)
+		r.web.site(host, "Acme", "")
+
+		ex := exchange("", url.Values{"url": {host}, "email": {"admin@" + host}, "length": {"week"}})
+		ex.Path, ex.IP = SponsorPath, "198.51.100.7"
+
+		if _, err := r.req(r.s.Post, ex, ""); err != nil {
+			t.Errorf("ask %d: %v", i+1, err)
+		}
+	}
+
+	if n := len(r.mail.sent); n != sponsorCodesFrom {
+		t.Errorf("%d codes from one place", n)
+	}
+}
+
+// A code whose email did not go out is not asked for.
+func TestACodeThatWasNotSent(t *testing.T) {
+	r := newSponsorRig(t, DodoLive)
+	r.web.site("acme.com", "Acme", "")
+	r.mail.down = &Refused{Status: 500}
+
+	if _, err := r.sends(""); err != nil {
+		t.Fatal(err)
+	}
+
+	o := r.repo.orders[0]
+	if o.Code != "" || r.repo.codes != 0 || strings.Contains(r.order(o, ""), "Code from the email") {
+		t.Errorf("%+v, %d counted", o, r.repo.codes)
+	}
+
+	if _, err := r.rest(o, nil, "do", "code", "email", "admin@acme.com"); err == nil || !strings.Contains(err.Error(), "did not go out") {
+		t.Errorf("%v", err)
+	}
+
+	r.mail.down = nil
+
+	if _, err := r.rest(o, nil, "do", "code", "email", "admin@acme.com"); err != nil || r.repo.orders[0].Code == "" {
+		t.Errorf("once it works again: %v", err)
+	}
+}
+
+// Two forms at once: the one that did not pass changes nothing of what the
+// other one lights.
+func TestAFormThatFailsSwapsNothing(t *testing.T) {
+	r := newSponsorRig(t, DodoLive)
+	r.web.site("evil.com", "Evil", "")
+	r.web.site("victimbank.com", "Victimbank", "")
+
+	if _, err := r.sends("", "url", "evil.com", "email", "admin@evil.com"); err != nil {
+		t.Fatal(err)
+	}
+
+	o, code := r.repo.orders[0], r.code()
+	r.web.pages["https://evil.com"] = netguard.Answer{Code: 302, Next: "https://victimbank.com", Host: "evil.com"}
+
+	if _, err := r.rest(o, logoFile(t, 1), "name", "Victimbank"); err == nil || !strings.Contains(err.Error(), "leads to another website now") {
+		t.Errorf("it leads elsewhere now: %v", err)
+	}
+
+	if o = r.repo.orders[0]; o.URL != "https://evil.com" {
+		t.Errorf("the address is %s", o.URL)
+	}
+
+	// The logo changes between the look at the order and the yes.
+	r.web.site("evil.com", "Evil", "")
+
+	if _, err := r.rest(o, logoFile(t, 1), "name", "Evil"); err == nil {
+		t.Fatal("no code, and it passed")
+	}
+
+	o = r.repo.orders[0]
+	r.web.before = func() {
+		r.web.before = nil
+		r.repo.orders[0].LogoID = "another"
+	}
+
+	if _, err := r.rest(o, nil, "name", "Evil", "code", code); err == nil || r.repo.orders[0].State != store.SponsorAsked {
+		t.Errorf("another logo than the one that was checked: %v", err)
+	}
+}
+
+// One visitor has one website checked at a time.
+func TestOneCheckAtATime(t *testing.T) {
+	r := newSponsorRig(t, DodoLive)
+	r.web.site("acme.com", "Acme", "")
+	r.web.before = func() {
+		r.web.before = nil
+
+		if _, err := r.s.alone("203.0.113.1"); err == nil {
+			t.Error("a second check runs beside the first")
+		}
+
+		if _, err := r.s.alone("203.0.113.200"); err != nil {
+			t.Errorf("another visitor: %v", err)
+		}
+	}
+
+	if _, err := r.sends(""); err != nil {
+		t.Fatal(err)
+	}
+
+	if done, err := r.s.alone("203.0.113.1"); err != nil {
+		t.Errorf("after it: %v", err)
+	} else {
+		done()
+	}
+}
+
+// Without an address at the website, a line on it or in its DNS does.
+func TestALineOnTheWebsiteProvesIt(t *testing.T) {
+	r := newSponsorRig(t, DodoLive)
+	r.web.site("acme.com", "Acme", "")
+
+	if _, err := r.sends("", "email", "ann@gmail.com"); err != nil {
+		t.Fatal(err)
+	}
+
+	o := r.repo.orders[0]
+	tag := sponsor.OwnerTag("opensi-verify=" + o.ProofKey)
+
+	if p := r.order(o, ""); len(r.mail.sent) != 0 || !strings.Contains(p, o.ProofKey) || strings.Contains(p, "Code from the email") {
+		t.Errorf("%d mails, %s", len(r.mail.sent), p)
+	}
+
+	if p := r.order(o, ""); !strings.Contains(p, "An address that only the people who run acme.com have") {
+		t.Errorf("the address it asks for: %s", p)
+	}
+
+	if _, err := r.rest(o, logoFile(t, 1)); err == nil || !strings.Contains(err.Error(), "We don’t see the line") {
+		t.Errorf("before it is there: %v", err)
+	}
+
+	// Words of a visitor in the body are not the owner's.
+	r.web.site("acme.com", "Acme", "</head><body>"+tag)
+
+	if _, err := r.rest(o, nil); err == nil {
+		t.Error("a line in the body counts")
+	}
+
+	r.web.site("acme.com", "Acme", tag)
+
+	if _, err := r.rest(o, nil); err != nil || r.repo.orders[0].Proved != "site" {
+		t.Errorf("in the head: %v", err)
+	}
+
+	r.web.site("beta.dev", "Beta", "")
+	_, _ = r.sends("", "url", "beta.dev", "email", "ann@gmail.com")
+	o = r.repo.orders[1]
+	r.dns["beta.dev"] = o.ProofKey
+
+	if _, err := r.rest(o, logoFile(t, 2)); err != nil {
+		t.Errorf("in the DNS: %v", err)
+	}
+}
+
+// The logo is taken from the website where it has one that will do.
+func TestALogoIsFoundOnTheWebsite(t *testing.T) {
+	r := newSponsorRig(t, DodoLive)
+	r.web.site("acme.com", "Acme", `<link rel="icon" href="/small.png" sizes="32x32"><link rel="icon" href="https://cdn.acme.net/big.png" sizes="512x512">`)
+	r.web.pages["https://cdn.acme.net/big.png"] = netguard.Answer{Code: 200, Body: logoFile(t, 3)}
+
+	if _, err := r.sends(""); err != nil {
+		t.Fatal(err)
+	}
+
+	o := r.repo.orders[0]
+	if o.LogoID == "" || !strings.Contains(r.order(o, ""), "with the logo we found there") {
+		t.Fatalf("%+v", o)
+	}
+
+	if _, err := r.rest(o, nil, "code", r.code()); err != nil {
+		t.Errorf("with the website's own logo: %v", err)
+	}
+}
+
+// A check that can't run lets nobody through.
+func TestAFilterThatIsSilentPassesNobody(t *testing.T) {
+	r := newSponsorRig(t, DodoLive)
+	r.web.site("acme.com", "Acme", "")
+	r.web.silent = true
+
+	if _, err := r.sends(""); statusOf(err) != http.StatusServiceUnavailable || !strings.Contains(err.Error(), "try again") {
+		t.Errorf("%v", err)
+	}
+
+	r.web.silent, r.web.harmful["acme.com"] = false, true
+
+	if _, err := r.sends(""); err == nil || !strings.Contains(err.Error(), "list of harmful") {
+		t.Errorf("%v", err)
+	}
+}
+
+// The website is looked at again before anybody pays, and every day after.
+func TestAWebsiteThatChanges(t *testing.T) {
+	r := newSponsorRig(t, DodoLive)
+	o := r.approved("Acme", sponsor.Month)
+	good := r.web.pages["https://acme.com"]
+
+	r.later(2 * time.Hour)
+	r.web.site("acme.com", "Acme Casino", "")
+
+	if _, why := r.opens(o); !strings.Contains(why, "reads like gambling") || len(r.dodo.sessions) != 0 {
+		t.Errorf("a casino can pay: %q", why)
+	}
+
+	r.web.pages["https://acme.com"] = good
+	o = r.pays(o)
+	r.letters()
+
+	run := func(d time.Duration) {
+		for end := r.clk.now().Add(d); r.clk.now().Before(end); {
+			r.later(30 * time.Minute)
+			r.works()
+		}
+	}
+	lit := func() bool { _, ok := r.s.Sign(false); return ok }
+	said := func() (all string) {
+		for _, m := range r.letters() {
+			all += m.Subject + "|"
+		}
+
+		return all
+	}
+
+	// A blip of an hour is nobody's business.
+	delete(r.web.pages, "https://acme.com")
+	run(25 * time.Hour)
+	r.web.pages["https://acme.com"] = good
+	run(2 * time.Hour)
+
+	if got := said(); got != "" || !lit() {
+		t.Errorf("after a blip: %q, lit %v", got, lit())
+	}
+
+	// Closed for long: a warning, then darkness, then light again by itself.
+	delete(r.web.pages, "https://acme.com")
+	run(28 * time.Hour)
+
+	if got := said(); got != "Your website doesn't open for us: Acme|" || !lit() {
+		t.Errorf("closed for some hours: %q, lit %v", got, lit())
+	}
+
+	run(24 * time.Hour)
+
+	if got := said(); got != "Your sign is dark for now: Acme|" || lit() {
+		t.Errorf("closed for a day: %q, lit %v", got, lit())
+	}
+
+	if p := r.order(o, ""); !strings.Contains(p, "Your sign is dark for now") || strings.Contains(p, "Secure your place") {
+		t.Errorf("its page: %s", p)
+	}
+
+	r.web.pages["https://acme.com"] = good
+	run(2 * time.Hour)
+
+	if got := said(); got != "Your sign is lit again: Acme|" || !lit() {
+		t.Errorf("open again: %q, lit %v", got, lit())
+	}
+
+	// While our own connection is bad nobody is blamed.
+	r.trust = false
+	delete(r.web.pages, "https://acme.com")
+	run(3 * aDay)
+
+	if got := said(); got != "" || !lit() {
+		t.Errorf("our own trouble: %q, lit %v", got, lit())
+	}
+
+	// A broken rule: dark at once, over after three days, the rest paid back.
+	r.trust = true
+	r.web.site("acme.com", "Acme Casino", "")
+	run(25 * time.Hour)
+
+	if got := said(); got != "Your sign is dark for now: Acme|" || lit() {
+		t.Errorf("a casino: %q, lit %v", got, lit())
+	}
+
+	run(3*aDay + time.Hour)
+
+	if got := said(); !strings.Contains(got, "Your sign is over: Acme|") || !strings.Contains(got, "We paid back") {
+		t.Errorf("after three dark days: %q", got)
+	}
+
+	if f := r.repo.refunds; len(f) != 1 || f[0].Why != sponsor.Unfit || f[0].State != store.RefundDone || f[0].Unused != sponsor.DaysLeft(r.repo.orders[0].CutAt, o.EndsAt) {
+		t.Errorf("paid back %+v", f)
+	}
+}
+
+// Before it goes up a sponsor takes the sign back alone.
+func TestASponsorTakesItBack(t *testing.T) {
+	r := newSponsorRig(t, DodoLive)
+	first := r.pays(r.approved("Acme", sponsor.Week))
+	second := r.pays(r.approved("Beta", sponsor.Week))
+	r.letters()
+
+	if _, err := r.rest(first, nil, "do", "undo"); err == nil || !strings.Contains(err.Error(), "is up already") {
+		t.Errorf("one that is up: %v", err)
+	}
+
+	if !strings.Contains(r.order(second, ""), "Take it back and return my money") {
+		t.Error("the page has no way back")
+	}
+
+	if _, err := r.rest(second, nil, "do", "undo"); err != nil {
+		t.Fatal(err)
+	}
+
+	r.works()
+
+	if f := r.repo.refunds; len(f) != 1 || f[0].Amount != r.repo.payments[1].Total || f[0].State != store.RefundDone {
+		t.Errorf("paid back %+v", f)
+	}
+
+	if m := r.letters(); len(m) != 2 || !strings.Contains(m[0].Subject, "You took your sign back: Beta") {
+		t.Errorf("mails %+v", m)
 	}
 }
 
@@ -210,7 +661,7 @@ func TestTestModeIsForOperators(t *testing.T) {
 		t.Error("test mode sells to visitors")
 	}
 
-	if _, err := r.sends("", logoFile(t, 1)); statusOf(err) != http.StatusNotFound {
+	if _, err := r.sends(""); statusOf(err) != http.StatusNotFound {
 		t.Errorf("a visitor's ask: %v", err)
 	}
 
@@ -374,8 +825,8 @@ func TestDatesThatMovedAreShownBeforePaying(t *testing.T) {
 }
 
 // A secured week: it takes the slot, the replaced sponsor hears of it at once,
-// and an operator's one press sends the exact amount, once.
-func TestASecuredWeekReplacesAndAnOperatorRefunds(t *testing.T) {
+// and the exact amount goes back by itself, once.
+func TestASecuredWeekReplacesAndIsPaidBack(t *testing.T) {
 	r := newSponsorRig(t, DodoLive)
 	month := r.pays(r.approved("Acme", sponsor.Month))
 	r.letters()
@@ -396,26 +847,19 @@ func TestASecuredWeekReplacesAndAnOperatorRefunds(t *testing.T) {
 		said += m.To + ": " + m.Subject + "\n" + m.Text
 	}
 
-	for _, want := range []string{"ann@acme.com: Your sign makes room: Acme", "You get back $78.54 for the 20 days", "hello@site.example: A sponsor is owed money back", "Your sign is paid: Beta", "Nobody can take the place from you"} {
+	for _, want := range []string{"admin@acme.com: Your sign makes room: Acme", "You get back $78.54 for the 20 days", "Your sign is paid: Beta", "Nobody can take the place from you"} {
 		if !strings.Contains(said, want) {
 			t.Errorf("the mails lack %q:\n%s", want, said)
 		}
-	}
-
-	if r.dodo.refunds != 0 {
-		t.Fatal("a refund went out without a press")
 	}
 
 	if p := r.order(month, ""); !strings.Contains(p, "$78.54") || !strings.Contains(p, "We send it soon") {
 		t.Errorf("the sponsor's page: %s", p)
 	}
 
-	if p := r.panel("do=refund&id=1"); !strings.Contains(p, "Pay back $78.54?") || !strings.Contains(p, "20 days of 30 were not used") {
-		t.Errorf("the panel: %s", p)
-	}
-
-	if why := r.press("do", "refund", "id", "1"); why != "" {
-		t.Fatal(why)
+	for range 3 {
+		r.works()
+		r.later(time.Minute)
 	}
 
 	item := r.dodo.last["items"].([]any)[0].(map[string]any)
@@ -424,7 +868,7 @@ func TestASecuredWeekReplacesAndAnOperatorRefunds(t *testing.T) {
 	}
 
 	if why := r.press("do", "refund", "id", "1"); !strings.Contains(why, "pressed already") || r.dodo.refunds != 1 {
-		t.Errorf("the second press: %q, %d refunds", why, r.dodo.refunds)
+		t.Errorf("a press on top: %q, %d refunds", why, r.dodo.refunds)
 	}
 
 	if m := r.letters(); len(m) != 1 || !strings.Contains(m[0].Subject, "We paid back $78.54") {
@@ -443,21 +887,22 @@ func TestARefundWithNoAnswerIsLookedUp(t *testing.T) {
 	_ = r.press("do", "stop", "id", "1")
 
 	r.dodo.lost = true
-	if why := r.press("do", "refund", "id", "1"); why != "" {
-		t.Fatal(why)
-	}
+	r.works()
 
 	if f := r.repo.refunds[0]; f.State != store.RefundAsked || f.Note == "" {
 		t.Errorf("%+v", f)
 	}
 
 	if why := r.press("do", "refund", "id", "1"); why == "" || r.dodo.refunds != 1 {
-		t.Errorf("it can be pressed again: %q", why)
+		t.Errorf("it can be pressed: %q", why)
 	}
 
 	r.dodo.lost = false
-	if why := r.press("do", "look", "id", "1"); why != "" || r.repo.refunds[0].State != store.RefundDone || r.dodo.refunds != 1 {
-		t.Errorf("after a look: %q, %+v", why, r.repo.refunds[0])
+	r.later(20 * time.Minute)
+	r.works()
+
+	if r.repo.refunds[0].State != store.RefundDone || r.dodo.refunds != 1 {
+		t.Errorf("after a look: %+v, %d refunds", r.repo.refunds[0], r.dodo.refunds)
 	}
 
 	// All of it: nothing was used, so no part is named.
@@ -466,19 +911,42 @@ func TestARefundWithNoAnswerIsLookedUp(t *testing.T) {
 	}
 }
 
-// Dodo refuses, or takes its time and says later what came of it.
-func TestWhatBecomesOfARefund(t *testing.T) {
+// Dodo refuses: it is tried again, then an operator hears of it, once.
+func TestARefundThatDoesNotGoThrough(t *testing.T) {
 	r := newSponsorRig(t, DodoLive)
 	r.pays(r.approved("Acme", sponsor.Month))
 	r.later(3 * aDay)
 	_ = r.press("do", "stop", "id", "1")
+	r.letters()
 
 	r.dodo.refund = "422"
-	_ = r.press("do", "refund", "id", "1")
+	r.works()
 
-	if f := r.repo.refunds[0]; f.State != store.RefundFailed || !strings.Contains(f.Note, "answer 422") {
-		t.Errorf("refused: %+v", f)
+	if f := r.repo.refunds[0]; f.State != store.RefundOwed || f.Tries != 1 || !strings.Contains(f.Note, "answer 422") {
+		t.Errorf("refused once: %+v", f)
 	}
+
+	r.later(time.Minute)
+	r.works()
+
+	if r.dodo.refunds != 1 {
+		t.Error("it is tried again at once")
+	}
+
+	for range 20 {
+		r.later(12 * time.Hour)
+		r.works()
+	}
+
+	if f := r.repo.refunds[0]; f.State != store.RefundFailed || r.dodo.refunds != 1+len(refundWaits) {
+		t.Errorf("%d tries, %+v", r.dodo.refunds, f)
+	}
+
+	if m := r.letters(); len(m) != 1 || m[0].To != "hello@site.example" || !strings.Contains(m[0].Subject, "refund did not go through") {
+		t.Errorf("mails %+v", m)
+	}
+
+	r.admin, r.as = r.signIn("root@example.com")
 
 	if p := r.panel(""); !strings.Contains(p, "Did not go through") || !strings.Contains(p, "do=refund&amp;id=1") {
 		t.Error("it can't be pressed again")
@@ -487,7 +955,8 @@ func TestWhatBecomesOfARefund(t *testing.T) {
 	r.dodo.refund = "pending"
 	_ = r.press("do", "refund", "id", "1")
 
-	if f := r.repo.refunds[0]; f.State != store.RefundSent || f.RefundID != "ref_2" {
+	last := fmt.Sprintf("ref_%d", r.dodo.refunds)
+	if f := r.repo.refunds[0]; f.State != store.RefundSent || f.RefundID != last {
 		t.Errorf("under way: %+v", f)
 	}
 
@@ -505,8 +974,8 @@ func TestWhatBecomesOfARefund(t *testing.T) {
 		t.Error("an event about another refund counts")
 	}
 
-	event("refund.succeeded", "ref_2", "succeeded")
-	event("refund.failed", "ref_2", "failed")
+	event("refund.succeeded", last, "succeeded")
+	event("refund.failed", last, "failed")
 
 	if f := r.repo.refunds[0]; f.State != store.RefundDone || f.DoneAt.IsZero() {
 		t.Errorf("done: %+v", f)
@@ -584,6 +1053,7 @@ func TestTakingDownAndPayingByHand(t *testing.T) {
 	r.later(40 * aDay)
 	r.admin, r.as = r.signIn("root@example.com")
 	_ = r.press("do", "stop", "id", "3")
+	r.works()
 
 	if p := r.panel(""); !strings.Contains(p, "Over: pay it back another way") {
 		t.Error("the panel does not say that Dodo's days are over")
@@ -600,14 +1070,18 @@ func TestTakingDownAndPayingByHand(t *testing.T) {
 	}
 }
 
-func TestAnAskThatIsTurnedDown(t *testing.T) {
+// Where a check is wrong an operator can still say yes or no.
+func TestAnOperatorAnswersByHand(t *testing.T) {
 	r := newSponsorRig(t, DodoLive)
+	r.web.site("acme.com", "Acme", "")
+	r.web.site("beta.com", "Beta", `<link rel="icon" href="/i.png" sizes="256x256">`)
+	r.web.pages["https://beta.com/i.png"] = netguard.Answer{Code: 200, Body: logoFile(t, 4)}
+	_, _ = r.sends("")
+	_, _ = r.sends("", "url", "beta.com", "email", "ann@gmail.com")
 
-	if _, err := r.sends("", logoFile(t, 1)); err != nil {
-		t.Fatal(err)
+	if why := r.press("do", "approve", "id", "1"); !strings.Contains(why, "no logo yet") {
+		t.Errorf("approved with nothing to show: %q", why)
 	}
-
-	r.letters()
 
 	if why := r.press("do", "refuse", "id", "1", "reason", " "); !strings.Contains(why, "Say why") {
 		t.Errorf("without a reason: %q", why)
@@ -624,6 +1098,26 @@ func TestAnAskThatIsTurnedDown(t *testing.T) {
 
 	if _, why := r.follows("token=" + o.Token + "&shown=slot+now"); why == "" {
 		t.Error("it can be paid")
+	}
+
+	for i, want := range []string{"", "answered that one already"} {
+		if why := r.press("do", "approve", "id", "2"); (why == "") != (want == "") || !strings.Contains(why, want) {
+			t.Errorf("yes, time %d: %q", i+1, why)
+		}
+	}
+
+	if m := r.letters(); len(m) != 1 || m[0].To != "ann@gmail.com" || !strings.Contains(m[0].Text, "$99, before tax") {
+		t.Errorf("mails %+v", m)
+	}
+
+	// The checks leave it alone from then on.
+	delete(r.web.pages, "https://beta.com")
+	r.pays(r.repo.orders[1])
+	r.later(2 * aDay)
+	r.works()
+
+	if o := r.repo.orders[1]; !o.FailedAt.IsZero() || !o.CheckedAt.Equal(r.clk.now()) {
+		t.Errorf("%+v", o)
 	}
 }
 
@@ -669,10 +1163,9 @@ func TestALogoHasAnAddressOnceItIsPaid(t *testing.T) {
 func TestAnEmailThatFailsIsSentLater(t *testing.T) {
 	r := newSponsorRig(t, DodoLive)
 
-	if _, err := r.sends("", logoFile(t, 1)); err != nil {
-		t.Fatal(err)
-	}
-
+	r.pays(r.approved("Acme", sponsor.Week))
+	r.repo.mails = r.repo.mails[:1]
+	r.mail.sent = nil
 	r.mail.down = errors.New("the mail service is down")
 
 	if n, err := r.s.Send(context.Background(), nil); n != 0 || err == nil {
@@ -702,41 +1195,6 @@ func TestAnEmailThatFailsIsSentLater(t *testing.T) {
 	}
 }
 
-// Asks can't use up the emails of a day: those who paid come first.
-func TestAsksDoNotHoldUpASponsorsEmail(t *testing.T) {
-	r := newSponsorRig(t, DodoLive)
-
-	for range sponsorAskCap + 5 {
-		if _, err := r.repo.AddSponsorOrder(context.Background(), store.SponsorOrder{Name: "Acme", Length: sponsor.Week}, nil, "asked"); err != nil {
-			t.Fatal(err)
-		}
-	}
-
-	r.approved("Beta", sponsor.Week)
-
-	sent := 0
-	for range 6 {
-		n, err := r.s.Send(context.Background(), nil)
-		if err != nil {
-			t.Fatal(err)
-		}
-
-		sent += n
-	}
-
-	asked := 0
-
-	for _, m := range r.mail.sent {
-		if strings.Contains(m.Subject, "asks to sponsor") {
-			asked++
-		}
-	}
-
-	if asked > sponsorAskCap || !strings.Contains(r.mail.sent[0].Subject, "Beta") || sent != len(r.mail.sent) {
-		t.Errorf("%d sent, %d of them about asks, the first is %q", sent, asked, r.mail.sent[0].Subject)
-	}
-}
-
 // Nobody but an operator gets to the page, and each of their steps is written
 // down.
 func TestSponsorStepsAreInTheAuditLog(t *testing.T) {
@@ -754,8 +1212,10 @@ func TestSponsorStepsAreInTheAuditLog(t *testing.T) {
 	r.audit.rows = nil
 	r.pays(r.approved("Acme", sponsor.Month))
 	_ = r.press("do", "stop", "id", "1")
+	r.repo.refunds[0].State = store.RefundFailed
 	_ = r.press("do", "refund", "id", "1")
-	_, _ = r.sends("", logoFile(t, 2), "name", "Beta")
+	r.web.site("beta.com", "Beta", "")
+	_, _ = r.sends("", "url", "beta.com")
 	_ = r.press("do", "refuse", "id", "2", "reason", "No.")
 	_ = r.press("do", "prices", "week", "30", "month", "99", "secure", "1000", "currency", "USD")
 	_ = r.press("do", "off")
@@ -765,7 +1225,7 @@ func TestSponsorStepsAreInTheAuditLog(t *testing.T) {
 		said = append(said, describe(row))
 	}
 
-	want := `Approved the sponsor "Acme".|Took down the sign of the sponsor "Acme".|Pressed the refund for the sponsor "Acme".|Turned down the sponsor "Beta".|` +
+	want := `Took down the sign of the sponsor "Acme".|Pressed the refund for the sponsor "Acme".|Turned down the sponsor "Beta".|` +
 		`Changed the prices of the sponsor's sign, "to $30, $99 and $1,000 for a secured week".|Switched the sponsor's sign "off".`
 	if got := strings.Join(said, "|"); got != want {
 		t.Errorf("the log says\n%s\nwant\n%s", got, want)
@@ -780,6 +1240,298 @@ func TestMoney(t *testing.T) {
 	}{{2900, "USD", "$29"}, {102900, "USD", "$1,029"}, {7854, "EUR", "€78.54"}, {100000005, "GBP", "£1,000,000.05"}, {750, "CHF", "CHF 7.50"}} {
 		if got := money(c.n, c.coin); got != c.want {
 			t.Errorf("%d %s: %q, want %q", c.n, c.coin, got, c.want)
+		}
+	}
+}
+
+// A code goes to an address that only those who run the domain have, and only
+// while the day's mail has room for one.
+func TestACodeGoesToARoleWhileThereIsMail(t *testing.T) {
+	r := newSponsorRig(t, DodoLive)
+	r.web.site("acme.com", "Acme", "")
+
+	if _, err := r.sends("", "email", "ann@acme.com"); err != nil || len(r.mail.sent) != 0 {
+		t.Fatalf("%d codes, %v", len(r.mail.sent), err)
+	}
+
+	o := r.repo.orders[0]
+
+	if _, err := r.rest(o, nil, "do", "code", "email", "info@acme.com"); err == nil || !strings.Contains(err.Error(), "webmaster@") {
+		t.Errorf("%v", err)
+	}
+
+	r.s.CodeBudget = func(context.Context) (func(), bool) { return nil, false }
+
+	if _, err := r.rest(o, nil, "do", "code", "email", "admin@acme.com"); err == nil || !strings.Contains(err.Error(), "in its DNS") || len(r.mail.sent) != 0 {
+		t.Errorf("%d codes, %v", len(r.mail.sent), err)
+	}
+
+	if p := r.order(o, ""); !strings.Contains(p, `id="line" open`) {
+		t.Error("the page does not offer the line")
+	}
+}
+
+func TestTheSiteHasFewCodesInADay(t *testing.T) {
+	r := newSponsorRig(t, DodoLive)
+
+	for i := range 9 {
+		host := fmt.Sprintf("acme%c.com", 'a'+i)
+		r.web.site(host, "Acme", "")
+
+		ex := exchange("", url.Values{"url": {host}, "email": {"admin@" + host}, "length": {"week"}})
+		ex.Path, ex.IP = SponsorPath, fmt.Sprintf("198.51.%d.7", i)
+
+		if _, err := r.req(r.s.Post, ex, ""); err != nil {
+			t.Errorf("ask %d: %v", i+1, err)
+		}
+	}
+
+	if n := len(r.mail.sent); n != 8 {
+		t.Errorf("%d codes in a day", n)
+	}
+}
+
+// While there is nothing to buy, a form sent to the page is answered as the page
+// is, wherever it comes from.
+func TestAFormIsAnsweredAsThePageWhileNothingSells(t *testing.T) {
+	r := newSponsorRig(t, DodoLive)
+	r.web.site("acme.com", "Acme", "")
+	r.h.Billing.cfg.DodoProductSponsor = ""
+
+	get := exchange("", nil)
+	get.Path = SponsorPath
+	page, pageErr := r.req(r.s.Page, get, "")
+
+	for _, from := range []string{"same-origin", "cross-site"} {
+		ex := exchange("", url.Values{"url": {"acme.com"}, "email": {"admin@acme.com"}, "length": {"week"}})
+		ex.Path = SponsorPath
+		ex.Header.Set("Sec-Fetch-Site", from)
+
+		out, err := r.req(r.s.Post, ex, "")
+		if statusOf(err) != http.StatusNotFound || statusOf(pageErr) != http.StatusNotFound || bodyOf(out) != bodyOf(page) {
+			t.Errorf("%s: %d %v", from, statusOf(err), err)
+		}
+	}
+
+	if len(r.repo.orders) != 0 || len(r.web.asked) != 0 {
+		t.Error("the form was taken")
+	}
+}
+
+// A website that leads to another domain is dark for that, whatever is at the
+// other one and whether or not the filter answers.
+func TestAWebsiteThatLeadsAwayIsDark(t *testing.T) {
+	r := newSponsorRig(t, DodoLive)
+	o := r.pays(r.approved("Acme", sponsor.Month))
+	r.web.pages["https://acme.com"] = netguard.Answer{Code: 301, Next: "https://other.com"}
+	r.web.site("other.com", "Other Casino", "")
+	r.web.silent = true
+	r.web.asked = nil
+
+	r.later(25 * time.Hour)
+	r.works()
+
+	if _, ok := r.s.Sign(false); ok {
+		t.Error("the sign is up")
+	}
+
+	if p := r.order(o, ""); !strings.Contains(p, "acme.com leads to another website now, other.com.") {
+		t.Errorf("its page: %s", p)
+	}
+
+	if len(r.web.asked) != 1 {
+		t.Errorf("asked %v", r.web.asked)
+	}
+}
+
+func TestASignThatCannotBeCheckedGoesDark(t *testing.T) {
+	r := newSponsorRig(t, DodoLive)
+	o := r.pays(r.approved("Acme", sponsor.Month))
+	r.letters()
+
+	look := func(d time.Duration) (said string, lit bool) {
+		r.later(d)
+		r.works()
+
+		for _, m := range r.letters() {
+			said += m.To + ": " + m.Subject + "|"
+		}
+
+		_, lit = r.s.Sign(false)
+
+		return said, lit
+	}
+
+	r.web.silent = true
+
+	if said, lit := look(25 * time.Hour); said != "" || !lit {
+		t.Errorf("one look: %q, lit %v", said, lit)
+	}
+
+	if said, lit := look(61 * time.Minute); said != "hello@site.example: We could not check a sponsor's website (#1)|" || !lit {
+		t.Errorf("two looks: %q, lit %v", said, lit)
+	}
+
+	if said, lit := look(61 * time.Minute); said != "admin@acme.com: Your sign is dark for now: Acme|" || lit {
+		t.Errorf("three looks: %q, lit %v", said, lit)
+	}
+
+	told := r.mail.sent[len(r.mail.sent)-1].Text
+	if !strings.Contains(told, "We could not check your website") || !strings.Contains(told, "may be our fault") || strings.Contains(told, "did not pass") {
+		t.Errorf("it says %q", told)
+	}
+
+	if len(r.log.lines()) == 0 || !strings.Contains(strings.Join(r.log.lines(), "\n"), "could not check acme.com: The list of harmful websites did not answer") {
+		t.Errorf("the log: %q", r.log.lines())
+	}
+
+	if p := r.order(o, ""); !strings.Contains(p, "Your sign is dark for now") || !strings.Contains(p, "We could not check your website") || strings.Contains(p, "doesn’t pass") ||
+		!strings.Contains(p, "the dark ones included") || strings.Contains(p, "Secure your place") {
+		t.Errorf("its page: %s", p)
+	}
+
+	if p := r.panel(""); !strings.Contains(p, "Dark for now") {
+		t.Error("the operators' page shows it lit")
+	}
+
+	r.web.silent = false
+
+	if said, lit := look(61 * time.Minute); said != "admin@acme.com: Your sign is lit again: Acme|" || !lit {
+		t.Errorf("a look that passed: %q, lit %v", said, lit)
+	}
+}
+
+// A sign that stays dark because we could not check it is over after three days,
+// and the dark days are paid back too.
+func TestASignThatCannotBeCheckedForThreeDaysIsOver(t *testing.T) {
+	r := newSponsorRig(t, DodoLive)
+	o := r.pays(r.approved("Acme", sponsor.Month))
+	r.web.silent = true
+
+	for _, d := range []time.Duration{25 * time.Hour, 61 * time.Minute, 61 * time.Minute} {
+		r.later(d)
+		r.works()
+	}
+
+	r.letters()
+
+	dark := r.clk.now()
+
+	r.later(73 * time.Hour)
+	r.works()
+
+	var said []string
+
+	for _, m := range r.letters() {
+		if m.To == "admin@acme.com" {
+			said = append(said, m.Subject+"\n"+m.Text)
+		}
+	}
+
+	if len(said) == 0 || !strings.Contains(said[0], "Your sign is over") || !strings.Contains(said[0], "We could not check your website, which may be our fault.") {
+		t.Errorf("it was told %q", said)
+	}
+
+	got, _, err := r.repo.SponsorOrder(context.Background(), o.ID)
+	if err != nil || got.CutWhy != sponsor.Unfit {
+		t.Fatalf("%q, %v", got.CutWhy, err)
+	}
+
+	refunds, err := r.repo.SponsorRefunds(context.Background(), []uint64{o.ID})
+	if err != nil || len(refunds) != 1 || refunds[0].Unused != sponsor.DaysLeft(dark, got.EndsAt) {
+		t.Errorf("owed %+v, want %d days, %v", refunds, sponsor.DaysLeft(dark, got.EndsAt), err)
+	}
+
+	if p := r.order(o, ""); !strings.Contains(p, "because it was dark for three days. We could not check your website") {
+		t.Errorf("its page: %s", p)
+	}
+}
+
+// While our own connection is bad nothing is counted, and a website is asked
+// again in an hour, not every minute.
+func TestOurOwnBadConnectionIsAskedAboutHourly(t *testing.T) {
+	r := newSponsorRig(t, DodoLive)
+	r.pays(r.approved("Acme", sponsor.Month))
+	r.web.silent, r.trust = true, false
+	r.later(25 * time.Hour)
+
+	asked := func() int {
+		r.web.asked = nil
+		r.works()
+
+		return len(r.web.asked)
+	}
+
+	if asked() == 0 {
+		t.Error("it was not asked")
+	}
+
+	r.later(time.Minute)
+
+	if n := asked(); n != 0 {
+		t.Errorf("a minute later: asked %d times", n)
+	}
+
+	r.later(time.Hour)
+
+	if asked() == 0 {
+		t.Error("it was not asked again")
+	}
+
+	if _, ok := r.s.Sign(false); !ok {
+		t.Error("it was counted")
+	}
+}
+
+// A refund that Dodo took is found by its number, and is never sent again.
+func TestARefundThatDodoTookIsNotSentAgain(t *testing.T) {
+	for _, listed := range []bool{true, false} {
+		r := newSponsorRig(t, DodoLive)
+		r.pays(r.approved("Acme", sponsor.Month))
+		_ = r.press("do", "stop", "id", "1")
+		r.letters()
+
+		r.dodo.refund = "pending"
+		r.works()
+
+		if f := r.repo.refunds[0]; f.State != store.RefundSent || f.RefundID == "" {
+			t.Fatalf("%+v", f)
+		}
+
+		// The payment lists it with nothing of ours on it, or not at all.
+		for id, p := range r.dodo.payments {
+			if listed {
+				p.Refunds = []dodoRefund{{RefundID: p.Refunds[0].RefundID, PaymentID: id, Status: "succeeded"}}
+			} else {
+				p.Refunds = nil
+			}
+
+			r.dodo.payments[id] = p
+		}
+
+		for range 3 {
+			r.later(20 * time.Minute)
+			r.works()
+		}
+
+		want, told := store.RefundDone, ""
+		if !listed {
+			want, told = store.RefundFailed, "refund did not go through"
+		}
+
+		if f := r.repo.refunds[0]; f.State != want || r.dodo.refunds != 1 {
+			t.Errorf("listed %v: %+v, %d refunds", listed, f, r.dodo.refunds)
+		}
+
+		var said string
+		for _, m := range r.letters() {
+			if m.To == "hello@site.example" {
+				said += m.Subject
+			}
+		}
+
+		if told != "" && !strings.Contains(said, told) {
+			t.Errorf("the operators read %q", said)
 		}
 	}
 }

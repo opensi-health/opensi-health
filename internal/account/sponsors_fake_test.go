@@ -19,6 +19,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/opensi-health/opensi-health/internal/netguard"
+	"github.com/opensi-health/opensi-health/internal/sponsor"
 	"github.com/opensi-health/opensi-health/internal/store"
 )
 
@@ -33,13 +35,15 @@ type sponsorFake struct {
 	refunds   []store.SponsorRefund
 	mails     []store.SponsorMail
 	taken     map[uint64]time.Time
+	tries     map[uint64]int
+	codes     int
 	down      error
 }
 
 func newSponsorFake() *sponsorFake {
 	return &sponsorFake{
 		set:   store.SponsorSettings{On: true, Currency: "USD", Week: 29, Month: 99, Secure: 1000},
-		logos: map[string][]byte{}, checkouts: map[string]store.SponsorCheckout{}, taken: map[uint64]time.Time{},
+		logos: map[string][]byte{}, checkouts: map[string]store.SponsorCheckout{}, taken: map[uint64]time.Time{}, tries: map[uint64]int{},
 	}
 }
 
@@ -58,13 +62,104 @@ func (f *sponsorFake) mail(m store.SponsorMail) {
 	f.mails = append(f.mails, m)
 }
 
-func (f *sponsorFake) AddSponsorOrder(_ context.Context, o store.SponsorOrder, logo []byte, mail string) (uint64, error) {
+func (f *sponsorFake) AddSponsorOrder(_ context.Context, o store.SponsorOrder, logo []byte) (uint64, error) {
 	o.ID, o.State = uint64(len(f.orders)+1), store.SponsorAsked
 	f.orders = append(f.orders, o)
 	f.logos[o.LogoID] = logo
-	f.mail(store.SponsorMail{OrderID: o.ID, Kind: mail, MadeAt: o.CreatedAt})
 
 	return o.ID, nil
+}
+
+func (f *sponsorFake) SaveSponsorAsk(_ context.Context, o store.SponsorOrder, logo []byte) (bool, error) {
+	at := &f.orders[o.ID-1]
+	if at.State != store.SponsorAsked {
+		return false, nil
+	}
+
+	at.Name = o.Name
+
+	if len(logo) > 0 {
+		at.LogoID, f.logos[o.LogoID] = o.LogoID, logo
+	}
+
+	return true, nil
+}
+
+func (f *sponsorFake) ApproveSponsorAsk(_ context.Context, o store.SponsorOrder, logo []byte, now time.Time) (bool, error) {
+	at := &f.orders[o.ID-1]
+	if at.State != store.SponsorAsked || len(logo) == 0 && at.LogoID != o.LogoID {
+		return false, nil
+	}
+
+	o.State, o.AnsweredAt = store.SponsorApproved, now
+	*at = o
+
+	if len(logo) > 0 {
+		f.logos[o.LogoID] = logo
+	}
+
+	return true, nil
+}
+
+func (f *sponsorFake) DropSponsorCode(_ context.Context, id uint64, code string, uncount bool) error {
+	if o := &f.orders[id-1]; o.Code == code {
+		o.Code, o.CodeUntil = "", time.Time{}
+
+		if uncount {
+			f.codes--
+		}
+	}
+
+	return nil
+}
+
+func (f *sponsorFake) NewSponsorCode(_ context.Context, id uint64, email, code string, until, _ time.Time, dayCap, _ int) (bool, error) {
+	if f.codes >= dayCap {
+		return false, nil
+	}
+
+	f.codes++
+	o := &f.orders[id-1]
+	o.Email, o.Code, o.CodeUntil, f.tries[id] = email, code, until, 0
+
+	return true, nil
+}
+
+func (f *sponsorFake) TrySponsorCode(_ context.Context, id uint64, tries int) (bool, error) {
+	if f.tries[id] >= tries {
+		return false, nil
+	}
+
+	f.tries[id]++
+
+	return true, nil
+}
+
+func (f *sponsorFake) SaveSponsorCheck(_ context.Context, o store.SponsorOrder, was time.Time, mail string) (bool, error) {
+	at := &f.orders[o.ID-1]
+	if !at.CheckedAt.Equal(was) {
+		return false, nil
+	}
+
+	at.CheckedAt, at.FailedAt, at.FailedWhy, at.DarkAt, at.Unsure = o.CheckedAt, o.FailedAt, o.FailedWhy, o.DarkAt, o.Unsure
+
+	told := mail == "closed" && slices.ContainsFunc(f.mails, func(m store.SponsorMail) bool {
+		return m.OrderID == o.ID && m.Kind == mail && !m.MadeAt.Before(o.FailedAt)
+	})
+
+	if mail != "" && !told {
+		f.mail(store.SponsorMail{OrderID: o.ID, Kind: mail, MadeAt: o.CheckedAt})
+	}
+
+	return true, nil
+}
+
+func (f *sponsorFake) OwedSponsorMail(_ context.Context, id uint64, kind string, now time.Time) error {
+	if !slices.ContainsFunc(f.mails, func(m store.SponsorMail) bool { return m.OrderID == id && m.Kind == kind }) {
+		f.mail(store.SponsorMail{OrderID: id, Kind: kind, MadeAt: now})
+	}
+
+	return nil
 }
 
 func (f *sponsorFake) SponsorOrder(_ context.Context, id uint64) (store.SponsorOrder, bool, error) {
@@ -110,14 +205,19 @@ func (f *sponsorFake) SponsorLogo(_ context.Context, id string) ([]byte, bool, e
 	return b, ok, nil
 }
 
-func (f *sponsorFake) AnswerSponsor(_ context.Context, id uint64, state, reason, mail string, now time.Time) (bool, error) {
+func (f *sponsorFake) AnswerSponsor(_ context.Context, as store.SponsorOrder, state, reason, mail string, now time.Time) (bool, error) {
+	id := as.ID
+
 	o := &f.orders[id-1]
-	if o.State != store.SponsorAsked {
+	if o.State != store.SponsorAsked || o.Name != as.Name || o.LogoID != as.LogoID {
 		return false, nil
 	}
 
-	o.State, o.Reason, o.AnsweredAt = state, reason, now
-	f.mail(store.SponsorMail{OrderID: id, Kind: mail, MadeAt: now})
+	o.State, o.Reason, o.AnsweredAt, o.Proved = state, reason, now, as.Proved
+
+	if mail != "" {
+		f.mail(store.SponsorMail{OrderID: id, Kind: mail, MadeAt: now})
+	}
 
 	return true, nil
 }
@@ -175,6 +275,10 @@ func (f *sponsorFake) ChangeSponsors(ctx context.Context, id uint64, pay *store.
 		f.refunds = append(f.refunds, r)
 	}
 
+	for _, id := range c.Dropped {
+		f.refunds[id-1] = store.SponsorRefund{ID: id, State: store.RefundByHand}
+	}
+
 	for _, m := range c.Mails {
 		f.mail(m)
 	}
@@ -199,7 +303,15 @@ func (f *sponsorFake) SponsorRefunds(_ context.Context, ids []uint64) ([]store.S
 }
 
 func (f *sponsorFake) OpenSponsorRefunds(context.Context) ([]store.SponsorRefund, error) {
-	return nil, nil
+	var out []store.SponsorRefund
+
+	for _, r := range f.refunds {
+		if r.State != store.RefundDone && r.State != store.RefundByHand {
+			out = append(out, r)
+		}
+	}
+
+	return out, nil
 }
 
 func (f *sponsorFake) SponsorRefund(_ context.Context, id uint64) (store.SponsorRefund, store.SponsorPayment, bool, error) {
@@ -229,7 +341,7 @@ func (f *sponsorFake) MoveSponsorRefund(_ context.Context, r store.SponsorRefund
 		return false, nil
 	}
 
-	at.State, at.RefundID, at.Note, at.DoneAt = r.State, r.RefundID, r.Note, r.DoneAt
+	at.State, at.RefundID, at.Note, at.DoneAt, at.Tries, at.NextAt = r.State, r.RefundID, r.Note, r.DoneAt, r.Tries, r.NextAt
 
 	if mail != "" {
 		f.mail(store.SponsorMail{OrderID: r.OrderID, Kind: mail, Ref: r.ID})
@@ -241,11 +353,9 @@ func (f *sponsorFake) MoveSponsorRefund(_ context.Context, r store.SponsorRefund
 func (f *sponsorFake) SponsorMailsDue(_ context.Context, limit int) ([]store.SponsorMail, error) {
 	var out []store.SponsorMail
 
-	for _, asked := range []bool{false, true} {
-		for _, m := range f.mails {
-			if _, ok := f.taken[m.ID]; !ok && len(out) < limit && (m.Kind == "asked") == asked {
-				out = append(out, m)
-			}
+	for _, m := range f.mails {
+		if _, ok := f.taken[m.ID]; !ok && len(out) < limit {
+			out = append(out, m)
 		}
 	}
 
@@ -355,8 +465,66 @@ func (d *sponsorDodo) ServeHTTP(w http.ResponseWriter, req *http.Request) {
 	}
 }
 
+// sponsorWeb is the websites of sponsors, and the filter that knows harmful ones.
+type sponsorWeb struct {
+	pages   map[string]netguard.Answer
+	harmful map[string]bool
+	silent  bool // the filter does not answer
+	asked   []string
+	before  func() // called at the start of a request
+}
+
+func (w *sponsorWeb) Get(_ context.Context, address string, _ netguard.Ask) netguard.Answer {
+	if w.before != nil {
+		w.before()
+	}
+
+	w.asked = append(w.asked, address)
+
+	u, err := url.Parse(address)
+	if err != nil {
+		return netguard.Answer{Reason: netguard.NotAllowed}
+	}
+
+	if u.Hostname() == "family.cloudflare-dns.com" {
+		at := "192.0.2.1"
+		if w.harmful[u.Query().Get("name")] {
+			at = "0.0.0.0"
+		}
+
+		if w.silent {
+			return netguard.Answer{Reason: netguard.TooSlow}
+		}
+
+		return netguard.Answer{Code: 200, Body: []byte(`{"Status":0,"Answer":[{"data":"` + at + `"}]}`)}
+	}
+
+	if a, ok := w.pages[strings.TrimSuffix(address, "/")]; ok {
+		a.Host = u.Hostname()
+
+		return a
+	}
+
+	if _, ok := w.pages["https://"+u.Hostname()]; ok {
+		return netguard.Answer{Code: 404, Host: u.Hostname()}
+	}
+
+	return netguard.Answer{Reason: netguard.NoName}
+}
+
+// site puts up a home page.
+func (w *sponsorWeb) site(host, name, head string) {
+	w.pages["https://"+host] = netguard.Answer{
+		Code: 200, Type: "text/html; charset=utf-8",
+		Body: []byte(`<html><head><title>` + name + `: tools for teams</title>` + head + `</head><body><h1>` + name + `</h1><p>We make tools that teams like to use every day.</p></body></html>`),
+	}
+}
+
 type sponsorRig struct {
 	*auditRig
+	web   *sponsorWeb
+	trust bool
+	dns   map[string]string // host to the key whose value stands in its DNS
 	s     *Sponsors
 	repo  *sponsorFake
 	dodo  *sponsorDodo
@@ -368,13 +536,15 @@ type sponsorRig struct {
 func newSponsorRig(t *testing.T, mode string) *sponsorRig {
 	t.Helper()
 
-	r := &sponsorRig{auditRig: newAuditRig(t, 365), repo: newSponsorFake()}
+	r := &sponsorRig{auditRig: newAuditRig(t, 365), repo: newSponsorFake(), trust: true, dns: map[string]string{},
+		web: &sponsorWeb{pages: map[string]netguard.Answer{}, harmful: map[string]bool{}}}
 	r.dodo = &sponsorDodo{sessions: map[string]int{}, coin: map[string]string{}, payments: map[string]dodoPayment{}, refund: "succeeded"}
 
 	srv := httptest.NewServer(r.dodo)
 	t.Cleanup(srv.Close)
 
 	d := r.h.d
+	d.Logger = r.log
 	d.Billing = dodoConfig(mode)
 	d.Billing.DodoProductSponsor = "pdt_sponsor"
 	r.h = NewHandlers(d)
@@ -383,9 +553,22 @@ func newSponsorRig(t *testing.T, mode string) *sponsorRig {
 
 	r.s = NewSponsors(r.h, SponsorsDeps{
 		Repo: r.repo, Contact: "hello@site.example",
-		Listed: func(_ context.Context, host string) (string, bool) {
-			return "Acme AI", host == "acme-ai.com" || strings.HasSuffix(host, ".acme-ai.com")
-		},
+		Trusted: func(time.Time) bool { return r.trust },
+		Proof:   func(_ context.Context, host, key string) bool { return r.dns[host] == key },
+		Check: sponsor.NewChecker(sponsor.Checker{
+			Ask: r.web,
+			Tracked: func(host string) (string, bool, bool) {
+				own := host == "acme-ai.com" || strings.HasSuffix(host, ".acme-ai.com")
+
+				return "Acme AI", own, own || strings.Contains(host, "acmeai")
+			},
+			Named: func(name, _ string) (string, bool) { return "Acme AI", strings.EqualFold(name, "acme ai") },
+			Logos: func() map[string][]sponsor.Mark {
+				logo, _ := sponsor.Logo(logoFile(t, 250))
+
+				return map[string][]sponsor.Mark{"Acme AI": sponsor.LogoMarks(logo)}
+			},
+		}),
 	})
 	r.admin, r.as = r.signIn("root@example.com")
 	r.load()
@@ -410,9 +593,15 @@ func (r *sponsorRig) later(d time.Duration) {
 func logoFile(t *testing.T, seed uint8) []byte {
 	t.Helper()
 
+	// Each seed is another pattern, so that no two are one logo.
 	p := image.NewNRGBA(image.Rect(0, 0, 200, 200))
 	for i := range 200 * 200 {
-		p.Set(i%200, i/200, color.NRGBA{seed, uint8(i % 200), 90, 255})
+		x, y, on := i%200/25, i/200/25, uint8(20)
+		if (int(seed)*7+x*x*3+y*5+x*y*int(seed))%5 < 2 {
+			on = 230
+		}
+
+		p.Set(i%200, i/200, color.NRGBA{on, seed, 90, 255})
 	}
 
 	var b bytes.Buffer
@@ -424,36 +613,88 @@ func logoFile(t *testing.T, seed uint8) []byte {
 }
 
 // sends is POST /sponsor.
-func (r *sponsorRig) sends(cookie string, file []byte, kv ...string) (string, error) {
+func (r *sponsorRig) sends(cookie string, kv ...string) (string, error) {
 	r.t.Helper()
 
-	form := url.Values{"name": {"Acme"}, "url": {"acme.com"}, "email": {"ann@acme.com"}, "length": {"month"}, "agree": {"1"}}
+	form := url.Values{"url": {"acme.com"}, "email": {"admin@acme.com"}, "length": {"month"}}
 	for i := 0; i+1 < len(kv); i += 2 {
 		form.Set(kv[i], kv[i+1])
 	}
 
 	ex := exchange(cookie, form)
-	ex.Path, ex.File, ex.IP = SponsorPath, file, fmt.Sprintf("203.0.113.%d", len(r.repo.orders)+1)
+	ex.Path, ex.IP = SponsorPath, fmt.Sprintf("203.0.113.%d", len(r.repo.orders)+1)
 
 	out, err := r.req(r.s.Post, ex, "")
 
 	return bodyOf(out), err
 }
 
-// approved is an order that an operator said yes to.
+// rest is POST /sponsor/order.
+func (r *sponsorRig) rest(o store.SponsorOrder, file []byte, kv ...string) (string, error) {
+	r.t.Helper()
+
+	form := url.Values{"token": {o.Token}, "name": {o.Name}, "agree": {"1"}}
+	for i := 0; i+1 < len(kv); i += 2 {
+		form.Set(kv[i], kv[i+1])
+	}
+
+	ex := exchange(r.admin, form)
+	ex.Path, ex.File = SponsorOrderPath, file
+
+	out, err := r.req(r.s.OrderPost, ex, "")
+
+	return bodyOf(out), err
+}
+
+// code is the one in the last email that has one.
+func (r *sponsorRig) code() string {
+	r.t.Helper()
+	r.mail.mu.Lock()
+	defer r.mail.mu.Unlock()
+
+	for _, m := range slices.Backward(r.mail.sent) {
+		if _, after, ok := strings.Cut(m.Text, "good for 30 minutes: "); ok {
+			return after[:7]
+		}
+	}
+
+	r.t.Fatal("no email has a code")
+
+	return ""
+}
+
+// approved is an order whose website and logo passed. Each name has a website of
+// its own.
 func (r *sponsorRig) approved(name, length string) store.SponsorOrder {
 	r.t.Helper()
 
-	if to, err := r.sends(r.admin, logoFile(r.t, uint8(len(r.repo.orders)+1)), "name", name, "length", length); err != nil || !strings.HasPrefix(to, "redirect /sponsor/order?token=") {
+	host := strings.ToLower(name) + ".com"
+	r.web.site(host, name, "")
+
+	to, err := r.sends(r.admin, "url", host, "email", "admin@"+host, "length", length)
+	if err != nil || !strings.HasPrefix(to, "redirect /sponsor/order?token=") {
 		r.t.Fatalf("%s: %q, %v", name, to, err)
 	}
 
 	id := len(r.repo.orders)
-	if why := r.press("do", "approve", "id", fmt.Sprint(id)); why != "" {
-		r.t.Fatalf("approve %s: %s", name, why)
+	if _, err := r.rest(r.repo.orders[id-1], logoFile(r.t, uint8(id)), "code", r.code()); err != nil {
+		r.t.Fatalf("the rest of %s: %v", name, err)
+	}
+
+	if o := r.repo.orders[id-1]; o.State != store.SponsorApproved {
+		r.t.Fatalf("%s is %q", name, o.State)
 	}
 
 	return r.repo.orders[id-1]
+}
+
+// works runs the minute job.
+func (r *sponsorRig) works() {
+	r.t.Helper()
+
+	if err := r.s.Work(context.Background(), nil); err != nil {
+		r.t.Fatal(err)
+	}
 }
 
 // press is an operator's; it gives what is wrong, "" for nothing.
@@ -499,7 +740,7 @@ func (r *sponsorRig) order(o store.SponsorOrder, query string) string {
 	r.t.Helper()
 
 	ex := exchange("", nil)
-	ex.Path = sponsorOrderPath
+	ex.Path = SponsorOrderPath
 	ex.Query, _ = url.ParseQuery("token=" + o.Token + query)
 
 	out, err := r.req(r.s.OrderPage, ex, "")
