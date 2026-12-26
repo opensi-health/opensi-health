@@ -36,8 +36,7 @@ first. A new section here, merged to `main`, is a release: CI tags it
 - Small faults of layout on phones, among them two buttons that touched, a date
   broken over two lines and host names given a capital letter.
 - For people who run a copy: Enter in a website's name on the Sites page saves
-  that name, where it pressed the first row's button. A failed payment says
-  whether the plan has stopped, with the payer's address masked. The waitlist
+  that name. A failed payment says whether the plan has stopped. The waitlist
   count leaves out what is open already.
 
 ## v0.1.39 (2026-12-26)
