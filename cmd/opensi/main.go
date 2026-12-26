@@ -236,14 +236,14 @@ func canonicalHost(baseURL string) func(http.Handler) http.Handler {
 const analyticsPath = "/pulse"
 
 // harden installs the middleware every request goes through.
-func harden(app *gofr.App, s settings, site *web.Web, proxied *analytics.Tracker) {
+func harden(app *gofr.App, s settings, site *web.Web, proxied *analytics.Tracker, uploads func() bool) {
 	var ingest, assets string
 
 	if proxied.Enabled() {
 		ingest, assets = proxied.Host, proxied.AssetHost()
 	}
 
-	app.UseMiddleware(chain(s, site.CSP, app.Config.GetOrDefault("HTTP_PORT", "8000"), ingest, assets, app.Logger().Errorf)...)
+	app.UseMiddleware(chain(s, site.CSP, app.Config.GetOrDefault("HTTP_PORT", "8000"), ingest, assets, uploads, app.Logger().Errorf)...)
 }
 
 // formsLeadTo lets the forms of the alert setup page, and of no other page,
@@ -265,7 +265,7 @@ func formsLeadTo(hosts []string) func(http.Handler) http.Handler {
 }
 
 // chain is that middleware, outermost first.
-func chain(s settings, policy func(embed bool) string, port string, ingest, assets string, errorf func(string, ...any)) []gofrHTTP.Middleware {
+func chain(s settings, policy func(embed bool) string, port string, ingest, assets string, uploads func() bool, errorf func(string, ...any)) []gofrHTTP.Middleware {
 	// httpx.ForLog is outermost: the request log is written from what it
 	// leaves, whichever middleware answers. The www redirect comes next, so
 	// its answer carries nothing else.
@@ -278,7 +278,7 @@ func chain(s settings, policy func(embed bool) string, port string, ingest, asse
 		formsLeadTo(s.forms), headAsGet(port),
 		analytics.Proxy(analyticsPath, ingest, assets), httpx.Middleware(httpx.Options{
 			IPHeader: s.ipHeader, IPHops: s.ipHops, Errorf: errorf, RawBody: []string{"/webhooks/", "/internal/ingest", mcp.Path, account.ReportPath, account.RegisterPath},
-			SmallForms: []string{account.SetupPath + "/"}, Uploads: []string{account.SponsorPath},
+			SmallForms: []string{account.SetupPath + "/"}, Uploads: []string{account.SponsorPath}, UploadsOpen: uploads,
 		})}
 }
 
@@ -542,7 +542,7 @@ func serve() {
 	}
 
 	app.UseMiddleware(health.Middleware(now))
-	harden(app, s, site, tracker)
+	harden(app, s, site, tracker, acct.takesLogos)
 	acct.wire(app, s, acctDeps, st, holder, guard, site, eng, now)
 	site.Register(app)
 

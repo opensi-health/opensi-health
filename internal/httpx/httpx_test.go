@@ -939,6 +939,30 @@ func TestAFileIsTakenOnlyWhereItIsAskedFor(t *testing.T) {
 	}
 }
 
+// While the page is closed its form is not read at all.
+func TestNoFileIsReadWhileThePageIsClosed(t *testing.T) {
+	open := false
+
+	var got *Exchange
+
+	h := Middleware(Options{Uploads: []string{"/sponsor"}, UploadsOpen: func() bool { return open }})(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
+		got = From(r.Context())
+	}))
+
+	for _, open = range []bool{false, true} {
+		body := strings.NewReader("--x\r\nContent-Disposition: form-data; name=\"name\"\r\n\r\nAcme\r\n--x--\r\n")
+		size := body.Len()
+
+		req := httptest.NewRequest(http.MethodPost, "/sponsor", body)
+		req.Header.Set("Content-Type", "multipart/form-data; boundary=x")
+		h.ServeHTTP(httptest.NewRecorder(), req)
+
+		if read := body.Len() != size; read != open || (got.Form.Get("name") == "Acme") != open {
+			t.Errorf("open %v: read %v, form %v", open, read, got.Form)
+		}
+	}
+}
+
 // A form with a file is held in memory, so only a few are read at once. One
 // more is turned away, and a place is free again when another is done.
 func TestOnlySoManyFilesAtOnce(t *testing.T) {

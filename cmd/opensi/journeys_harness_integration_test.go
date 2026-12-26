@@ -300,7 +300,7 @@ func startJourney(t *testing.T) *journey {
 		t.Fatal(err)
 	}
 
-	harden(app, s, site, nil)
+	harden(app, s, site, nil, nil)
 	j.acct.wire(app, s, d, st, holder, guard, site, j.eng, now)
 	site.Register(app)
 

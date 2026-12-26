@@ -9,6 +9,13 @@ first. A new section here, merged to `main`, is a release: CI tags it
 
 ### Fixed
 
+- **Partial outage where a provider's own page says that part of it works.**
+  Mistral's page marked an incident critical while six of its parts were partly
+  out and ten were up, and we said Major outage. Where a page lists its parts,
+  some have a problem, none is fully out and one or more is up, we now say
+  Partial outage at most, for the service and for the incident.
+- The methodology page says rightly how a title with only "outage" or
+  "downtime" is read: as Partial outage.
 - The weekly email's waitlist page says that you get one email from it. It said
   that every email has a link to leave the list, which its one confirmation
   email doesn't have.

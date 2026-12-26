@@ -11,6 +11,9 @@ import (
 	"github.com/opensi-health/opensi-health/internal/web"
 )
 
+// takesLogos reports whether the form for a sponsor's sign is open to somebody.
+func (a *accounts) takesLogos() bool { return a.sponsors != nil && a.sponsors.Sells(true) }
+
 // wireSponsors sets up the sponsor's sign. It knows the catalog only to keep
 // out a company whose status we show, and nothing of the engine: what is paid
 // for a sign has no way to reach a status.
