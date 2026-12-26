@@ -11,6 +11,8 @@ import (
 // Any service can be searched for and reported, with or without JavaScript:
 // the incident list leads to the form, which is a page of its own.
 func TestAnyServiceCanBeSearchedAndReported(t *testing.T) {
+	t.Parallel()
+
 	w, _ := site(t)
 
 	mustHave(t, "/incidents", do(t, w.incidents, in{}).body, `<a href="/report?q=" class="go">Report a problem →</a>`)
@@ -44,6 +46,8 @@ var undoForm = regexp.MustCompile(`action="(/report/[a-z0-9-]+/undo)"`)
 // Undo takes back the report just made: once, by the visitor who made it,
 // for a few minutes, and without giving them a report more than the limit.
 func TestAReportCanBeTakenBackByWhoeverMadeIt(t *testing.T) {
+	t.Parallel()
+
 	w, now := site(t)
 	id := w.Engine.Snapshot().Service("cursor").Def.ID
 	before := w.Engine.Crowd().View(id, now).LastHour

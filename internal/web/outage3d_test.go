@@ -75,6 +75,8 @@ func gzipped(body string) int {
 // The page's lists hold every link the picture can draw, with or without a
 // script, the part is shown wherever its link is, and no page is too big.
 func TestI90AndI92TheListHoldsEveryLinkWithItsPart(t *testing.T) {
+	t.Parallel()
+
 	w, now := siteFrom(t, fixture{silent: []string{"aws", "huggingface"}})
 	reads(t, w, now, "aws", troubled("Errors", now))
 	named(t, w, now, "huggingface", "This is due to an ongoing AWS outage.")
@@ -159,6 +161,8 @@ func TestI90AndI92TheListHoldsEveryLinkWithItsPart(t *testing.T) {
 // I95: for every provider the rows that point at it are the engine's links,
 // on the map and on the provider's own page.
 func TestI95ThePictureHoldsTheEnginesLinks(t *testing.T) {
+	t.Parallel()
+
 	w, now := siteFrom(t, fixture{silent: []string{"aws", "huggingface"}})
 	named(t, w, now, "huggingface", "This is due to an ongoing AWS outage.")
 
@@ -187,6 +191,8 @@ func TestI95ThePictureHoldsTheEnginesLinks(t *testing.T) {
 // I96: the script draws a red line for a row marked "named" and no other, and
 // only the engine's named claim is marked so.
 func TestI96OnlyANamedClaimIsMarkedNamed(t *testing.T) {
+	t.Parallel()
+
 	w, now := siteFrom(t, fixture{silent: []string{"aws", "huggingface"}})
 
 	for name, step := range map[string]func(){
@@ -239,6 +245,8 @@ func TestI96OnlyANamedClaimIsMarkedNamed(t *testing.T) {
 // I97: the section's version says whether the data changed, which is what the
 // script goes by after a live refresh (smoke/map3d_test.go drives that).
 func TestI97TheVersionFollowsTheData(t *testing.T) {
+	t.Parallel()
+
 	w, now := siteFrom(t, fixture{silent: []string{"aws", "huggingface"}})
 	quiet(t, w, now, "aws")
 
@@ -280,6 +288,8 @@ func TestI97TheVersionFollowsTheData(t *testing.T) {
 }
 
 func TestThe3DNodesCarryWhatSearchAndTheViewNeed(t *testing.T) {
+	t.Parallel()
+
 	w, now := siteFrom(t, fixture{silent: []string{"aws"}})
 	addLink(w, "elevenlabs", "gemini-api")
 	reads(t, w, now, "gemini-api", troubled("The app is slow", now))

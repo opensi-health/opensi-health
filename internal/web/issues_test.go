@@ -163,6 +163,8 @@ func send(t *testing.T, w *Web, ip string, form map[string]string) out {
 func thanked(o out) bool { return o.code == 200 && strings.Contains(o.body, "Thank you, we have it") }
 
 func TestN1TheFormIsReachableFromEveryPage(t *testing.T) {
+	t.Parallel()
+
 	w, _ := issueSite(t)
 
 	for name, page := range map[string]out{
@@ -205,6 +207,8 @@ func TestN1TheFormIsReachableFromEveryPage(t *testing.T) {
 // One box and one button: the page the visitor was on is filled in, and they
 // are asked nothing they need not answer.
 func TestTheFormIsOneBoxWithThePageFilledIn(t *testing.T) {
+	t.Parallel()
+
 	w, _ := issueSite(t)
 	from := func(page string) string {
 		return do(t, w.issue, in{url: issuePath, header: map[string]string{"Referer": "https://opensi.health" + page}}).body
@@ -262,6 +266,8 @@ func TestTheFormIsOneBoxWithThePageFilledIn(t *testing.T) {
 
 // The subject comes from the link or from the page, never from a question.
 func TestThePageSaysWhatAReportIsAbout(t *testing.T) {
+	t.Parallel()
+
 	for _, tc := range []struct{ named, page, want string }{
 		{"", "", "other"}, {"", "/", "other"}, {"", "/map", "other"}, {"bribe", "/map", "other"},
 		{"", "/status/openai", "status"}, {"", "/is-openai-down", "status"}, {"", "/incidents/12", "status"}, {"", "/incidents", "status"},
@@ -277,6 +283,8 @@ func TestThePageSaysWhatAReportIsAbout(t *testing.T) {
 }
 
 func TestAMissingServiceIsOneBox(t *testing.T) {
+	t.Parallel()
+
 	w, b := issueSite(t)
 
 	page := do(t, w.issue, in{url: issuePath, query: map[string]string{"about": "website", "name": "Acme"}, header: map[string]string{"Referer": "https://opensi.health/report"}})
@@ -293,6 +301,8 @@ func TestAMissingServiceIsOneBox(t *testing.T) {
 }
 
 func TestEachSubjectIsStoredAsItWasTyped(t *testing.T) {
+	t.Parallel()
+
 	w, b := issueSite(t)
 
 	for n, tc := range []struct {
@@ -342,6 +352,8 @@ func TestEachSubjectIsStoredAsItWasTyped(t *testing.T) {
 
 // There is no address that thanks somebody who sent nothing.
 func TestNobodyIsThankedForNothing(t *testing.T) {
+	t.Parallel()
+
 	w, _ := issueSite(t)
 
 	for _, q := range []map[string]string{nil, {"sent": "other"}, {"sent": "1", "page": "/map"}} {
@@ -352,6 +364,8 @@ func TestNobodyIsThankedForNothing(t *testing.T) {
 }
 
 func TestARefusedReportKeepsWhatWasTyped(t *testing.T) {
+	t.Parallel()
+
 	w, b := issueSite(t)
 
 	for why, tc := range map[string]struct {
@@ -422,6 +436,8 @@ func TestARefusedReportKeepsWhatWasTyped(t *testing.T) {
 }
 
 func TestN2AReportIsKeptOnceAndWithinLimits(t *testing.T) {
+	t.Parallel()
+
 	w, b := issueSite(t)
 	b.slow = 20 * time.Millisecond
 
@@ -479,6 +495,8 @@ func TestN2AReportIsKeptOnceAndWithinLimits(t *testing.T) {
 // The browser drops the first request when the button is pressed again. What
 // was being stored is stored, and the second press adds nothing.
 func TestAReportIsKeptWhenThePressIsDropped(t *testing.T) {
+	t.Parallel()
+
 	w, b := issueSite(t)
 	w.Issues = dropped{b}
 
@@ -511,6 +529,8 @@ func (d dropped) SaveIssue(ctx context.Context, i store.Issue) error {
 // A press that waits for one that fails tries itself, and a third finds what
 // the second stored.
 func TestOnlyOnceAfterAFailure(t *testing.T) {
+	t.Parallel()
+
 	var (
 		o     onlyOnce
 		n     int
@@ -547,6 +567,8 @@ func TestOnlyOnceAfterAFailure(t *testing.T) {
 }
 
 func TestWhatLooksLikeASecret(t *testing.T) {
+	t.Parallel()
+
 	hex := strings.Repeat("0123456789abcdef", 4)
 	spaced := strings.TrimSpace(strings.Repeat("4242 ", 4)) // a test card, as printed on one
 
@@ -597,6 +619,8 @@ func TestWhatLooksLikeASecret(t *testing.T) {
 
 // The pages that hold what people wrote load no visit statistics.
 func TestReportsAreNotSentToStatistics(t *testing.T) {
+	t.Parallel()
+
 	w, b := issueSite(t)
 	fill(b, 3, w.Now().UTC())
 
@@ -624,6 +648,8 @@ func TestReportsAreNotSentToStatistics(t *testing.T) {
 }
 
 func TestAReportThatCannotBeKeptIsNotSaidToBe(t *testing.T) {
+	t.Parallel()
+
 	w, b := issueSite(t)
 	b.err = errors.New("Error 1146 (42S02): Table 'opensi.issue_reports' doesn't exist")
 	form := map[string]string{"about": "other", "text": "hello"}
@@ -649,6 +675,8 @@ func TestAReportThatCannotBeKeptIsNotSaidToBe(t *testing.T) {
 }
 
 func TestASignedInVisitorIsAnsweredAtTheirAddress(t *testing.T) {
+	t.Parallel()
+
 	w, b := issueSite(t)
 	w.Viewer = as(Viewer{SignedIn: true, Email: "ann@example.com"})
 
@@ -670,6 +698,8 @@ func TestASignedInVisitorIsAnsweredAtTheirAddress(t *testing.T) {
 }
 
 func TestOnlyAPageOfOursIsFilledIn(t *testing.T) {
+	t.Parallel()
+
 	w, _ := issueSite(t)
 
 	for _, tc := range []struct{ query, referer, want string }{
@@ -710,6 +740,8 @@ func fill(b *issueBook, n int, at time.Time) {
 }
 
 func TestTheOperatorsList(t *testing.T) {
+	t.Parallel()
+
 	w, b := issueSite(t)
 	admin := as(Viewer{SignedIn: true, Admin: true, CSRF: "tok", Email: "op@example.com"})
 	list := func(q map[string]string) out { return do(t, w.adminIssues, in{url: issuesPath, query: q}) }
@@ -796,6 +828,8 @@ func TestTheOperatorsList(t *testing.T) {
 }
 
 func TestN3ClosingIsASwitchForOperators(t *testing.T) {
+	t.Parallel()
+
 	w, b := issueSite(t)
 	fill(b, 60, w.Now().UTC())
 
@@ -888,6 +922,8 @@ func TestN3ClosingIsASwitchForOperators(t *testing.T) {
 // Removing deletes, so it is asked about first, and "all" ends at the newest
 // report that was on screen.
 func TestN3RemovingIsAskedAboutFirst(t *testing.T) {
+	t.Parallel()
+
 	w, b := issueSite(t)
 	fill(b, 60, w.Now().UTC())
 
@@ -955,6 +991,8 @@ func TestN3RemovingIsAskedAboutFirst(t *testing.T) {
 // A report is read by operators only: no public page, feed or status takes
 // anything from it.
 func TestN4AReportIsOnNoPublicPageAndChangesNoStatus(t *testing.T) {
+	t.Parallel()
+
 	w, _ := issueSite(t)
 	w.Viewer = nil
 
@@ -983,6 +1021,8 @@ func TestN4AReportIsOnNoPublicPageAndChangesNoStatus(t *testing.T) {
 }
 
 func TestThePrivacyPageSaysWhatAReportHolds(t *testing.T) {
+	t.Parallel()
+
 	w, _ := issueSite(t)
 
 	if body := do(t, w.static_("privacy"), in{}).body; !strings.Contains(body, `id="issues"`) || !strings.Contains(body, "suggestions, written reports, the public API") {
@@ -998,6 +1038,8 @@ func TestThePrivacyPageSaysWhatAReportHolds(t *testing.T) {
 }
 
 func TestTheFormsWords(t *testing.T) {
+	t.Parallel()
+
 	w, b := issueSite(t)
 	fill(b, 6, w.Now().UTC())
 	w.Viewer = as(Viewer{SignedIn: true, Admin: true})

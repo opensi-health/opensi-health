@@ -12,6 +12,8 @@ import (
 // days before today in which every reachability check was answered. One helper,
 // measuredByUs, decides the M tag and every "Measured by us" on every page.
 func TestI17AReachabilityCheckIsNeverUptimeOrMeasuredByUs(t *testing.T) {
+	t.Parallel()
+
 	w, _ := keyedSite(t, 0, map[string]string{"ANTHROPIC_API_KEY": "sk-ant-test", "OPENROUTER_API_KEY": deadKeySecret}, 12)
 	s := w.Engine.Snapshot().Public()
 
@@ -82,6 +84,8 @@ func TestI17AReachabilityCheckIsNeverUptimeOrMeasuredByUs(t *testing.T) {
 // own reachability check holds its key here, its interval from the profile,
 // and the model calls from what runs (calledCount, the mechanism of I12).
 func TestI18NoPageClaimsModelCallsWhenNoneRun(t *testing.T) {
+	t.Parallel()
+
 	w, _ := keyedSite(t, 0, map[string]string{"ANTHROPIC_API_KEY": "sk-ant-test", "OPENROUTER_API_KEY": deadKeySecret}, 0)
 	s := w.Engine.Snapshot().Public()
 	p := w.Config.Get().Cost.Active()
@@ -155,6 +159,8 @@ func TestI18NoPageClaimsModelCallsWhenNoneRun(t *testing.T) {
 // instance), under any of its addresses. Both on the simulated site and on
 // one like the live instance, where most providers are coming soon.
 func TestI19TheSitemapListsNoNoindexPageAndNoComingSoonPage(t *testing.T) {
+	t.Parallel()
+
 	seo, _ := seoSite(t)
 	live, _ := keyedSite(t, 0, map[string]string{"ANTHROPIC_API_KEY": "sk-ant-test", "OPENROUTER_API_KEY": deadKeySecret}, 12)
 

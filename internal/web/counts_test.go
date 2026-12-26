@@ -22,6 +22,8 @@ var (
 // description and the share image say the same total, and the
 // hero's "operational" is the board's total less its "have a problem".
 func TestHomeCountsProvidersEverywhere(t *testing.T) {
+	t.Parallel()
+
 	w, now := siteFrom(t, fixture{episode: 35 * time.Minute})
 	s := w.Engine.Snapshot().Public()
 
@@ -153,6 +155,8 @@ func firstDay(s *engine.Snapshot) time.Time {
 // has 90 days of history every such sentence says since when, from the data
 // the snapshot holds.
 func TestAYoungSiteSaysSinceWhenItHasWatched(t *testing.T) {
+	t.Parallel()
+
 	w, now := site(t)
 	s := w.Engine.Snapshot().Public()
 
@@ -213,6 +217,8 @@ func TestAYoungSiteSaysSinceWhenItHasWatched(t *testing.T) {
 // line. Beside it the page says "so far" while the month is not over, and from
 // which day it has data when that is after the 1st.
 func TestTheReportsTopSaysItsMonthAndFromWhichDay(t *testing.T) {
+	t.Parallel()
+
 	w, now := site(t)
 	s := w.Engine.Snapshot().Public()
 
@@ -258,6 +264,8 @@ func TestTheReportsTopSaysItsMonthAndFromWhichDay(t *testing.T) {
 // An incident is listed once, under the name on its service's tile, so that
 // a reader who knows the product ("ChatGPT") finds it.
 func TestIncidentListsNameAnIncidentOnceLikeItsTile(t *testing.T) {
+	t.Parallel()
+
 	now := time.Date(2026, 10, 6, 16, 0, 0, 0, time.UTC)
 	day := time.Date(2026, 10, 6, 0, 0, 0, 0, time.UTC)
 
@@ -347,6 +355,8 @@ func TestIncidentListsNameAnIncidentOnceLikeItsTile(t *testing.T) {
 // on the home page, even when the calls run too rarely to be its uptime: the
 // report then counts it, tags it M and still shows no uptime figure for it.
 func TestReportCountsWhatWeCallAsMeasured(t *testing.T) {
+	t.Parallel()
+
 	w, now := site(t)
 	s := w.Engine.Snapshot().Public()
 	month := now.Format("2006-01")

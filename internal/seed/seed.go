@@ -96,9 +96,13 @@ func Run(ctx context.Context, o Options) (Result, error) {
 
 	flush := func() error {
 		rollups := store.MinuteRollups(pending)
-		for _, r := range rollups {
-			eng.History().AddMinute(r.Monitor, r.Bucket)
+		minutes := make([]engine.MonitorMinute, len(rollups))
+
+		for i, r := range rollups {
+			minutes[i] = engine.MonitorMinute{Monitor: r.Monitor, Bucket: r.Bucket}
 		}
+
+		eng.History().AddMinutes(minutes)
 
 		var keep []probe.Result
 

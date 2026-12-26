@@ -13,6 +13,8 @@ const googleTestID = "G-XWW2101E6L"
 // Analytics is used and that it sets cookies. Without the setting, or with a
 // value that is not a tag ID, nothing of it is in a page or in the policy.
 func TestGoogleTagPolicyAndPrivacyFollowTheSetting(t *testing.T) {
+	t.Parallel()
+
 	library := `<script async src="https://www.googletagmanager.com/gtag/js?id=` + googleTestID + `"></script>`
 
 	tests := []struct {
@@ -105,6 +107,8 @@ func TestGoogleTagPolicyAndPrivacyFollowTheSetting(t *testing.T) {
 
 // Ahrefs and Google together: each origin is in the policy once.
 func TestGoogleTagAndAhrefsShareOnePolicy(t *testing.T) {
+	t.Parallel()
+
 	w, _ := seoSite(t)
 	w.AhrefsKey, w.GoogleTagID = ahrefsTestID, googleTestID
 

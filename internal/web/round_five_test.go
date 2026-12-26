@@ -11,6 +11,8 @@ import (
 // A quote that its page left without a full stop is ended here, so that two
 // sentences never run together.
 func TestAQuoteEndsBeforeTheNextSentence(t *testing.T) {
+	t.Parallel()
+
 	for in, want := range map[string]string{"It failed": "“It failed”.", "It failed.": "“It failed.”", "Why?": "“Why?”"} {
 		if got := quoted(in); got != want {
 			t.Errorf("quoted(%q) = %q, want %q", in, got, want)
@@ -21,6 +23,8 @@ func TestAQuoteEndsBeforeTheNextSentence(t *testing.T) {
 // A service we track but have no source for has no family page, and waiting
 // does not change that: the answer is a 404 that says why, not a 503.
 func TestAPageOfAServiceWithoutASourceDoesNotAskToWait(t *testing.T) {
+	t.Parallel()
+
 	w, _ := seoSite(t)
 
 	n := 0
@@ -45,6 +49,8 @@ func TestAPageOfAServiceWithoutASourceDoesNotAskToWait(t *testing.T) {
 // What an old source shows is told with its month on the service's own page,
 // as on the map.
 func TestWhatAServiceUsesIsToldWithItsMonth(t *testing.T) {
+	t.Parallel()
+
 	w, _ := seoSite(t)
 	s := w.Engine.Snapshot().Public()
 
@@ -70,6 +76,8 @@ func TestWhatAServiceUsesIsToldWithItsMonth(t *testing.T) {
 // Where a model is called once a day beside a check of the API server every
 // minute, the newest time is not told as that of a real call.
 func TestADailyCallIsNotGivenTheTimeOfTheServerCheck(t *testing.T) {
+	t.Parallel()
+
 	w, _ := siteFrom(t, fixture{shipped: true})
 	s := w.Engine.Snapshot()
 
@@ -87,6 +95,8 @@ func TestADailyCallIsNotGivenTheTimeOfTheServerCheck(t *testing.T) {
 // "Why is it not working?" gives what is reported now before it sends the
 // reader to their own key.
 func TestWhyNotWorkingNamesTheProblemFirst(t *testing.T) {
+	t.Parallel()
+
 	w, _ := siteFrom(t, fixture{shipped: true})
 	s := w.Engine.Snapshot()
 

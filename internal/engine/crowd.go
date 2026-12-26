@@ -13,6 +13,16 @@ type Crowd struct {
 	mu      sync.Mutex
 	buckets map[uint32]map[int64]uint32 // service → bucket start (unix) → count
 	dirty   map[uint32]map[int64]bool
+	// views holds what View last worked out for a service. A view changes
+	// only with the service's counts or with the five minutes it is asked
+	// for, and it is asked for once a minute for every service, so it is
+	// worked out once. Every change to buckets drops it.
+	views map[uint32]crowdCached
+}
+
+type crowdCached struct {
+	end  int64
+	view CrowdView
 }
 
 // Crowd tunables.
@@ -27,7 +37,7 @@ const (
 
 // NewCrowd returns an empty counter.
 func NewCrowd() *Crowd {
-	return &Crowd{buckets: map[uint32]map[int64]uint32{}, dirty: map[uint32]map[int64]bool{}}
+	return &Crowd{buckets: map[uint32]map[int64]uint32{}, dirty: map[uint32]map[int64]bool{}, views: map[uint32]crowdCached{}}
 }
 
 // Add records n reports for a service at time t.
@@ -48,6 +58,7 @@ func (c *Crowd) Add(service uint32, n uint32, t time.Time) {
 
 	c.buckets[service][k] += n
 	c.dirty[service][k] = true
+	delete(c.views, service)
 }
 
 // Remove takes back one report counted at time t. A bucket never goes below
@@ -64,6 +75,7 @@ func (c *Crowd) Remove(service uint32, t time.Time) {
 
 	c.buckets[service][k]--
 	c.dirty[service][k] = true
+	delete(c.views, service)
 }
 
 // Load puts a stored bucket in place without marking it dirty.
@@ -77,6 +89,7 @@ func (c *Crowd) Load(service uint32, bucket time.Time, n uint32) {
 	}
 
 	c.buckets[service][bucket.UTC().Truncate(CrowdBucket).Unix()] = n
+	delete(c.views, service)
 }
 
 // CrowdRow is one bucket to be written to crowd_reports.
@@ -106,6 +119,7 @@ func (c *Crowd) Drain(now time.Time) []CrowdRow {
 		for k := range c.buckets[svc] {
 			if k < cutoff {
 				delete(c.buckets[svc], k)
+				delete(c.views, svc)
 			}
 		}
 	}
@@ -141,6 +155,10 @@ func (c *Crowd) View(service uint32, now time.Time) CrowdView {
 	var v CrowdView
 
 	end := now.UTC().Truncate(CrowdBucket).Add(CrowdBucket)
+	if have, ok := c.views[service]; ok && have.end == end.Unix() {
+		return have.view
+	}
+
 	v.LastHour = c.sum(service, end.Add(-time.Hour), end)
 
 	for i := range 24 {
@@ -161,6 +179,7 @@ func (c *Crowd) View(service uint32, now time.Time) CrowdView {
 
 	v.Baseline = float64(total) / 7
 	v.Spike = IsSpike(v.LastHour, v.Baseline)
+	c.views[service] = crowdCached{end: end.Unix(), view: v}
 
 	return v
 }

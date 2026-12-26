@@ -321,6 +321,8 @@ func pages(t *testing.T, w *Web, cookie string) map[string]string {
 // Every page of the site, signed out and signed in, with analytics off and
 // on, is one its own policy lets through whole.
 func TestEveryPageSatisfiesItsContentSecurityPolicy(t *testing.T) {
+	t.Parallel()
+
 	off, _ := site(t)
 	off.AdsProvider, off.AdsID = "example", "slot-1" // the sponsor slot is part of the page
 	visitors(off)
@@ -481,6 +483,8 @@ func attrs(tag string) map[string]string {
 // visitor is) are data attributes of one script tag, read by a static file,
 // so no script on the page is text that differs from one visitor to the next.
 func TestWithPostHogOnScriptsAreStillRestricted(t *testing.T) {
+	t.Parallel()
+
 	off, _ := site(t)
 	visitors(off)
 
@@ -623,6 +627,8 @@ func TestWithPostHogOnScriptsAreStillRestricted(t *testing.T) {
 // attribute, no origin in the policy. A host that is not a plain address is
 // treated the same way, so it can never write itself into the policy.
 func TestWithPostHogOffNothingOfItIsOnAnyPage(t *testing.T) {
+	t.Parallel()
+
 	off, _ := site(t)
 	visitors(off)
 

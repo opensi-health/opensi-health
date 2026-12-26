@@ -12,6 +12,8 @@ import (
 // The answer is "try again" (503) and never "we don't track it" (404), which
 // is untrue and takes the address out of search engines.
 func TestAServiceNotReadYetIsNotSaidToBeUntracked(t *testing.T) {
+	t.Parallel()
+
 	w, _ := siteFrom(t, fixture{silent: []string{"replit"}})
 
 	var slug string

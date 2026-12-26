@@ -9,6 +9,8 @@ import (
 
 // What a page says of a service fits that service, as the site ships.
 func TestEachServiceIsSpokenOfAsWhatItIs(t *testing.T) {
+	t.Parallel()
+
 	w, _ := siteFrom(t, fixture{shipped: true})
 	s := w.Engine.Snapshot().Public()
 
@@ -63,6 +65,8 @@ func TestEachServiceIsSpokenOfAsWhatItIs(t *testing.T) {
 // One or two services make no ranking: no link, no sitemap line, and a page
 // that ranks nothing and asks not to be listed by a search engine.
 func TestNoSpeedRankingOfFewProviders(t *testing.T) {
+	t.Parallel()
+
 	w, _ := site(t)
 	s := w.Engine.Snapshot().Public()
 	region := s.Regions[0]

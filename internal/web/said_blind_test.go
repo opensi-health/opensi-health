@@ -14,6 +14,8 @@ import (
 // not have shown an incident: an empty list is not said to mean that there was
 // none, and no page offers a history it cannot hold.
 func TestAServiceWithNoSignalIsNotSaidToHaveHadNoIncident(t *testing.T) {
+	t.Parallel()
+
 	w, now := site(t)
 
 	var m *catalog.Monitor

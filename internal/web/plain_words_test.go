@@ -15,6 +15,8 @@ import (
 // An event recorded long after it began is dated in full, says that it was
 // open already, and links the page it quotes.
 func TestAnEventRecordedLateDoesNotReadAsNew(t *testing.T) {
+	t.Parallel()
+
 	w, now := site(t)
 	inc := longEvent(910, w.Config.Get().Catalog.Service("aws").ID, now)
 	inc.Detail.AlreadyOpen = false
@@ -43,6 +45,8 @@ func TestAnEventRecordedLateDoesNotReadAsNew(t *testing.T) {
 // The "is it down" page of a service in trouble says once that its page
 // reports a problem, since when, and links the incident.
 func TestIsItDownLinksTheOpenIncident(t *testing.T) {
+	t.Parallel()
+
 	w, now := site(t)
 	def := w.Config.Get().Catalog.Service("notion")
 	w.Engine.LoadIncidents([]incident.Incident{{
@@ -65,6 +69,8 @@ func TestIsItDownLinksTheOpenIncident(t *testing.T) {
 // A service that could hardly set off an alert offers none, and its box says
 // why it has no status.
 func TestNoAlertIsOfferedForAPageThatMonitorsNothing(t *testing.T) {
+	t.Parallel()
+
 	w, now := site(t)
 	w.Caps = capsMail
 	reads(t, w, now, "smithery", probe.OfficialState{State: probe.OfficialUnknown, Unmonitored: true, Description: "none"})
@@ -83,6 +89,8 @@ func TestNoAlertIsOfferedForAPageThatMonitorsNothing(t *testing.T) {
 // The line under a category's heading counts its pages and names a check of
 // ours only where one of its services has one.
 func TestACategoryNamesOnlyTheChecksItHas(t *testing.T) {
+	t.Parallel()
+
 	w, _ := site(t)
 	s, cost := w.Engine.Snapshot().Public(), w.Config.Get().Cost
 
@@ -107,6 +115,8 @@ func TestACategoryNamesOnlyTheChecksItHas(t *testing.T) {
 // An incident that began before the month and was open in it is no incident
 // of the report, and its row says so.
 func TestAReportNotesAnOlderOpenIncident(t *testing.T) {
+	t.Parallel()
+
 	now := time.Date(2026, 12, 24, 12, 0, 0, 0, time.UTC)
 	began := time.Date(2026, 11, 10, 3, 0, 0, 0, time.UTC)
 
@@ -150,6 +160,8 @@ func TestAReportNotesAnOlderOpenIncident(t *testing.T) {
 
 // The badge on a page has the word that the badge image has.
 func TestTheBadgePreviewSaysWhatTheBadgeSays(t *testing.T) {
+	t.Parallel()
+
 	w, _ := site(t)
 
 	for _, slug := range []string{"gemini-api", "openai"} {
@@ -166,6 +178,8 @@ func TestTheBadgePreviewSaysWhatTheBadgeSays(t *testing.T) {
 
 // A past outage of a service that the list above it does not hold says why.
 func TestAPastOutageOutsideTheListSaysWhy(t *testing.T) {
+	t.Parallel()
+
 	w, _ := site(t)
 	s := w.Engine.Snapshot().Public()
 
@@ -187,6 +201,8 @@ func TestAPastOutageOutsideTheListSaysWhy(t *testing.T) {
 
 // Only a service we check can be seen in trouble before its page says so.
 func TestAnOutagePagePromisesAFirstLookOnlyWhereWeCheck(t *testing.T) {
+	t.Parallel()
+
 	w, _ := seoSite(t)
 
 	for _, p := range familyPaths(w, "/outages/") {

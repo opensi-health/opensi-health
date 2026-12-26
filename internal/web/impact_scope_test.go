@@ -11,6 +11,8 @@ import (
 // leaves out: the map neither calls it operational from that page nor lends
 // it that page's incident.
 func TestI81TheMapDoesNotReadTheGeminiAPIFromTheAppsPage(t *testing.T) {
+	t.Parallel()
+
 	w, now := siteFrom(t, fixture{silent: []string{"gemini-api"}})
 	addLink(w, "elevenlabs", "gemini-api")
 	reads(t, w, now, "gemini-api", troubled("Gemini app trouble", now))
@@ -38,6 +40,8 @@ func TestI81TheMapDoesNotReadTheGeminiAPIFromTheAppsPage(t *testing.T) {
 }
 
 func TestI93ATimelineQuoteIsMarkedAsTheVendorsWords(t *testing.T) {
+	t.Parallel()
+
 	if s := vendorSaid("Canva named AWS as the cause: “Due to an AWS outage.”"); s == nil || s.Before != "Canva named AWS as the cause:" || s.Quote != "Due to an AWS outage." {
 		t.Errorf("got %+v", s)
 	}

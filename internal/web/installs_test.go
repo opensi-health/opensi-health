@@ -13,6 +13,8 @@ import (
 // I140: each install link carries this instance's own address, in the form
 // its app reads, and nothing else.
 func TestI140EachInstallLinkCarriesTheServersAddress(t *testing.T) {
+	t.Parallel()
+
 	const at = "https://status.example.com/mcp"
 
 	got := map[string]map[string]string{}
@@ -89,6 +91,8 @@ func TestI140EachInstallLinkCarriesTheServersAddress(t *testing.T) {
 // The guide shows every link as it was built: html/template writes
 // "#ZgotmplZ" for a scheme it does not trust.
 func TestI140TheGuideShowsEveryInstallLink(t *testing.T) {
+	t.Parallel()
+
 	w, _ := site(t)
 	body := mainOf(t, howtoPage(t, w, testCaps, "/guides/mcp"))
 

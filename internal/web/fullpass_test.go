@@ -99,6 +99,12 @@ func TestAComparisonIsOfWhatWeCall(t *testing.T) {
 		t.Errorf("with no fresh call it is %q, %v", got.Def.Name, got.Status)
 	}
 
+	// The model we call is the API's too.
+	v.Models = []*engine.Model{{Monitor: &catalog.Monitor{ID: 7, Name: "Gemini Flash", Kind: "llm"}, Status: status.Operational}}
+	if got := calledModels(&engine.Snapshot{Services: []*engine.Service{v}}, map[*engine.Service]bool{v: true}); len(got) != 1 || got[0] != "Gemini API’s Gemini Flash" {
+		t.Errorf("we say that we call %q", got)
+	}
+
 	other := numbered(2, "beta", status.Partial)
 	if compared(other) != other {
 		t.Error("a service whose page is its own is changed")

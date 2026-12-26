@@ -8,6 +8,8 @@ import (
 // I29, I32: while the daily budget does not hold a day of the calls, no page
 // says how often a model is called.
 func TestI32NoIntervalIsSaidWhileTheBudgetDoesNotHoldTheCalls(t *testing.T) {
+	t.Parallel()
+
 	w, _ := seoSiteFrom(t, fixture{shipped: true})
 	cost := w.Config.Get().Cost
 	old := cost.Cost.DailyBudgetUSD

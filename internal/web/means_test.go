@@ -8,6 +8,8 @@ import (
 // The link to the meaning of a status quotes the words the page answers with,
 // and the page it leads to explains them.
 func TestTheMeaningLinkQuotesTheAnswer(t *testing.T) {
+	t.Parallel()
+
 	w, _ := site(t)
 
 	page, _, _ := call(t, w.status, map[string]string{"slug": "openai"}, "")

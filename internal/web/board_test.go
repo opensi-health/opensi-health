@@ -24,6 +24,8 @@ var person = map[string]string{"User-Agent": browser}
 // function: only a GET with a browser's User-Agent, and not the page's own
 // 30-second refresh.
 func TestOnlyAPersonOpeningAPageIsCounted(t *testing.T) {
+	t.Parallel()
+
 	for _, tc := range []struct {
 		name, method, agent string
 		htmx                string
@@ -115,6 +117,8 @@ func tileSlugs(tiles []tile) string {
 // score, ties in catalog order. A provider with a problem is not in the list:
 // the line of now names it.
 func TestBoardCountsTroubleAndRanksTheRestByInterest(t *testing.T) {
+	t.Parallel()
+
 	now := time.Date(2026, 10, 7, 12, 0, 0, 0, time.UTC)
 	day := 24 * time.Hour
 
@@ -186,6 +190,8 @@ func TestBoardCountsTroubleAndRanksTheRestByInterest(t *testing.T) {
 // The board lists at most twelve services, whatever the catalog holds, and
 // still counts every one.
 func TestBoardShowsAtMostTwelveWatched(t *testing.T) {
+	t.Parallel()
+
 	now := time.Date(2026, 10, 7, 12, 0, 0, 0, time.UTC)
 	s := &engine.Snapshot{}
 
@@ -260,6 +266,8 @@ func watchedOn(t *testing.T, w *Web) []string {
 // On the page: with nothing down the line of now says so, once, and the list
 // has twelve services and the way to all of them.
 func TestHomeWithNothingDown(t *testing.T) {
+	t.Parallel()
+
 	w, now := site(t)
 	s := w.Engine.Snapshot().Public()
 	tiles := boardOf(s, now, nil)
@@ -321,6 +329,8 @@ func TestHomeWithNothingDown(t *testing.T) {
 // On the page: a provider that is down is named on the line of now, with its
 // status, since when and the way to its incident, and is not in the list.
 func TestHomeWithOneDown(t *testing.T) {
+	t.Parallel()
+
 	w, now := siteFrom(t, fixture{episode: 35 * time.Minute})
 	s := w.Engine.Snapshot().Public()
 	tiles := boardOf(s, now, nil)
@@ -365,6 +375,8 @@ func TestHomeWithOneDown(t *testing.T) {
 // counts as a search. The page's own refresh, a HEAD, a crawler and a page
 // that does not exist count nothing.
 func TestOpensAndSearchesAreCountedForTheProvider(t *testing.T) {
+	t.Parallel()
+
 	w, now := site(t)
 	s := w.Engine.Snapshot().Public()
 	openai := s.Service("openai")
@@ -477,6 +489,8 @@ func TestOpensAndSearchesAreCountedForTheProvider(t *testing.T) {
 // A crawler cannot move the order of the list, however often it asks, nor
 // can the page's own refresh. People can.
 func TestACrawlerCannotMoveTheOrder(t *testing.T) {
+	t.Parallel()
+
 	w, now := site(t)
 	s := w.Engine.Snapshot().Public()
 

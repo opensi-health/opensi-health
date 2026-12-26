@@ -233,6 +233,44 @@ func (h *History) AddMinute(monitor uint32, b Bucket) {
 	mh.day.rebuild(b.At, mh.hour)
 }
 
+// MonitorMinute is one monitor's minute, for AddMinutes.
+type MonitorMinute struct {
+	Monitor uint32
+	Bucket  Bucket
+}
+
+// AddMinutes is AddMinute for many minutes at once, with the same result:
+// each hour and day they touch is rebuilt once, after all its minutes are in,
+// rather than once for every minute. The minutes must lie within what the
+// minute series holds, so that none pushes another out before the rebuild.
+func (h *History) AddMinutes(all []MonitorMinute) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+
+	type touched struct {
+		monitor uint32
+		start   int64
+	}
+
+	hours, days := map[touched]bool{}, map[touched]bool{}
+
+	for _, a := range all {
+		h.of(a.Monitor).minute.set(a.Bucket)
+		hours[touched{a.Monitor, a.Bucket.At.UTC().Truncate(time.Hour).Unix()}] = true
+		days[touched{a.Monitor, a.Bucket.At.UTC().Truncate(24 * time.Hour).Unix()}] = true
+	}
+
+	for k := range hours {
+		mh := h.m[k.monitor]
+		mh.hour.rebuild(time.Unix(k.start, 0).UTC(), mh.minute)
+	}
+
+	for k := range days {
+		mh := h.m[k.monitor]
+		mh.day.rebuild(time.Unix(k.start, 0).UTC(), mh.hour)
+	}
+}
+
 // Span returns one monitor's buckets of a grain in [from, to).
 func (h *History) Span(monitor uint32, grain string, from, to time.Time) []Bucket {
 	h.mu.RLock()

@@ -10,6 +10,8 @@ import (
 // itself, with no parameter, so it has one address; a page the list does not
 // have is not a page.
 func TestPagedCutsAListAndLinksItsNeighbours(t *testing.T) {
+	t.Parallel()
+
 	rows := make([]int, 45)
 	for i := range rows {
 		rows[i] = i
@@ -63,6 +65,8 @@ func TestPagedCutsAListAndLinksItsNeighbours(t *testing.T) {
 // refuses what is not a page number, and never shows more than ListPage past
 // incidents at once.
 func TestIncidentListIsPaged(t *testing.T) {
+	t.Parallel()
+
 	w, _ := seoSite(t)
 
 	first := do(t, w.incidents, in{})
@@ -114,6 +118,8 @@ func TestIncidentListIsPaged(t *testing.T) {
 // indexed, so the sitemap lists it: one address for each page the list has,
 // and none for a list that fits one page.
 func TestTheSitemapListsEveryLaterPageOfAList(t *testing.T) {
+	t.Parallel()
+
 	for rows, want := range map[int]string{
 		0: "", 1: "", 20: "", 21: "/incidents?page=2", 40: "/incidents?page=2",
 		41: "/incidents?page=2 /incidents?page=3",
@@ -148,6 +154,8 @@ func TestTheSitemapListsEveryLaterPageOfAList(t *testing.T) {
 // show under it, and keeps the browser's list for a visitor with no script.
 // A product name finds its provider: "ChatGPT" is in the row of OpenAI.
 func TestSearchBoxCarriesItsOwnListOfProviders(t *testing.T) {
+	t.Parallel()
+
 	w, _ := seoSite(t)
 
 	res := do(t, w.status, in{path: map[string]string{"slug": "nope"}})

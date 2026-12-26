@@ -10,6 +10,8 @@ import (
 // what it will cost, but no trial line: a plan that cannot be bought
 // promises no trial.
 func TestPricedComingSoonCardShowsNoTrial(t *testing.T) {
+	t.Parallel()
+
 	pro := account.Card{}
 
 	for _, c := range account.Catalogue() {

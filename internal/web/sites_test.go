@@ -401,6 +401,8 @@ func (b *guest) prove(host string) out {
 
 // One question, and only where both answers can be given.
 func TestTheFormOfAdd(t *testing.T) {
+	t.Parallel()
+
 	r := addingSite(t)
 	b := r.guest("203.0.113.1")
 
@@ -438,6 +440,8 @@ func TestTheFormOfAdd(t *testing.T) {
 // "Only me" sends the same form on to the page that watches privately, and
 // nothing public comes of it.
 func TestOnlyMeLeadsToThePrivateServices(t *testing.T) {
+	t.Parallel()
+
 	r := addingSite(t)
 	r.SitesPrivate = true
 	r.home("acmebot.ai", "Acme AI")
@@ -466,6 +470,8 @@ func TestOnlyMeLeadsToThePrivateServices(t *testing.T) {
 }
 
 func TestCheckingThenReady(t *testing.T) {
+	t.Parallel()
+
 	r := addingSite(t)
 	open := make(chan struct{})
 
@@ -516,6 +522,8 @@ func TestCheckingThenReady(t *testing.T) {
 
 // Every answer about a site, in the words agreed for it.
 func TestTheAnswersAboutASite(t *testing.T) {
+	t.Parallel()
+
 	r := addingSite(t)
 	r.home("harmbot.ai", "AI")
 	r.home("badcertbot.ai", "AI")
@@ -567,6 +575,8 @@ func TestTheAnswersAboutASite(t *testing.T) {
 // What a held app can still do: its owner shows that it is theirs, somebody
 // asks a person to look, or it is watched privately.
 func TestAHeldAppHasThreeWaysOn(t *testing.T) {
+	t.Parallel()
+
 	r := addingSite(t)
 	r.SitesPrivate = true
 	r.home("tulipshop.com", "Tulips")
@@ -609,6 +619,8 @@ func TestAHeldAppHasThreeWaysOn(t *testing.T) {
 }
 
 func TestTheLimitOfADay(t *testing.T) {
+	t.Parallel()
+
 	r := addingSite(t)
 	b := r.guest("203.0.113.1")
 
@@ -633,6 +645,8 @@ func TestTheLimitOfADay(t *testing.T) {
 }
 
 func TestTheOtherLimitsHaveTheirWords(t *testing.T) {
+	t.Parallel()
+
 	r := addingSite(t)
 
 	for o, want := range map[sites.Outcome]string{
@@ -658,6 +672,8 @@ func TestTheOtherLimitsHaveTheirWords(t *testing.T) {
 }
 
 func TestThePageOfAnApp(t *testing.T) {
+	t.Parallel()
+
 	r := addingSite(t)
 	r.home("acmebot.ai", "Zebrafish &lt;b&gt;AI&lt;/b&gt;")
 	r.guest("203.0.113.1").add("acmebot.ai")
@@ -729,6 +745,8 @@ func (r *added) ran(v store.Site, outages ...store.SiteOutage) {
 
 // A website that does not answer is not said to respond.
 func TestThePageOfAnAppThatDoesNotAnswer(t *testing.T) {
+	t.Parallel()
+
 	r := addingSite(t)
 	now := r.now()
 	r.ran(store.Site{ID: 9, Host: "slowbot.ai", Source: store.SiteOwn, State: uint8(sites.NotAnswering), Fails: 5, StateSince: now, CreatedAt: now.AddDate(0, 0, -5)},
@@ -742,6 +760,8 @@ func TestThePageOfAnAppThatDoesNotAnswer(t *testing.T) {
 
 // What was seen before the source of a page changed is told as what it was.
 func TestAPageWhoseSourceChanged(t *testing.T) {
+	t.Parallel()
+
 	r := addingSite(t)
 	day := func(n int) time.Time { return r.now().AddDate(0, 0, -n) }
 	was := []store.SiteOutage{{StartedAt: day(9), EndedAt: day(8), Reason: "http_500"}, {StartedAt: day(9), EndedAt: day(8), Reason: "partial_outage"}}
@@ -760,6 +780,8 @@ func TestAPageWhoseSourceChanged(t *testing.T) {
 }
 
 func TestAStoppedAppCanStartAgain(t *testing.T) {
+	t.Parallel()
+
 	r := addingSite(t)
 	now := r.now()
 	r.ran(store.Site{ID: 9, Host: "quietbot.ai", Source: store.SiteOwn, State: uint8(sites.Answering), StateSince: now.AddDate(0, 0, -60),
@@ -779,6 +801,8 @@ func TestAStoppedAppCanStartAgain(t *testing.T) {
 
 // Every form refuses a post from another site's page, and changes nothing.
 func TestTheFormsRefuseOtherSites(t *testing.T) {
+	t.Parallel()
+
 	r := addingSite(t)
 	r.SitesPrivate = true
 	r.home("acmebot.ai", "Acme AI")
@@ -815,6 +839,8 @@ func TestTheFormsRefuseOtherSites(t *testing.T) {
 }
 
 func TestReportingAPage(t *testing.T) {
+	t.Parallel()
+
 	r := addingSite(t)
 	r.home("acmebot.ai", "Acme AI")
 	r.guest("203.0.113.1").add("acmebot.ai")
@@ -851,6 +877,8 @@ func TestReportingAPage(t *testing.T) {
 
 // "Tell me" carries the host in a cookie, never in the address.
 func TestWatchingAPagePrivately(t *testing.T) {
+	t.Parallel()
+
 	r := addingSite(t)
 	r.home("acmebot.ai", "Acme AI")
 
@@ -870,6 +898,8 @@ func TestWatchingAPagePrivately(t *testing.T) {
 // The value works from each of the three places, and only in the browser and
 // for the host it was made for.
 func TestAnOwnerShowsThatASiteIsTheirs(t *testing.T) {
+	t.Parallel()
+
 	r := addingSite(t)
 	visitors := 0
 
@@ -956,6 +986,8 @@ func TestAnOwnerShowsThatASiteIsTheirs(t *testing.T) {
 }
 
 func TestAnOwnerSaysTheNameAndWhatItRunsOn(t *testing.T) {
+	t.Parallel()
+
 	r := addingSite(t)
 	r.home("acmebot.ai", "Acme AI")
 	r.guest("203.0.113.1").add("acmebot.ai")
@@ -1032,6 +1064,8 @@ func TestAnOwnerSaysTheNameAndWhatItRunsOn(t *testing.T) {
 
 // An app whose page does not say what it is: its owner's word settles it.
 func TestAnOwnerAddsAnAppWeCouldNotTell(t *testing.T) {
+	t.Parallel()
+
 	r := addingSite(t)
 	r.home("mealmate.app", "MealMate: plan your week")
 
@@ -1055,6 +1089,8 @@ func TestAnOwnerAddsAnAppWeCouldNotTell(t *testing.T) {
 }
 
 func TestAnOwnersOwnStatusPage(t *testing.T) {
+	t.Parallel()
+
 	r := addingSite(t)
 	r.home("acmebot.ai", "Acme AI")
 	r.net.Site("health.acmebot.ai", func(rw http.ResponseWriter, _ *http.Request) {
@@ -1073,6 +1109,8 @@ func TestAnOwnersOwnStatusPage(t *testing.T) {
 }
 
 func TestAnOwnerStopsTheChecks(t *testing.T) {
+	t.Parallel()
+
 	r := addingSite(t)
 	r.home("acmebot.ai", "Acme AI")
 
@@ -1103,6 +1141,8 @@ func TestAnOwnerStopsTheChecks(t *testing.T) {
 
 // The browser that added a page can take it down, and no other.
 func TestTakingAPageDown(t *testing.T) {
+	t.Parallel()
+
 	r := addingSite(t)
 	b, c := r.guest("203.0.113.1"), r.guest("203.0.113.2")
 
@@ -1162,6 +1202,8 @@ func TestTakingAPageDown(t *testing.T) {
 }
 
 func TestTheBadgeOfAnApp(t *testing.T) {
+	t.Parallel()
+
 	r := addingSite(t)
 	now := r.now()
 	old := now.AddDate(0, 0, -20)
@@ -1221,6 +1263,8 @@ func TestTheBadgeOfAnApp(t *testing.T) {
 // A page counts as in use when a browser refreshes it or its badge is shown,
 // not when something reads it once.
 func TestWhatCountsAsOpeningAPage(t *testing.T) {
+	t.Parallel()
+
 	r := addingSite(t)
 	today := r.now().Truncate(24 * time.Hour)
 
@@ -1246,6 +1290,8 @@ func TestWhatCountsAsOpeningAPage(t *testing.T) {
 }
 
 func TestTheReviewListIsForOperators(t *testing.T) {
+	t.Parallel()
+
 	r := addingSite(t)
 	r.home("acmebot.ai", "Acme AI")
 
@@ -1324,6 +1370,8 @@ func TestTheReviewListIsForOperators(t *testing.T) {
 
 // With the switch off there is no page, no link and no word about any of it.
 func TestWithoutTheSwitchNothingIsThere(t *testing.T) {
+	t.Parallel()
+
 	w, _ := site(t)
 	r := addingSite(t)
 
@@ -1376,6 +1424,8 @@ func TestWithoutTheSwitchNothingIsThere(t *testing.T) {
 }
 
 func TestWithTheSwitchTheSiteLeadsToAdd(t *testing.T) {
+	t.Parallel()
+
 	r := addingSite(t)
 	b := r.guest("203.0.113.1")
 
@@ -1436,6 +1486,8 @@ func TestWithTheSwitchTheSiteLeadsToAdd(t *testing.T) {
 // Search engines may list a page only after a review and two weeks with
 // something to show; nothing else on the site names a website people added.
 func TestOnlyReviewedSitePagesAreIndexed(t *testing.T) {
+	t.Parallel()
+
 	r := addingSite(t)
 	r.home("acmebot.ai", "Acme AI")
 
@@ -1477,6 +1529,8 @@ func TestOnlyReviewedSitePagesAreIndexed(t *testing.T) {
 // Behind a plain address, as on a developer's machine, a cookie that asks for
 // https would never come back.
 func TestTheCookiesFollowTheAddressOfTheSite(t *testing.T) {
+	t.Parallel()
+
 	r := addingSite(t)
 
 	for base, want := range map[string]bool{"https://opensi.health": true, "http://localhost:8000": false} {
@@ -1492,6 +1546,8 @@ func TestTheCookiesFollowTheAddressOfTheSite(t *testing.T) {
 // Whoever added a page finds it again: from the form, and by its address in
 // the search.
 func TestAPageIsFoundAgain(t *testing.T) {
+	t.Parallel()
+
 	r := addingSite(t)
 	r.home("acmebot.ai", "Acme AI")
 	b := r.guest("203.0.113.1")
@@ -1514,6 +1570,8 @@ func TestAPageIsFoundAgain(t *testing.T) {
 // The services an app is usually built on stand first, and what an owner
 // picked stands before them.
 func TestTheUsualServicesStandFirst(t *testing.T) {
+	t.Parallel()
+
 	r := addingSite(t)
 
 	for _, slug := range usualUses {
@@ -1530,6 +1588,8 @@ func TestTheUsualServicesStandFirst(t *testing.T) {
 
 // A page that no check has reached yet claims nothing about the time before.
 func TestAnAppNotCheckedYetSaysSo(t *testing.T) {
+	t.Parallel()
+
 	r := addingSite(t)
 
 	if _, err := r.repo.CreateSite(context.Background(), store.Site{

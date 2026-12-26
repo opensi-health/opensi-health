@@ -98,6 +98,8 @@ func lookPalette(t *testing.T) map[string]bool {
 func lineOf(s string, at int) int { return strings.Count(s[:at], "\n") + 1 }
 
 func TestPagesUseTheTokens(t *testing.T) {
+	t.Parallel()
+
 	sources := readGlob(t, "../../web/templates/*.html")
 	for f, s := range readGlob(t, "*.go") {
 		sources[f] = s
@@ -121,6 +123,8 @@ func TestPagesUseTheTokens(t *testing.T) {
 }
 
 func TestTemplatesHaveNoStylesOfTheirOwn(t *testing.T) {
+	t.Parallel()
+
 	pal, look := palette(t), lookPalette(t)
 
 	for f, s := range readGlob(t, "../../web/templates/*.html") {
@@ -144,6 +148,8 @@ func TestTemplatesHaveNoStylesOfTheirOwn(t *testing.T) {
 // colour from the same palette or from the tokens of look.css, and its rules name colours only through
 // its custom properties.
 func TestTheAppStylesheetUsesThePalette(t *testing.T) {
+	t.Parallel()
+
 	pal, look := palette(t), lookPalette(t)
 
 	b, err := os.ReadFile("../../web/static/dash.css")
@@ -187,6 +193,8 @@ func TestTheAppStylesheetUsesThePalette(t *testing.T) {
 // Tailwind build did not make (h-30 when the scale has no 30) styles
 // nothing, and the page breaks with no error anywhere.
 func TestEveryClassATemplateNamesExists(t *testing.T) {
+	t.Parallel()
+
 	var css strings.Builder
 
 	for _, f := range []string{"../../web/static/app.css", "../../web/static/dash.css", "../../web/static/look.css", "../../web/static/outage3d.css", "../../web/static/problem-days.css", "../../web/static/down-or-me.css"} {

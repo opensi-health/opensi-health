@@ -193,10 +193,15 @@ func siteFrom(t *testing.T, f fixture) (*Web, time.Time) {
 	// The fixture runs for minutes, not a day: each rollup stands for ten
 	// times its calls, so that a figure has enough of them (MinFigureCalls)
 	// and every share is as it was.
-	for _, r := range store.MinuteRollups(pending) {
+	rollups := store.MinuteRollups(pending)
+	minutes := make([]engine.MonitorMinute, len(rollups))
+
+	for i, r := range rollups {
 		r.Bucket.N, r.Bucket.OK = 10*r.Bucket.N, 10*r.Bucket.OK
-		eng.History().AddMinute(r.Monitor, r.Bucket)
+		minutes[i] = engine.MonitorMinute{Monitor: r.Monitor, Bucket: r.Bucket}
 	}
+
+	eng.History().AddMinutes(minutes)
 
 	eng.SetDrift(map[uint32]engine.DriftScore{b.Catalog.Service("openai").Monitors[2].ID: {Score: 88.4, Avg14: 92.5, Delta: -4.1, Trend: []float64{92, 93, 92.5, 88.4}, At: now}})
 	eng.Build(now)
@@ -251,6 +256,8 @@ func flagshipMinute(t *testing.T, b *config.Bundle, slug string, from time.Time)
 }
 
 func TestEveryPublicPageRenders(t *testing.T) {
+	t.Parallel()
+
 	w, _ := site(t)
 	snap := w.Engine.Snapshot()
 
@@ -327,6 +334,8 @@ func jsonNumber(v uint64) string {
 }
 
 func TestNotFoundAndRefusals(t *testing.T) {
+	t.Parallel()
+
 	w, _ := site(t)
 
 	tests := []struct {
@@ -362,6 +371,8 @@ func TestNotFoundAndRefusals(t *testing.T) {
 }
 
 func TestPagesAreCachedPerURL(t *testing.T) {
+	t.Parallel()
+
 	w, _ := site(t)
 
 	_, _, first := call(t, w.status, map[string]string{"slug": "openai"}, "")
@@ -379,6 +390,8 @@ func TestPagesAreCachedPerURL(t *testing.T) {
 }
 
 func TestBadgeSitemapAndRSS(t *testing.T) {
+	t.Parallel()
+
 	w, _ := site(t)
 	snap := w.Engine.Snapshot()
 
@@ -430,6 +443,8 @@ func TestBadgeSitemapAndRSS(t *testing.T) {
 }
 
 func TestReportIsLimitedPerVisitorAndRefusesOtherSites(t *testing.T) {
+	t.Parallel()
+
 	w, now := site(t)
 
 	post := func(ip, origin string) error {
@@ -471,6 +486,8 @@ func TestReportIsLimitedPerVisitorAndRefusesOtherSites(t *testing.T) {
 }
 
 func TestIngestNeedsAValidSignature(t *testing.T) {
+	t.Parallel()
+
 	w, now := site(t)
 	w.IngestSecret = "s3cret"
 
@@ -520,6 +537,8 @@ func TestIngestNeedsAValidSignature(t *testing.T) {
 }
 
 func TestAnswer(t *testing.T) {
+	t.Parallel()
+
 	w, _ := site(t)
 	v := *w.Engine.Snapshot().Service("chatgpt")
 
@@ -555,6 +574,8 @@ func TestAnswer(t *testing.T) {
 }
 
 func TestSignedInVisitorsBypassTheSharedCacheAndPaidPlansSeeNoAds(t *testing.T) {
+	t.Parallel()
+
 	w, _ := site(t)
 	w.AdsProvider, w.AdsID, w.SessionCookie = "example", "slot-1", "opensi_session"
 	w.Viewer = func(ctx *gofr.Context) Viewer {
@@ -622,6 +643,8 @@ func TestSignedInVisitorsBypassTheSharedCacheAndPaidPlansSeeNoAds(t *testing.T) 
 // (TestEntryPointsAreLiveOrComingSoon). The link to a sign-in that cannot
 // complete is left out, and the weekly email that is not sent says so.
 func TestEntryPointsWithNothingBehindThemAreHidden(t *testing.T) {
+	t.Parallel()
+
 	w, now := callingSite(t)
 	w.Caps = nil
 	w.Engine.SetDrift(nil)
@@ -653,6 +676,8 @@ func TestEntryPointsWithNothingBehindThemAreHidden(t *testing.T) {
 }
 
 func TestRangeTabsOfferOnlyRangesWithAChart(t *testing.T) {
+	t.Parallel()
+
 	w, _ := site(t)
 	line := []engine.Pt{{P95: 1}, {P95: 2}}
 
@@ -672,6 +697,8 @@ func TestRangeTabsOfferOnlyRangesWithAChart(t *testing.T) {
 }
 
 func TestKnownDaysTrimsTheStripToTheHistoryThereIs(t *testing.T) {
+	t.Parallel()
+
 	strip := func(known int) []engine.Day {
 		days := make([]engine.Day, 90)
 		for i := range days {
@@ -709,6 +736,8 @@ func TestKnownDaysTrimsTheStripToTheHistoryThereIs(t *testing.T) {
 }
 
 func TestTheGridShowsOnlyProvidersWithFigures(t *testing.T) {
+	t.Parallel()
+
 	w, _ := site(t)
 
 	home, _, _ := call(t, w.fastest, nil, "")
@@ -732,6 +761,8 @@ func TestTheGridShowsOnlyProvidersWithFigures(t *testing.T) {
 }
 
 func TestFailTextSaysWhatHappened(t *testing.T) {
+	t.Parallel()
+
 	cases := map[string]engine.Failure{
 		"No answer within 30.0 s":                  {Class: probe.Timeout, Took: 30 * time.Second},
 		"Could not connect (gave up after 16.4 s)": {Class: probe.Network, Took: 16400 * time.Millisecond},
@@ -750,6 +781,8 @@ func TestFailTextSaysWhatHappened(t *testing.T) {
 }
 
 func TestTheGridIsSplitByHowProvidersWereMeasured(t *testing.T) {
+	t.Parallel()
+
 	svc := func(slug, name string, cat catalog.Category, via string) *engine.Service {
 		return &engine.Service{Def: &catalog.Service{Slug: slug, Name: name, Category: cat}, MeasuredVia: via}
 	}
@@ -824,6 +857,8 @@ func matureDrift(t *testing.T, w *Web, now time.Time) {
 // One model's drift, or a few days of it, is not put forward: the home page
 // has no drift section and the sitemap no /drift.
 func TestYoungDriftIsNotPutForward(t *testing.T) {
+	t.Parallel()
+
 	w, now := site(t)
 
 	if driftReady(w.Engine.Snapshot()) || strings.Contains(do(t, w.home, in{}).body, `href="/drift"`) {
@@ -840,6 +875,8 @@ func TestYoungDriftIsNotPutForward(t *testing.T) {
 // Every account page has a meta description, and sign-in names the Terms and
 // the Privacy policy.
 func TestAccountPagesAreDescribed(t *testing.T) {
+	t.Parallel()
+
 	for name := range pageNames {
 		if pageDescs[name] == "" {
 			t.Errorf("%s has no meta description", name)

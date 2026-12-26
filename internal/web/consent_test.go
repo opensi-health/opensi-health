@@ -10,6 +10,8 @@ import (
 // set a cookie is on. The file that holds the choice is loaded before the
 // analytics files, so each of them reads the choice before it starts.
 func TestCookieChoiceShowsOnlyWhenALibraryCanSetACookie(t *testing.T) {
+	t.Parallel()
+
 	tests := []struct {
 		name                    string
 		posthog, google, ahrefs bool
@@ -91,6 +93,8 @@ func TestCookieChoiceShowsOnlyWhenALibraryCanSetACookie(t *testing.T) {
 // the tag is configured; PostHog starts in memory with no recording; and a
 // visitor with no choice is treated as one who declined.
 func TestAnalyticsFilesWaitForTheCookieChoice(t *testing.T) {
+	t.Parallel()
+
 	read := func(name string) string {
 		t.Helper()
 

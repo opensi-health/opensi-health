@@ -14,6 +14,8 @@ import (
 // An answer is "working" only on enough successful calls of ours; otherwise
 // it is the page's word, and an unread page is never called fine.
 func TestI98AnAnswerSaysNoMoreThanWasRead(t *testing.T) {
+	t.Parallel()
+
 	w, _ := site(t)
 	def := w.Config.Get().Catalog.Service("openai")
 
@@ -48,6 +50,8 @@ func TestI98AnAnswerSaysNoMoreThanWasRead(t *testing.T) {
 
 // Our status words are never put in the provider's mouth.
 func TestI108APagesProblemIsQuotedThenNamedByUs(t *testing.T) {
+	t.Parallel()
+
 	w, _ := site(t)
 	def := w.Config.Get().Catalog.Service("openai")
 
@@ -75,6 +79,8 @@ func TestI108APagesProblemIsQuotedThenNamedByUs(t *testing.T) {
 
 // A search for what we do not track says so, and suggests no unrelated name.
 func TestI99ASearchForWhatWeDoNotTrackSaysSo(t *testing.T) {
+	t.Parallel()
+
 	w, _ := site(t)
 	s := w.Engine.Snapshot().Public()
 
@@ -100,6 +106,8 @@ func TestI99ASearchForWhatWeDoNotTrackSaysSo(t *testing.T) {
 
 // A page that lists more or less than the product says so.
 func TestAPageSaysWhatItsStatusPageCovers(t *testing.T) {
+	t.Parallel()
+
 	w, _ := site(t)
 	c := w.Config.Get().Catalog
 
@@ -118,6 +126,8 @@ func TestAPageSaysWhatItsStatusPageCovers(t *testing.T) {
 
 // The history line of a plan is dated while we hold less than the window.
 func TestTheHistoryLineSaysSinceWhen(t *testing.T) {
+	t.Parallel()
+
 	since := time.Date(2026, 10, 1, 0, 0, 0, 0, time.UTC)
 	features := []string{"Data API history from our first reading, up to 90 days"}
 
@@ -132,6 +142,8 @@ func TestTheHistoryLineSaysSinceWhen(t *testing.T) {
 
 // The home page, the methodology and the alert pages say what happens.
 func TestTheWordsSayWhatHappens(t *testing.T) {
+	t.Parallel()
+
 	w, _ := site(t)
 
 	home, _, _ := call(t, w.home, nil, "")
@@ -155,6 +167,8 @@ func TestTheWordsSayWhatHappens(t *testing.T) {
 
 // A model called once a day is one model call every 24 h, not "real API calls".
 func TestADailyCallIsCalledByItsInterval(t *testing.T) {
+	t.Parallel()
+
 	w, _ := siteFrom(t, fixture{shipped: true})
 
 	if got := dailyCalls(w.Engine.Snapshot().Service("anthropic")); got != "one model call every 24 h" {

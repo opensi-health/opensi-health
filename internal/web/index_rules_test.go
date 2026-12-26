@@ -12,6 +12,8 @@ import (
 // A page says noindex, or names another page as its canonical, exactly when
 // the sitemap leaves it out.
 func TestAPageAndTheSitemapAgreeOnWhetherItIsOffered(t *testing.T) {
+	t.Parallel()
+
 	w, _ := seoSite(t)
 	s := w.Engine.Snapshot().Public()
 	listed := w.SitemapPaths(s)
@@ -52,6 +54,8 @@ func TestAPageAndTheSitemapAgreeOnWhetherItIsOffered(t *testing.T) {
 // A service added after v0.1.9 is offered by a fact: an incident, a figure of
 // ours or a quoted source. One of v0.1.9 stays.
 func TestAnAddedServiceIsOfferedOnlyWithAFactOfItsOwn(t *testing.T) {
+	t.Parallel()
+
 	w, _ := seoSite(t)
 	s := *w.Engine.Snapshot().Public()
 
@@ -90,6 +94,8 @@ func TestAnAddedServiceIsOfferedOnlyWithAFactOfItsOwn(t *testing.T) {
 // What a cloud affects is offered once a company's notice names it as the
 // cause, and stays so when that incident ends.
 func TestAnAffectedByPageIsOfferedByANamedCause(t *testing.T) {
+	t.Parallel()
+
 	w, _ := siteFrom(t, fixture{})
 	s := *w.Engine.Snapshot().Public()
 	aws, _ := s.ImpactOf("aws")

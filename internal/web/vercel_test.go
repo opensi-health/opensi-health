@@ -8,6 +8,8 @@ import (
 // "vercel" was another name of Vercel's AI Gateway and is now the slug of
 // Vercel itself. The gateway's other names still lead to it.
 func TestTheVercelNameMovedFromTheGatewayToVercel(t *testing.T) {
+	t.Parallel()
+
 	w, _ := site(t)
 	c := w.Engine.Snapshot().Catalog()
 

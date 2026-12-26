@@ -9,6 +9,8 @@ import (
 // strip that links to the listing. Without the setting there is no strip, and
 // a value that is not an https address is never put in a link.
 func TestLaunchStripShowsOnlyForAnHTTPSAddress(t *testing.T) {
+	t.Parallel()
+
 	w, _ := seoSite(t)
 
 	const listing = "https://www.producthunt.com/posts/opensi-health"

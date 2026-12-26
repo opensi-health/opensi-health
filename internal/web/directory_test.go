@@ -17,6 +17,8 @@ import (
 // that the filter finds each one with no request. A long section is folded to
 // its first twelve by a checkbox and the stylesheet, with no script.
 func TestTheDirectoryIsGroupedByCategory(t *testing.T) {
+	t.Parallel()
+
 	w, _ := siteFrom(t, fixture{episode: 35 * time.Minute})
 	s := w.Engine.Snapshot().Public()
 
@@ -97,6 +99,8 @@ func TestTheDirectoryIsGroupedByCategory(t *testing.T) {
 // links between them. A page past the last, or one that is not a number, is
 // not a page.
 func TestACategoryIsCutIntoPages(t *testing.T) {
+	t.Parallel()
+
 	w, _ := site(t)
 	s := w.Engine.Snapshot().Public()
 
@@ -197,6 +201,8 @@ func TestACategoryIsCutIntoPages(t *testing.T) {
 // On a bad day the home page stays short: the line of now names nowNamed
 // services however many have a problem, and says how many more there are.
 func TestTheHomePageStaysShortOnABadDay(t *testing.T) {
+	t.Parallel()
+
 	w, _ := site(t)
 	now := time.Now()
 
@@ -218,6 +224,8 @@ func TestTheHomePageStaysShortOnABadDay(t *testing.T) {
 // An incident we no longer hold sends the visitor to its service: the last
 // five digits of its ID are its service's.
 func TestAnOldIncidentLinkFindsItsService(t *testing.T) {
+	t.Parallel()
+
 	w, _ := site(t)
 	s := w.Engine.Snapshot().Public()
 
@@ -283,6 +291,8 @@ func TestAnOldIncidentLinkFindsItsService(t *testing.T) {
 // status source is in neither, and "Is it down?" counts its own links. The
 // page ends: the list, the suggest box, the folded checks, and no more.
 func TestTheEndOfTheDirectory(t *testing.T) {
+	t.Parallel()
+
 	w, _ := site(t)
 	body := do(t, w.tools, in{}).body
 

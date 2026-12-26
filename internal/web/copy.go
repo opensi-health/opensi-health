@@ -779,7 +779,7 @@ func categoryLead(s *engine.Snapshot, cost *config.Cost, cat catalog.Category) (
 		}
 
 		if all[v] {
-			calls[v], called = true, append(called, v.Def.Name)
+			calls[v], called = true, append(called, v.Def.CallsName())
 		}
 	}
 
@@ -877,7 +877,7 @@ func calledModels(s *engine.Snapshot, calls map[*engine.Service]bool) []string {
 			}
 
 			seen[m.Monitor.ID] = true
-			out = append(out, v.Def.Name+"’s "+name)
+			out = append(out, v.Def.CallsName()+"’s "+name)
 		}
 	}
 

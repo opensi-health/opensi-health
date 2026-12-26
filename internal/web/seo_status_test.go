@@ -12,6 +12,8 @@ import (
 // the status page says the word in its heading and answers, on the page and
 // in structured data, the questions people type about a service.
 func TestStatusPageAnswersWhatPeopleSearchFor(t *testing.T) {
+	t.Parallel()
+
 	w, _ := seoSite(t)
 
 	h, params := route(w, "/status/openai")
@@ -51,6 +53,8 @@ func TestStatusPageAnswersWhatPeopleSearchFor(t *testing.T) {
 // "is {name} down" and "{name} not working" are the same visit: the
 // description of the answer page names both. A share on X carries the image.
 func TestIsDownDescriptionAndTwitterImage(t *testing.T) {
+	t.Parallel()
+
 	w, _ := seoSite(t)
 
 	h, params := route(w, "/is-openai-down")
@@ -70,6 +74,8 @@ func TestIsDownDescriptionAndTwitterImage(t *testing.T) {
 // The description says "independent checks" only of a service we call. A
 // service known from its official page alone is described by that source.
 func TestStatusDescriptionNamesOnlyTheSourcesItHas(t *testing.T) {
+	t.Parallel()
+
 	w, _ := seoSite(t)
 	s := w.Engine.Snapshot().Public()
 
@@ -107,6 +113,8 @@ func TestStatusDescriptionNamesOnlyTheSourcesItHas(t *testing.T) {
 // fits, the product is named by its short name and the searched words stay
 // whole; a short title never takes the short name.
 func TestALongTitleTakesTheShortProductName(t *testing.T) {
+	t.Parallel()
+
 	tests := []struct {
 		queries []string
 		want    string

@@ -51,6 +51,8 @@ func named(t *testing.T, w *Web, now time.Time, slug, sentence string) uint64 {
 }
 
 func TestAdminListsNamedCausesAndLinksToReview(t *testing.T) {
+	t.Parallel()
+
 	w, now := siteFrom(t, fixture{silent: []string{"huggingface", "groq"}})
 	w.Viewer = func(*gofr.Context) Viewer { return Viewer{SignedIn: true, Admin: true, CSRF: "tok"} }
 
@@ -74,6 +76,8 @@ func TestAdminListsNamedCausesAndLinksToReview(t *testing.T) {
 }
 
 func TestI76HidingACauseIsForAdminsNeedsTheTokenAndIsSaved(t *testing.T) {
+	t.Parallel()
+
 	w, now := siteFrom(t, fixture{silent: []string{"huggingface"}})
 
 	db, mock, err := sqlmock.New()

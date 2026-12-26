@@ -14,6 +14,8 @@ import (
 // A vendor's own minor incident is listed as "Minor", colours no day, and is
 // not counted in a report's ranking. Every number beside it says the same.
 func TestI80AVendorsMinorIncidentIsListedNotRanked(t *testing.T) {
+	t.Parallel()
+
 	w, now := site(t)
 	s := w.Engine.Snapshot().Public()
 	v := s.Service("notion")

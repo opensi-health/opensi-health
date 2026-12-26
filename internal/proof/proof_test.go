@@ -6,8 +6,11 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"net/http/httptest"
 	"strings"
+	"sync"
 	"testing"
+	"time"
 )
 
 type records map[string][]string
@@ -146,4 +149,51 @@ func TestTokensAreNotRepeated(t *testing.T) {
 
 		seen[v] = true
 	}
+}
+
+// A look is one read: its connection is closed when it is over, not kept for
+// a next one that may never come.
+func TestALookKeepsNoConnection(t *testing.T) {
+	var mu sync.Mutex
+
+	open := map[net.Conn]bool{}
+	srv := httptest.NewUnstartedServer(http.NotFoundHandler())
+	srv.EnableHTTP2 = true
+	srv.Config.ConnState = func(c net.Conn, s http.ConnState) {
+		mu.Lock()
+		defer mu.Unlock()
+
+		if s == http.StateClosed {
+			delete(open, c)
+		} else {
+			open[c] = true
+		}
+	}
+
+	srv.StartTLS()
+	defer srv.Close()
+
+	web := srv.Client()
+	web.Transport.(*http.Transport).DialContext = func(ctx context.Context, network, _ string) (net.Conn, error) {
+		return (&net.Dialer{}).DialContext(ctx, network, srv.Listener.Addr().String())
+	}
+
+	// The test server's certificate is for example.com.
+	if got, err := New(web, records{}).Look(context.Background(), "example.com", "0123456789abcdef0123456789abcdef"); err != nil || got.File != "There is no file at that address yet." {
+		t.Fatalf("%+v, %v", got, err)
+	}
+
+	for range 100 {
+		mu.Lock()
+		n := len(open)
+		mu.Unlock()
+
+		if n == 0 {
+			return
+		}
+
+		time.Sleep(20 * time.Millisecond)
+	}
+
+	t.Error("the connection is still open 2 s after the look")
 }

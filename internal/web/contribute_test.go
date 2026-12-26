@@ -12,6 +12,8 @@ import (
 )
 
 func TestContributePageExplainsAndAsks(t *testing.T) {
+	t.Parallel()
+
 	w, _ := site(t)
 
 	page := do(t, w.contribute, in{})
@@ -78,6 +80,8 @@ func TestContributePageExplainsAndAsks(t *testing.T) {
 }
 
 func TestContributeStoresAnOfferAndNeverAKey(t *testing.T) {
+	t.Parallel()
+
 	w, now := site(t)
 
 	db, mock, err := sqlmock.New()
@@ -179,6 +183,8 @@ func TestContributeStoresAnOfferAndNeverAKey(t *testing.T) {
 // a funnel. A problem report and a suggestion stay tied to nobody: the site
 // promises that.
 func TestOnlyAnOfferIsCountedForTheVisitor(t *testing.T) {
+	t.Parallel()
+
 	w, _ := site(t)
 	w.PostHogKey = "phc_test"
 
@@ -206,6 +212,8 @@ func TestOnlyAnOfferIsCountedForTheVisitor(t *testing.T) {
 // A headless browser walking the live site, as our release walks do, sends
 // no product event when it fills a form: it is not a visitor.
 func TestAnAutomatedBrowserIsNotCountedForAForm(t *testing.T) {
+	t.Parallel()
+
 	w, _ := site(t)
 
 	var events []string

@@ -54,6 +54,8 @@ func nowPart(home string) string {
 // everything else come after the words. The words are the owner's (2026-12-24/25), and
 // the title names the three products people ask about.
 func TestTheFirstScreenSaysWhatTheSiteDoes(t *testing.T) {
+	t.Parallel()
+
 	w, _ := site(t)
 	w.PrivateChecks = func() float64 { return 0 }
 	c := w.Config.Get().Catalog
@@ -105,6 +107,8 @@ func TestTheFirstScreenSaysWhatTheSiteDoes(t *testing.T) {
 // What OpenSI stands for is said in the footer of every page, and in the
 // text of /about.
 func TestFooterSaysWhatOpenSIStandsFor(t *testing.T) {
+	t.Parallel()
+
 	w, _ := site(t)
 
 	const says = "OpenSI stands for Open Super Intelligence."
@@ -127,6 +131,8 @@ func TestFooterSaysWhatOpenSIStandsFor(t *testing.T) {
 // visitor's own address, and in its place after it the one that takes an email
 // address, then its code. The ways in from an AI app are links of their own.
 func TestTheFirstScreenHasOnePrimaryAction(t *testing.T) {
+	t.Parallel()
+
 	w, _ := site(t)
 	w.PrivateChecks = func() float64 { return 0 }
 	home := with(t, w, capsAll, w.home, nil)
@@ -162,6 +168,8 @@ var alertsLink = regexp.MustCompile(`<a href="/alerts(\?service=[a-z0-9-]+)?" cl
 // "Sign in" is offered only where a visitor can sign in. Where the home page
 // has the box for an own address, its header has the sign-in alone.
 func TestHeaderLeadsToTheAlerts(t *testing.T) {
+	t.Parallel()
+
 	w, _ := site(t)
 
 	button := regexp.MustCompile(`<a class="btn" data-alerts href="([^"]*)">(?:Get alerts|Alerts waitlist)</a>`)
@@ -201,6 +209,8 @@ func TestHeaderLeadsToTheAlerts(t *testing.T) {
 // The home page keeps the plans on /pricing, and the weekly email on its own
 // page: its footer leads there, or to the waitlist while it is coming soon.
 func TestHomeIsShorter(t *testing.T) {
+	t.Parallel()
+
 	w, _ := site(t)
 
 	for name, caps := range map[string]Capabilities{"nothing": capsNone, "mail": capsMail, "paid": capsPaid} {
@@ -244,6 +254,8 @@ func idsOf(body string) map[string]bool {
 // A link to a place on a page names a place that is there, whatever is
 // connected: on its own page, and on any other page of the site.
 func TestNoLinkTargetsAMissingFragment(t *testing.T) {
+	t.Parallel()
+
 	w, _ := site(t)
 
 	var incident string
@@ -341,6 +353,8 @@ func TestNoLinkTargetsAMissingFragment(t *testing.T) {
 // provider that is down, so the line is the count and how long. With several
 // down, or none, it is the count alone.
 func TestHeroSubLineSaysEachFactOnce(t *testing.T) {
+	t.Parallel()
+
 	w, _ := site(t)
 	now := time.Date(2026, 10, 6, 12, 0, 0, 0, time.UTC)
 
@@ -428,6 +442,8 @@ func forget(w *Web) {
 // With less than a week of them the ranking is noise, so the pages, their
 // links and their sitemap entries wait for RankMinDays of data.
 func TestThinRankingsWaitForAWeekOfData(t *testing.T) {
+	t.Parallel()
+
 	w, _ := seoSite(t)
 	s := w.Engine.Snapshot().Public()
 
@@ -520,6 +536,8 @@ func TestThinRankingsWaitForAWeekOfData(t *testing.T) {
 // A comparison does not say "90 days" of a history that is shorter: it says
 // since when, in the words the incident list uses.
 func TestComparisonNamesTheHistoryItHas(t *testing.T) {
+	t.Parallel()
+
 	w, now := site(t)
 	s := w.Engine.Snapshot().Public()
 
@@ -559,6 +577,8 @@ func TestComparisonNamesTheHistoryItHas(t *testing.T) {
 // public page and is not a call to the product: it gives a tile no tag, and
 // the directory's legend shows a tag only where a tile carries it.
 func TestOnlyWhatWeCallCarriesTheTagM(t *testing.T) {
+	t.Parallel()
+
 	w, _ := site(t)
 	s := w.Engine.Snapshot().Public()
 
@@ -662,6 +682,8 @@ func TestOnlyWhatWeCallCarriesTheTagM(t *testing.T) {
 
 // The directory lists every service; it does not measure every one.
 func TestDirectoryHeadingDoesNotOverclaim(t *testing.T) {
+	t.Parallel()
+
 	w, _ := site(t)
 	body := untied(do(t, w.tools, in{}).body)
 
@@ -677,6 +699,8 @@ func TestDirectoryHeadingDoesNotOverclaim(t *testing.T) {
 // A long name takes a second line, in the home page's list and on a card; it
 // is not cut.
 func TestALongNameWraps(t *testing.T) {
+	t.Parallel()
+
 	w, _ := site(t)
 	home := do(t, w.home, in{}).body
 
@@ -703,6 +727,8 @@ func TestALongNameWraps(t *testing.T) {
 // The heading of an "is it down" page reads as a sentence: a name that ends
 // in "API" takes the article, as the answer under it does.
 func TestIsDownHeadingTakesTheArticle(t *testing.T) {
+	t.Parallel()
+
 	w, _ := site(t)
 	s := w.Engine.Snapshot().Public()
 	articled := 0
@@ -757,6 +783,8 @@ func TestIsDownHeadingTakesTheArticle(t *testing.T) {
 // The grid of provider cards is under the ranking when it has at least three
 // cards, and never on the home page.
 func TestTheGridNeedsThreeCards(t *testing.T) {
+	t.Parallel()
+
 	a, b, c := svc("a", "Alpha", "Alpha API", catalog.CatLLM, status.Operational), svc("b", "Beta", "Beta API", catalog.CatLLM, status.Operational), svc("c", "Gamma", "Gamma API", catalog.CatLLM, status.Major)
 
 	if gridMin != 3 {
@@ -831,6 +859,8 @@ func TestTheGridNeedsThreeCards(t *testing.T) {
 // The line on the methodology names the checks this instance runs right now. A
 // site that calls no model does not mention model calls.
 func TestHomeNamesOnlyTheChecksItRuns(t *testing.T) {
+	t.Parallel()
+
 	w, _ := callingSite(t)
 	s := w.Engine.Snapshot().Public()
 	p := w.Config.Get().Cost.Active()
@@ -896,6 +926,8 @@ func TestHomeNamesOnlyTheChecksItRuns(t *testing.T) {
 // /contribute names the model APIs this instance does not call, from the
 // snapshot: what a key or credits would add.
 func TestContributeNamesTheProvidersNotCalled(t *testing.T) {
+	t.Parallel()
+
 	w, _ := site(t)
 
 	called := svc("openai", "OpenAI", "OpenAI API", catalog.CatLLM, status.Operational)
@@ -997,6 +1029,8 @@ func formAt(t *testing.T, name, body, id string) string {
 // A monthly report asks for an address for the weekly email: no new list and
 // no new key.
 func TestReportPageTakesAnAddress(t *testing.T) {
+	t.Parallel()
+
 	w, now := seoSite(t)
 
 	months := w.Reports.Months(w.Engine.Snapshot().Public(), now)
@@ -1045,6 +1079,8 @@ func TestReportPageTakesAnAddress(t *testing.T) {
 // soon. One incident's page carries that incident's service; the list has
 // none to carry. Neither keeps a bare link to the alerts waitlist.
 func TestIncidentPagesTakeAnAlertAddress(t *testing.T) {
+	t.Parallel()
+
 	w, _ := site(t)
 
 	var inc *incident.Incident
@@ -1119,6 +1155,8 @@ func TestIncidentPagesTakeAnAlertAddress(t *testing.T) {
 // The "not here" page offers the two things a lost visitor can do: look a
 // provider up, and leave an address for alerts.
 func TestNotFoundPageOffersSearchAndAlerts(t *testing.T) {
+	t.Parallel()
+
 	w, _ := site(t)
 
 	lost := func(caps Capabilities) string {
@@ -1185,6 +1223,8 @@ func TestNotFoundPageOffersSearchAndAlerts(t *testing.T) {
 // The button beside the heading leads to it. The form's page also has the
 // README badge at a place a link can name.
 func TestStatusPageHasOneAlertsControl(t *testing.T) {
+	t.Parallel()
+
 	w, _ := site(t)
 	path := map[string]string{"slug": "openai"}
 
@@ -1220,6 +1260,8 @@ func TestStatusPageHasOneAlertsControl(t *testing.T) {
 // The feed tells one event once: an item for each incident, named as
 // /incidents names it.
 func TestFeedListsAnIncidentOnce(t *testing.T) {
+	t.Parallel()
+
 	w, _ := site(t)
 
 	s := w.Engine.Snapshot().Public()

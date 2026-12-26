@@ -14,6 +14,8 @@ import (
 // page says of the vendor's posts give the same times, whichever of them the
 // incident takes.
 func TestI122APageGivesNoTwoTimes(t *testing.T) {
+	t.Parallel()
+
 	w := vendorSite(t)
 	now := w.Now()
 	svc := w.Config.Get().Catalog.Service("anthropic")
@@ -155,6 +157,8 @@ func TestI122APageGivesNoTwoTimes(t *testing.T) {
 // row says all of it. A service the vendor does not name keeps its own, and so
 // does an incident that we measured.
 func TestI123NoIncidentIsLostInARow(t *testing.T) {
+	t.Parallel()
+
 	w := vendorSite(t)
 	now := w.Now()
 	cat := w.Config.Get().Catalog

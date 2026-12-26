@@ -32,6 +32,8 @@ func somedays(n int, bad map[int]status.Status) []engine.Day {
 }
 
 func TestAStripHasExactlyItsDays(t *testing.T) {
+	t.Parallel()
+
 	for _, have := range []int{0, 1, 5, 30, 90} {
 		for _, want := range []int{1, 30, 90} {
 			got := padDays(somedays(have, nil), want)
@@ -58,6 +60,8 @@ func TestAStripHasExactlyItsDays(t *testing.T) {
 }
 
 func TestAStripSaysInWordsWhatItsColoursSay(t *testing.T) {
+	t.Parallel()
+
 	days := somedays(5, map[int]status.Status{0: status.Partial, 2: status.Degraded, 3: status.Degraded})
 
 	if got, want := daysLabel(days, 30), "Last 30 days: 1 day partial outage, 2 days degraded, 25 with no data"; got != want {
@@ -90,6 +94,8 @@ func TestAStripSaysInWordsWhatItsColoursSay(t *testing.T) {
 
 // A status is a shape, a colour and a word: each has a shape of its own.
 func TestEveryStatusHasAShapeOfItsOwn(t *testing.T) {
+	t.Parallel()
+
 	seen := map[string]string{}
 
 	for _, s := range []status.Status{status.NoData, status.Operational, status.Degraded, status.Partial, status.Major} {
@@ -109,6 +115,8 @@ func TestEveryStatusHasAShapeOfItsOwn(t *testing.T) {
 }
 
 func TestAMarkStandsOnItsFloor(t *testing.T) {
+	t.Parallel()
+
 	for _, c := range catalog.Categories {
 		if f := categoryFloor(c); f != "cloud" && f != "model" && f != "app" {
 			t.Errorf("%s stands on %q", c, f)
@@ -121,6 +129,8 @@ var stylesheetRe = regexp.MustCompile(`<link rel="stylesheet" href="/static/([a-
 // A page has the stylesheet of the new look or the one before it, never both:
 // they share class names.
 func TestAPageHasOneOfTheTwoStylesheets(t *testing.T) {
+	t.Parallel()
+
 	w, _ := site(t)
 	seen := map[string]int{}
 
@@ -170,6 +180,8 @@ func TestAPageHasOneOfTheTwoStylesheets(t *testing.T) {
 // A service nobody gives a status of has no building beside the sign-in, and its row
 // draws no day.
 func TestAServiceWithNoReadingShowsNone(t *testing.T) {
+	t.Parallel()
+
 	w, _ := site(t)
 	s := w.Engine.Snapshot().Public()
 

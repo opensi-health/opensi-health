@@ -11,6 +11,8 @@ import (
 // A status page has a text for programs that gives the same answer, and only
 // where the page itself is offered to a search engine.
 func TestAStatusPageHasATextThatSaysTheSame(t *testing.T) {
+	t.Parallel()
+
 	w, _ := seoSite(t)
 	s := w.Engine.Snapshot().Public()
 
@@ -82,6 +84,8 @@ func TestAStatusPageHasATextThatSaysTheSame(t *testing.T) {
 
 // A provider's words cannot add a link, a tag or a line to the text.
 func TestAStatusTextHoldsNoLinkOfAProviders(t *testing.T) {
+	t.Parallel()
+
 	if got := mdPlain("Down, see [this](https://elsewhere.test)\n# <b>Now</b>"); strings.ContainsAny(got, "[]<>\n") {
 		t.Errorf("the text keeps a provider's marks: %q", got)
 	}

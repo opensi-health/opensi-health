@@ -9,6 +9,8 @@ import (
 )
 
 func TestTheIncidentListIsGroupedByTheDayEachBegan(t *testing.T) {
+	t.Parallel()
+
 	now := time.Date(2026, 12, 22, 10, 0, 0, 0, time.UTC)
 	at := func(day, hour int) time.Time { return time.Date(2026, 12, day, hour, 0, 0, 0, time.UTC) }
 	row := func(name string, inc incident.Incident) listRow {

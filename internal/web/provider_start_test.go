@@ -14,6 +14,8 @@ import (
 // start, with when we first read it beside it; two side by side are one time
 // in a total.
 func TestI101AProvidersStartIsShownWithOurFirstReading(t *testing.T) {
+	t.Parallel()
+
 	read := time.Date(2026, 10, 4, 15, 30, 0, 0, time.UTC)
 	inc := &incident.Incident{StartedAt: read, ResolvedAt: read.Add(time.Hour), Detail: incident.Detail{
 		Source: incident.SourceOfficial, VendorStarted: read.Add(-30 * time.Minute), DurationSource: incident.DurationRead,
@@ -35,6 +37,8 @@ func TestI101AProvidersStartIsShownWithOurFirstReading(t *testing.T) {
 
 // A service whose feed never says when an incident ends says so.
 func TestI105AFeedThatNeverEndsIsSaid(t *testing.T) {
+	t.Parallel()
+
 	v := &engine.Service{Def: &catalog.Service{Name: "Acme", Official: &catalog.OfficialSpec{NoEnds: true}}, HasO: true}
 
 	if _, official, _ := signalText(v, time.Time{}); !strings.Contains(official, "its feed never says when one ends") {

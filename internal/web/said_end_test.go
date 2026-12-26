@@ -14,6 +14,8 @@ import (
 // or because the one it gave was not taken. The page says only what is true of
 // both (I36).
 func TestI36OurOwnEndSaysNothingOfWhatThePageGave(t *testing.T) {
+	t.Parallel()
+
 	w, now := site(t)
 	id := w.Config.Get().Catalog.Service("aws").ID
 

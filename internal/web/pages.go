@@ -2437,9 +2437,17 @@ func (w *Web) fastest(ctx *gofr.Context) (any, error) {
 		// so such a card neither shows nor asks for them.
 		noReports := map[string]bool{}
 
-		for i, v := range direct {
-			direct[i] = compared(v)
-			noReports[v.Def.Slug] = direct[i] != v
+		ours := func(cards []*engine.Service) {
+			for i, v := range cards {
+				cards[i] = compared(v)
+				noReports[v.Def.Slug] = cards[i] != v
+			}
+		}
+
+		ours(direct)
+
+		if route != nil {
+			ours(route.Items)
 		}
 
 		// Each control keeps the other's choice: the region tabs start from

@@ -9,6 +9,8 @@ import (
 // The top of a family of pages leads to the page that answers the question.
 // The way to a page that comes and goes with our data is kept by no browser.
 func TestHubsLeadOn(t *testing.T) {
+	t.Parallel()
+
 	w, _ := site(t)
 
 	for _, h := range hubs {

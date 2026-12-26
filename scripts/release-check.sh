@@ -15,7 +15,7 @@
 # 4. smoke/run.sh, the real-browser walkthrough, if Chrome is on this machine.
 #    A cloud session has none (browser downloads are blocked there): the same
 #    walkthrough runs in GitHub Actions instead (release-check workflow), with
-#    its screenshots as the smoke-screenshots artifact.
+#    its screenshots as the smoke-screenshots-* artifacts.
 set -uo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -81,7 +81,7 @@ if [ -z "$chrome" ]; then
 	done
 fi
 if [ -z "$chrome" ]; then
-	say "no Chrome on this machine: run the browser walkthrough in GitHub Actions (release-check workflow) and look at its smoke-screenshots artifact"
+	say "no Chrome on this machine: run the browser walkthrough in GitHub Actions (release-check workflow) and look at its smoke-screenshots-* artifacts"
 	say "PASS (unit, migrations, integration); browser walkthrough still to do in CI"
 	exit 0
 fi

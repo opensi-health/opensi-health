@@ -11,6 +11,8 @@ import (
 
 // Two long-running events are said as two, each by its own name and start.
 func TestI47TwoLongRunningEventsAreSaidByTheirOwnNamesAndStarts(t *testing.T) {
+	t.Parallel()
+
 	w, now := site(t)
 	def := w.Config.Get().Catalog.Service("aws")
 
@@ -45,6 +47,8 @@ func TestI47TwoLongRunningEventsAreSaidByTheirOwnNamesAndStarts(t *testing.T) {
 
 // A month's row counts every long-running event, not only the first.
 func TestI49ARowNotesEveryLongRunningEvent(t *testing.T) {
+	t.Parallel()
+
 	w, now := site(t)
 	v := officialOnlyView(w.Config.Get().Catalog.Service("aws"), status.Operational, "")
 

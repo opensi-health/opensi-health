@@ -13,6 +13,8 @@ import (
 // not bear out: a day can be listed for its status while every check of it
 // was answered, so the heading is not "below 100%".
 func TestTheDaysListedAreDaysWithAProblem(t *testing.T) {
+	t.Parallel()
+
 	at := func(d int) time.Time { return time.Date(2026, 12, d, 0, 0, 0, 0, time.UTC) }
 	days := []engine.Day{
 		{Date: at(1), Uptime: 1, Status: status.Operational},

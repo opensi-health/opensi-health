@@ -13,6 +13,8 @@ import (
 // says in one sentence what each of them says: that they agree, or which one
 // reports a problem. With one reading only there is nothing to compare.
 func TestVerdictSaysWhatEachSourceSays(t *testing.T) {
+	t.Parallel()
+
 	O, D, M, N := status.Operational, status.Degraded, status.Major, status.NoData
 
 	tests := []struct {

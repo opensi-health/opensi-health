@@ -31,6 +31,8 @@ func unreadShot(w *Web, since time.Time, gaps ...incident.Period) *engine.Snapsh
 }
 
 func TestAReportSaysHowLongWeReadNothing(t *testing.T) {
+	t.Parallel()
+
 	w, now := seoSite(t)
 	at := func(m time.Month, d, h, min int) time.Time { return time.Date(2026, m, d, h, min, 0, 0, time.UTC) }
 	s := unreadShot(w, at(time.September, 10, 8, 0),
@@ -94,6 +96,8 @@ func TestAReportSaysHowLongWeReadNothing(t *testing.T) {
 }
 
 func TestNoPageSpeaksOfReadingsWithoutAGap(t *testing.T) {
+	t.Parallel()
+
 	w, _ := seoSite(t)
 	unreadShot(w, time.Date(2026, 9, 10, 0, 0, 0, 0, time.UTC))
 
@@ -105,6 +109,8 @@ func TestNoPageSpeaksOfReadingsWithoutAGap(t *testing.T) {
 }
 
 func TestTheIncidentListSaysWhenWeReadNothing(t *testing.T) {
+	t.Parallel()
+
 	now := time.Date(2026, 12, 26, 12, 0, 0, 0, time.UTC)
 	at := func(d, h int) time.Time { return time.Date(2026, 12, d, h, 0, 0, 0, time.UTC) }
 	since := at(22, 0)
@@ -125,6 +131,8 @@ func TestTheIncidentListSaysWhenWeReadNothing(t *testing.T) {
 }
 
 func TestADayWeDidNotReadIsNotADayWithoutAnIncident(t *testing.T) {
+	t.Parallel()
+
 	now := time.Date(2026, 12, 26, 12, 0, 0, 0, time.UTC)
 	day := func(d int) time.Time { return time.Date(2026, 12, d, 0, 0, 0, 0, time.UTC) }
 	v := &engine.Service{Def: &catalog.Service{ID: 7}, Unread: []incident.Period{{From: day(24), To: day(25).Add(2 * time.Hour)}}}
@@ -153,6 +161,8 @@ func TestADayWeDidNotReadIsNotADayWithoutAnIncident(t *testing.T) {
 
 // A day on which nothing was read is not among the days watched.
 func TestADayWithoutAReadingIsNotADayWatched(t *testing.T) {
+	t.Parallel()
+
 	w, now := seoSite(t)
 	s := w.Engine.Snapshot().Public()
 

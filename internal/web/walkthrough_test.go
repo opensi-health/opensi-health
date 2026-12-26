@@ -16,6 +16,8 @@ import (
 // Finding 9: while alerts are not live, nothing says "Get alerts" and the
 // forms say plainly that what a visitor leaves is a waitlist address.
 func TestAlertsSayWaitlistUntilTheyAreLive(t *testing.T) {
+	t.Parallel()
+
 	w, _ := site(t)
 
 	soon := with(t, w, capsNone, w.home, nil)
@@ -37,6 +39,8 @@ func TestAlertsSayWaitlistUntilTheyAreLive(t *testing.T) {
 // Finding 11: a service with no figure of ours has no Key numbers block of
 // dashes.
 func TestKeyNumbersOnlyWhenThereAreNumbers(t *testing.T) {
+	t.Parallel()
+
 	w, _ := siteFrom(t, fixture{unmeasured: []string{"fireworks"}})
 
 	h, params := route(w, "/status/fireworks")
@@ -51,6 +55,8 @@ func TestKeyNumbersOnlyWhenThereAreNumbers(t *testing.T) {
 // Finding 13: the incident list's lead says where its incidents come from,
 // and names lead time only when one of them has one.
 func TestIncidentsLeadSaysWhatTheListHolds(t *testing.T) {
+	t.Parallel()
+
 	now := time.Date(2026, 12, 13, 0, 0, 0, 0, time.UTC)
 	official := incidentRow{I: &incident.Incident{StartedAt: now, Detail: incident.Detail{Source: incident.SourceOfficial}}}
 	measured := incidentRow{I: &incident.Incident{StartedAt: now}}
@@ -86,6 +92,8 @@ func w0(t *testing.T) *Web {
 // Finding 16: both feeds name themselves and say when they were built, as
 // feed readers and validators expect.
 func TestFeedsNameThemselvesAndTheirBuildTime(t *testing.T) {
+	t.Parallel()
+
 	w, _ := site(t)
 
 	date := regexp.MustCompile(`<lastBuildDate>[A-Z][a-z]{2}, \d{2} [A-Z][a-z]{2} \d{4} \d{2}:\d{2}:\d{2} [+-]\d{4}</lastBuildDate>`)
@@ -108,6 +116,8 @@ func TestFeedsNameThemselvesAndTheirBuildTime(t *testing.T) {
 // Finding 17: while no paid plan can be bought, the pricing page shows the
 // free plan and one waitlist line, not cards without a price.
 func TestPricingShowsOnlyWhatCanBeHad(t *testing.T) {
+	t.Parallel()
+
 	w, _ := site(t)
 
 	w.Plans = append(w.Plans,
@@ -130,6 +140,8 @@ func TestPricingShowsOnlyWhatCanBeHad(t *testing.T) {
 // goes under "More", and the search box goes; on a phone the links are the bar
 // at the bottom. The alerts button stays in the header at every width.
 func TestHeaderKeepsOneRowOnATablet(t *testing.T) {
+	t.Parallel()
+
 	w, _ := site(t)
 
 	for _, c := range []struct {

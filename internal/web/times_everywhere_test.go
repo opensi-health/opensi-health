@@ -20,6 +20,8 @@ import (
 // its file, the feed and MCP give one start, one end and one length for one
 // incident. The data API is held to the same times in its own package.
 func TestI122EveryReaderGivesTheSameTimes(t *testing.T) {
+	t.Parallel()
+
 	w := web.VendorSite(t)
 	now := w.Now()
 	svc := w.Config.Get().Catalog.Service("anthropic")

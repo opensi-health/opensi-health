@@ -10,6 +10,8 @@ import (
 // page gives the live answer, the standard meaning of each code, and the
 // questions people type, on the page and as structured data.
 func TestErrorsPageExplainsTheCodesAndGivesTheLiveAnswer(t *testing.T) {
+	t.Parallel()
+
 	w, _ := seoSite(t)
 	s := w.Engine.Snapshot().Public()
 
@@ -127,6 +129,8 @@ func TestErrorsPageExplainsTheCodesAndGivesTheLiveAnswer(t *testing.T) {
 // A provider with no status source has no errors page: we cannot say whether
 // it fails. A second spelling of a slug moves to the main one.
 func TestErrorsPageNeedsASourceAndOneAddress(t *testing.T) {
+	t.Parallel()
+
 	w, _ := seoSite(t)
 	s := w.Engine.Snapshot().Public()
 
@@ -172,6 +176,8 @@ func TestErrorsPageNeedsASourceAndOneAddress(t *testing.T) {
 // pages tell them apart, the page says so above the table, with the page it
 // read and the day.
 func TestErrorsPageTellsLookalikesApart(t *testing.T) {
+	t.Parallel()
+
 	w, _ := seoSite(t)
 
 	for slug, want := range map[string][]string{
@@ -210,6 +216,8 @@ func TestErrorsPageTellsLookalikesApart(t *testing.T) {
 // Claude Code shows its errors as messages: the table goes by message, and a
 // question names a code only where the message has one.
 func TestErrorsPageOfAnAppGoesByMessage(t *testing.T) {
+	t.Parallel()
+
 	w, _ := seoSite(t)
 	body := fetch(t, w, "/errors/claude-code").body
 

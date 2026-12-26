@@ -16,6 +16,8 @@ var elementID = regexp.MustCompile(` id="([^"]+)"`)
 // The page of a named alias (ChatGPT) asks under the alias's name, and the
 // form carries the provider: there is one service to be alerted about.
 func TestServicePagesAskForAnAlertAddress(t *testing.T) {
+	t.Parallel()
+
 	w, _ := site(t)
 	s := w.Engine.Snapshot().Public()
 	v := s.Service("chatgpt")
@@ -110,6 +112,8 @@ func TestServicePagesAskForAnAlertAddress(t *testing.T) {
 // The answer takes the place of the form: one line, the same height, the
 // sentence beside it gone. Nothing below it moves.
 func TestServiceAlertsAnswerStaysOnItsLine(t *testing.T) {
+	t.Parallel()
+
 	w, _ := site(t)
 
 	css := strings.ReplaceAll(do(t, w.asset, in{path: map[string]string{"path": "look.css"}}).body, " ", "")

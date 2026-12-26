@@ -12,6 +12,8 @@ import (
 
 // Durations are worded by one func, never by Go's own "1m0s".
 func TestSpan(t *testing.T) {
+	t.Parallel()
+
 	for d, want := range map[time.Duration]string{
 		30 * time.Second: "30 s", time.Minute: "60 s", 119 * time.Second: "119 s",
 		2 * time.Minute: "2 min", 5 * time.Minute: "5 min", 30 * time.Minute: "30 min", 90 * time.Minute: "90 min",
@@ -30,6 +32,8 @@ func TestSpan(t *testing.T) {
 
 // Counts are grouped in threes by one func.
 func TestNum(t *testing.T) {
+	t.Parallel()
+
 	for n, want := range map[int]string{
 		0: "0", 7: "7", 999: "999", 1000: "1,000", 10000: "10,000", 200000: "200,000", 1234567: "1,234,567", -1200: "-1,200",
 	} {
@@ -50,6 +54,8 @@ func TestNum(t *testing.T) {
 // An hour nobody reported in has no bar to point at, so it has no tip: a bar
 // of no height cannot be hovered, and "0 reports" on it is never seen.
 func TestAnHourWithoutReportsHasNoTip(t *testing.T) {
+	t.Parallel()
+
 	var hourly [24]int
 	hourly[3], hourly[23] = 1, 4
 
@@ -72,6 +78,8 @@ func TestAnHourWithoutReportsHasNoTip(t *testing.T) {
 // subject in full and say whose badge it is, so it is not read as the
 // provider's own.
 func TestTheBadgeNamesTheTermAndItsSource(t *testing.T) {
+	t.Parallel()
+
 	w, _ := site(t)
 
 	svg := do(t, w.badge, in{path: map[string]string{"slug": "openai"}}).body
@@ -98,6 +106,8 @@ func TestTheBadgeNamesTheTermAndItsSource(t *testing.T) {
 // Structured data carries both terms too: every indexable page describes
 // itself with the description its head carries, which has "AI" and "Super Intelligence".
 func TestEveryIndexablePageDescribesItselfInStructuredData(t *testing.T) {
+	t.Parallel()
+
 	w, _ := site(t)
 	n := 0
 
@@ -138,6 +148,8 @@ func TestEveryIndexablePageDescribesItselfInStructuredData(t *testing.T) {
 // OpenAI API is working". The question in the heading keeps the words people
 // type.
 func TestAnAPINameTakesAnArticleInTheAnswer(t *testing.T) {
+	t.Parallel()
+
 	w, _ := site(t)
 	n := 0
 
@@ -173,6 +185,8 @@ func TestAnAPINameTakesAnArticleInTheAnswer(t *testing.T) {
 // is never said to have none. Gemini's and Mistral's coming-soon pages name
 // the page we don't read.
 func TestI27AnUnreadStatusPageIsNotCalledMissing(t *testing.T) {
+	t.Parallel()
+
 	for slug, want := range map[string]string{
 		"gemini-api": "We don’t read Google’s Gemini status page yet, and we do not call Google Gemini.",
 		"mistral":    "We don’t read Mistral’s status page yet, and we do not call Mistral AI.",

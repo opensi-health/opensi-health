@@ -57,6 +57,8 @@ func current(tabs []string) string {
 // refresh: the region refetches the URL of the chosen tab, and choosing a tab
 // replaces the region, so the URL it refetches is never an older choice.
 func TestTheLiveRegionRefetchesTheChosenTab(t *testing.T) {
+	t.Parallel()
+
 	w, _ := site(t)
 
 	t.Run("ranking, gateway", func(t *testing.T) {
@@ -177,6 +179,8 @@ func secondRegion(t *testing.T, w *Web) string {
 }
 
 func TestChosen(t *testing.T) {
+	t.Parallel()
+
 	for _, tc := range []struct {
 		name string
 		tabs []Tab
@@ -195,6 +199,8 @@ func TestChosen(t *testing.T) {
 // The two controls of the ranking each keep the other's choice: a region
 // tab does not drop the gateway from the URL, nor a gateway tab the region.
 func TestRankingTabsCarryEachOthersChoice(t *testing.T) {
+	t.Parallel()
+
 	w, _ := site(t)
 
 	region := secondRegion(t, w)
@@ -232,6 +238,8 @@ func TestRankingTabsCarryEachOthersChoice(t *testing.T) {
 // The heading that names the category is part of the directory, beside the
 // menu that picks it.
 func TestTheDirectoryHeadingIsInsideTheSwappedRegion(t *testing.T) {
+	t.Parallel()
+
 	w, _ := site(t)
 
 	paths := []map[string]string{nil}
@@ -282,6 +290,8 @@ func TestTheDirectoryHeadingIsInsideTheSwappedRegion(t *testing.T) {
 // A path no route matches gets the site's own 404 page; under /api it stays
 // the JSON an API client expects.
 func TestAPathThatIsNotARoute(t *testing.T) {
+	t.Parallel()
+
 	w, _ := site(t)
 
 	for _, p := range []string{"no-such-page", "app/no-such-page", "status", "apiary"} {
@@ -306,6 +316,8 @@ func TestAPathThatIsNotARoute(t *testing.T) {
 // The catch-all is registered before GoFr's own routes, so it must leave
 // alone what GoFr answers itself.
 func TestTheCatchAllLeavesGoFrsOwnPaths(t *testing.T) {
+	t.Parallel()
+
 	re := regexp.MustCompile(`^/(?:` + unrouted + `)$`)
 
 	for path, want := range map[string]bool{
