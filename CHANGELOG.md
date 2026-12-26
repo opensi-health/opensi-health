@@ -5,6 +5,13 @@ first. A new section here, merged to `main`, is a release: CI tags it
 `vX.Y.Z` and pushes the image to `ghcr.io/opensi-health/opensi-health` as
 `:vX.Y.Z` and `:latest`.
 
+## v0.1.41 (2026-12-26)
+
+### Changed
+
+- A search is compared with the names of services only up to the length of a name.
+  The answers are the same as before.
+
 ## v0.1.40 (2026-12-27)
 
 ### Changed
