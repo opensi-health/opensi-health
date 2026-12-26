@@ -56,7 +56,6 @@ var system = map[string]string{
 	"ChannelsOfTeams":        "dispatcher: the channels of the teams whose rules matched, by team_id IN (...)",
 	"DigestDue":              "digest cron: reads every team's alerts kept for the daily digest",
 	"AlertEmailsSince":       "dispatcher: counts the site's alert emails against the daily cap",
-	"SignInEmailsSince":      "dispatcher: counts the site's other emails of the day after a restart",
 	"SubscriptionByExternal": "billing webhook: finds the team by the provider's ID",
 	"Memberships":            "sign-in and the team switcher: lists the user's own memberships",
 	"SessionByID":            "session lookup: joins on the session's own team",

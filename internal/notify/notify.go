@@ -77,7 +77,6 @@ type Repo interface {
 	DropMessage(ctx context.Context, deliveryID uint64) error
 	SweepAlerts(ctx context.Context, undo, retry time.Time) error
 	AlertEmailsSince(ctx context.Context, since time.Time) (int, error)
-	SignInEmailsSince(ctx context.Context, since time.Time) (int, error)
 	WeeklyEmailsSince(ctx context.Context, since time.Time) (int, error)
 	ListEmailsSince(ctx context.Context, since time.Time) (int, error)
 	ServicePicks(ctx context.Context, id uint64) ([]uint64, error)

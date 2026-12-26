@@ -2,6 +2,7 @@ package official
 
 import (
 	"encoding/json"
+	"regexp"
 	"strings"
 	"time"
 
@@ -284,10 +285,13 @@ type scope struct {
 	// whole is set for the page of a whole platform (catalog
 	// OfficialSpec.Whole).
 	whole bool
+	// mixed is set for a page that lists other companies' parts beside the
+	// service's own (catalog OfficialSpec.Mixed).
+	mixed bool
 }
 
 func scopeOf(m *catalog.Monitor) scope {
-	return scope{components: m.Components, excluded: m.Excluded, perModel: m.PerModel, perRoute: m.PerRoute, whole: m.Whole}
+	return scope{components: m.Components, excluded: m.Excluded, perModel: m.PerModel, perRoute: m.PerRoute, whole: m.Whole, mixed: m.Mixed}
 }
 
 func (sc scope) set() bool {
@@ -445,7 +449,7 @@ func parseSummaryIn(body []byte, component string, sc scope) (probe.OfficialStat
 
 	// The parts say how far a problem reaches. A mark of "critical" beside
 	// parts that are up is a part of the service out, not all of it.
-	partly := component == "" && partlyUp(s, allow)
+	partly := component == "" && !sc.mixed && partlyUp(s, allow)
 	if partly {
 		out.State = atMost(out.State, probe.OfficialPartial)
 	}
@@ -551,10 +555,15 @@ func allUp(s summary) bool {
 	return true
 }
 
+// besideService matches a part that is about the service and not the service.
+var besideService = regexp.MustCompile(`(?i)\b(docs?|documentation|web ?sites?|(landing|status|marketing) pages?|blog|forums?|community|support|help cent(er|re))\b`)
+
 // partlyUp reports whether the page's own parts say that some of the service
 // works: one of them has a problem, none is fully out and one or more is up.
 // Where every part is up beside an open incident, the page has not marked its
-// parts, and they say nothing. With an allow-list only its parts count.
+// parts, and they say nothing. With an allow-list only its parts count. A part
+// whose mark we can't read may be out, and docs or a website that are up say
+// nothing of the service.
 func partlyUp(s summary, allow []string) bool {
 	var up, hurt bool
 
@@ -564,12 +573,12 @@ func partlyUp(s summary, allow []string) bool {
 		}
 
 		switch impactState(c.Status) {
-		case probe.OfficialMajor:
+		case probe.OfficialMajor, probe.OfficialUnknown:
 			return false
 		case probe.OfficialPartial, probe.OfficialDegraded:
 			hurt = true
 		case probe.OfficialOperational:
-			up = true
+			up = up || !besideService.MatchString(c.Name)
 		}
 	}
 

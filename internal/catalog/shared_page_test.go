@@ -49,3 +49,22 @@ func TestI25ASharedPageIsReadPerProductAndLabelledAsShared(t *testing.T) {
 		}
 	}
 }
+
+// A page that also lists other companies' parts says little of the service
+// by a part that is up.
+func TestAPageWithOtherCompaniesPartsIsMixed(t *testing.T) {
+	c := embedded(t)
+
+	for slug, want := range map[string]bool{"windsurf": true, "descript": true, "writer": true, "mistral": false, "livekit": false} {
+		s := c.Service(slug)
+		if s == nil {
+			t.Fatalf("no %s", slug)
+		}
+
+		for _, m := range s.Monitors {
+			if m.Mode == ModeOfficial && m.Mixed != want {
+				t.Errorf("%s: mixed %v, want %v", slug, m.Mixed, want)
+			}
+		}
+	}
+}

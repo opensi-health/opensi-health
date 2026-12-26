@@ -758,37 +758,6 @@ func (s *Store) WeeklyEmailsSince(ctx context.Context, since time.Time) (int, er
 	return n, err
 }
 
-// SignInEmailsSince counts, since a time, the emails that are no alerts: what
-// TakeSignInMail and TakeNotice gave room for, as far as it left a trace.
-//
-// A sign-in email is its link (both rows of one), kept until the night's sweep
-// after it ran out. A link for an alert address is its row, and used, it sent
-// the sign-in address a notice. Free Pro has mailed_at. The rest is in the
-// audit log: an invitation, a deleted account, and a way to sign in that was
-// changed, less those that say no email went. A password set and GitHub added
-// by an account just opened sent none.
-func (s *Store) SignInEmailsSince(ctx context.Context, since time.Time) (int, error) {
-	var n int
-
-	err := s.DB.QueryRowContext(ctx,
-		`SELECT
-		   (SELECT COUNT(DISTINCT email, created_at) FROM magic_links WHERE created_at >= ?) +
-		   (SELECT COUNT(*) FROM alert_email_links WHERE created_at >= ?) +
-		   (SELECT COUNT(*) FROM alert_email_links WHERE used_at >= ?) +
-		   (SELECT COUNT(*) FROM free_pro WHERE mailed_at >= ?) +
-		   (SELECT COUNT(*) FROM audit_log WHERE at >= ? AND outcome = 'ok'
-		    AND action IN ('team.invite', 'account.delete', 'passkey.add', 'passkey.remove', 'github.remove')) +
-		   (SELECT COUNT(*) FROM audit_log a JOIN users u ON u.id = a.actor_user_id
-		    WHERE a.at >= ? AND a.outcome = 'ok' AND a.action IN ('password.set', 'github.add')
-		    AND u.created_at < a.at - INTERVAL 1 MINUTE) +
-		   (SELECT COUNT(DISTINCT target_id) FROM audit_log
-		    WHERE at >= ? AND action = 'alert_email.change' AND detail LIKE '%"method":"stop link"%') -
-		   (SELECT COUNT(*) FROM audit_log WHERE at >= ? AND action = 'notice.unsent')`,
-		T(since), T(since), T(since), T(since), T(since), T(since), T(since), T(since)).Scan(&n)
-
-	return max(n, 0), err
-}
-
 // AlertEmailsSince counts the emails the site's daily cap covers, sent
 // since a time: each email alert sent on its own, each alert digest (one per
 // channel and send), each weekly email, each email to an owner, each one

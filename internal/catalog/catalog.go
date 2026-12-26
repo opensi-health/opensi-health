@@ -205,6 +205,10 @@ type OfficialSpec struct {
 	NoEnds bool `yaml:"feed_never_ends"`
 }
 
+// Mixed reports whether the page also lists what is not the service, such as
+// parts of other companies: Covers says "X and also Y".
+func (o *OfficialSpec) Mixed() bool { return strings.Contains(o.Covers, " also ") }
+
 // Excluded is a product that a service's official page leaves out.
 type Excluded struct {
 	Name string `yaml:"name"` // "Gemini API"
@@ -498,6 +502,8 @@ type Monitor struct {
 	PerModel bool
 	// PerRoute is OfficialSpec.PerRouteIncidents.
 	PerRoute bool
+	// Mixed is OfficialSpec.Mixed.
+	Mixed bool
 	// Whole is OfficialSpec.Whole.
 	Whole bool
 	// Calls are the names a notice may call the whole service of an official
@@ -865,7 +871,7 @@ func (s *Service) expand(kinds map[string]bool) error {
 		}
 
 		add(&Monitor{Kind: KindOfficial, Mode: ModeOfficial, Target: o.URL, Name: "Official status page",
-			Format: o.Format, Components: o.Components, Excluded: o.ExcludeComponents, PerModel: o.PerModelIncidents, PerRoute: o.PerRouteIncidents,
+			Format: o.Format, Components: o.Components, Excluded: o.ExcludeComponents, PerModel: o.PerModelIncidents, PerRoute: o.PerRouteIncidents, Mixed: o.Mixed(),
 			Whole: o.Whole, NoEnds: o.NoEnds, Every: s.Intervals.Official.D(),
 			Calls: slices.Concat([]string{s.Name, s.ShortName()}, s.Called, s.Spoken),
 			NoAPI: s.Category != CatLLM && s.Category != CatGateway && s.Category != CatInference && !strings.HasSuffix(s.Product, " API")})

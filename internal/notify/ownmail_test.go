@@ -91,30 +91,3 @@ func TestANoticeHasTheAlertsShare(t *testing.T) {
 		t.Error("nothing was left for a paying team")
 	}
 }
-
-// The sign-in emails of the day are counted again after a restart, and leave
-// alerts what they leave them without one.
-func TestSignInEmailsAreCountedAfterARestart(t *testing.T) {
-	r := newRig(t)
-	r.repo.signInsToday = 45
-	ctx := context.Background()
-
-	count := func(take func() bool) (n int) {
-		for take() {
-			n++
-		}
-
-		return n
-	}
-
-	if n := count(func() bool { return r.d.takeEmail(ctx, forPaid) }); n != ProviderDay-45 {
-		t.Errorf("%d alerts, want %d", n, ProviderDay-45)
-	}
-
-	r = newRig(t)
-	r.repo.signInsToday = 45
-
-	if n := count(func() bool { return r.d.TakeSignIn(ctx) }); n != ProviderDay-AlertsKept-45 {
-		t.Errorf("%d sign-ins, want %d", n, ProviderDay-AlertsKept-45)
-	}
-}
