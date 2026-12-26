@@ -1062,6 +1062,7 @@ html[data-theme="dark"]:has(> body.app) { background: #0c1416; }
 .app :is(.mp-t, .more) > summary { display: flex; align-items: center; min-height: 44px; cursor: pointer; font-size: 15px; color: var(--sub); }
 .app .mp-t > summary { padding: 0 16px; }
 .app .mp-t > summary:focus-visible { outline-offset: -2px; } /* the card clips a ring drawn outside */
+.app .mp-t:not([open]) > summary { border-radius: 0 0 15px 15px; }
 .app .mp-t pre { margin: 0; padding: 4px 16px 16px; border: 0; border-radius: 0; background: none; color: var(--ink); font: 400 14.5px/1.55 var(--body); white-space: pre-wrap; overflow-wrap: anywhere; }
 .app .more > summary::before { content: "+"; width: 20px; font-size: 18px; } .app .more[open] > summary::before { content: "\2212"; }
 /* No email, no words for it. */

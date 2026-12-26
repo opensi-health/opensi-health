@@ -189,7 +189,7 @@ func TestITMessagesForAPerson(t *testing.T) {
 		t.Errorf("opened again: %d %v", n, err)
 	}
 
-	if n, err := s.OpenIssues(itCtx); err != nil || n != (IssuesOpen{Open: 3, Waiting: 1}) {
+	if n, err := s.OpenIssues(itCtx); err != nil || n != (IssuesOpen{Open: 3, Waiting: 1, Addressed: 2}) {
 		t.Errorf("open: %+v %v", n, err)
 	}
 }

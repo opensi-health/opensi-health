@@ -591,6 +591,8 @@ type subscriptionView struct {
 	Note   string
 	// Owes: the last payment failed, so what helps is another way to pay.
 	Owes bool
+	// Runs: it goes on until somebody cancels it.
+	Runs bool
 }
 
 // viewSubscription words a subscription. A status is shown in our words,
@@ -608,7 +610,7 @@ func viewSubscription(s *Session, sub store.Subscription) subscriptionView {
 	// First: a payment that is owed is still tried after a cancellation.
 	case sub.Status == "past_due" || sub.Status == "pending":
 		v.Status, v.Pill = "Payment failed", "pill-degraded"
-		v.Owes = true
+		v.Owes, v.Runs = true, !sub.CancelAtPeriodEnd
 		v.Note = plan + " stays on for now, and " + pay + " tries again."
 	case paying(sub.Status) && sub.CancelAtPeriodEnd:
 		v.Status, v.Ending = "Cancelled", true
@@ -621,6 +623,7 @@ func viewSubscription(s *Session, sub store.Subscription) subscriptionView {
 		v.Note = plan + " stays until " + until + ", and you are not charged again."
 	case paying(sub.Status):
 		v.Status, v.Pill, v.Renews = "Active", "pill-ok", s.Day(sub.CurrentPeriodEnd)
+		v.Runs = true
 	case sub.Status == "halted" || sub.Status == "unpaid":
 		v.Status, v.Pill = "On hold", "pill-major"
 		v.Owes = true

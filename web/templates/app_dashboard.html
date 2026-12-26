@@ -377,7 +377,7 @@
 {{end}}
 </div>
 {{if $fold}}</div></details>{{end}}
-{{if and .Subscription .Owner}}<p class="help" id="cancelling">{{.CancelWords}}</p>{{end}}
+{{if .Owner}}{{with .Subscription}}{{if .Runs}}<p class="help" id="cancelling">{{$.CancelWords}}</p>{{end}}{{end}}{{end}}
 {{if .TestUpgrades}}{{else if and .PlansSoon (not .Pro)}}<div class="help pick-row" id="plans-soon">Paid plans are coming soon.{{if index .OnList "plan_pro"}} <span class="pill pill-ok onlist">{{dot "ok"}}You’re on the list</span> We’ll email you when they’re ready.{{else}} <form method="post" action="/app/waitlist" class="inline"><input type="hidden" name="csrf" value="{{.CSRF}}"><input type="hidden" name="feature" value="plan_pro"><input type="hidden" name="from" value="/app/billing"><button class="bt bt-s" type="submit">Join the waitlist</button></form>{{end}}</div>
 {{else if and (not .BillingOn) (not .Pro)}}<p class="help" id="billing-off">Paid plans can’t be bought here.</p>
 {{else if not .Owner}}<p class="help">Only the team owner can change the plan.</p>{{end}}

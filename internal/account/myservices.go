@@ -175,7 +175,13 @@ func (h *Handlers) registerServices(app *gofr.App) {
 	}
 }
 
-func (*Handlers) checksMoved(*gofr.Context) (any, error) {
+// checksMoved keeps the step a new check's token leads to: the browser drops
+// the "#" of the old address when the new one has its own.
+func (*Handlers) checksMoved(ctx *gofr.Context) (any, error) {
+	if id, err := strconv.ParseUint(httpx.From(ctx).Query.Get("setup"), 10, 64); err == nil {
+		return redirect(servicesPath + "?setup=" + idText(id) + "#setup-" + idText(id))
+	}
+
 	return redirect(servicesPath + "#own-calls")
 }
 

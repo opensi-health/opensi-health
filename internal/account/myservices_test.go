@@ -14,6 +14,7 @@ import (
 
 	"gofr.dev/pkg/gofr"
 
+	"github.com/opensi-health/opensi-health/internal/httpx"
 	"github.com/opensi-health/opensi-health/internal/myservices"
 	"github.com/opensi-health/opensi-health/internal/myservices/mstest"
 	"github.com/opensi-health/opensi-health/internal/netguard"
@@ -565,6 +566,19 @@ func TestTheHostTravelsInACookie(t *testing.T) {
 
 		if open && !strings.Contains(body, `value="https://new.example.com"`) {
 			t.Errorf("%q is not filled in", value)
+		}
+	}
+}
+
+// The old address of the checks leads to them, and to the step it names.
+func TestTheOldChecksPageKeepsTheStep(t *testing.T) {
+	for query, want := range map[string]string{"": "/app/services#own-calls", "19": "/app/services?setup=19#setup-19", "//x.example": "/app/services#own-calls"} {
+		ex := exchange("", nil)
+		ex.Query = url.Values{"setup": {query}}
+
+		out, err := (&Handlers{}).checksMoved(&gofr.Context{Context: httpx.With(context.Background(), ex)})
+		if got := location(t, out); err != nil || got != want {
+			t.Errorf("%q leads to %q, %v, want %q", query, got, err, want)
 		}
 	}
 }

@@ -148,6 +148,10 @@ func TestOnHoldIsNotShownAsPaidThrough(t *testing.T) {
 		t.Error("a subscription on hold is not shown as one whose payment failed")
 	}
 
+	if strings.Contains(page, CancelWords) {
+		t.Error("a plan that has stopped is said to stay on to the end of the month")
+	}
+
 	// The provider can charge it again: no second one is sold beside it.
 	if strings.Contains(page, "/app/billing/checkout") {
 		t.Error("a team on hold is offered a second subscription")
