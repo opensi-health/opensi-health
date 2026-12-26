@@ -349,7 +349,7 @@ func TestFreePlanDashboard(t *testing.T) {
 		failf(t, "/app/alerts Add alert: drift alerts should be offered only on Pro")
 	}
 
-	p.refused("/app drift alert on Free", "/app/alerts", url.Values{"service": {s.slug}, "kind": {"drift"}, "min_severity": {"degraded"}}, "does not include drift alerts")
+	p.refused("/app drift alert on Free", "/app/alerts", url.Values{"service": {s.slug}, "kind": {"drift"}, "min_severity": {"degraded"}}, "are part of Pro, not of Free")
 	p.refused("/app alert for an unknown service", "/app/alerts", url.Values{"service": {"no-such-service"}}, "Pick a service")
 
 	// --- channels: delete, add, duplicate ---
@@ -584,7 +584,8 @@ func TestProPlanKeysAndRefusals(t *testing.T) {
 		fatalf(t, "/app Create API key: %v secrets shown (%d characters), want exactly one", n, len(secret))
 	}
 
-	if p.notice() != "API key created." || !strings.Contains(p.body(), "Copy it now: it is not shown again") {
+	reveal := p.text("#reveal")
+	if p.notice() != "API key created." || !strings.Contains(reveal, "Copy it now") || !strings.Contains(reveal, "We show it only now.") {
 		failf(t, "/app Create API key: notice %q; want \"API key created.\" and the copy-it-now warning", p.notice())
 	}
 
@@ -751,7 +752,7 @@ func TestProPlanKeysAndRefusals(t *testing.T) {
 		"https://[::1]/hook":                 "on a private network",
 		"https://0.0.0.0/hook":               "on a private network",
 		"http://203.0.113.9/hook":            "has to start with https://",
-		"https://user:pass@203.0.113.9/hook": "must not contain a username or password",
+		"https://user:pass@203.0.113.9/hook": "Take the username and password out of the address.",
 		"":                                   "",
 	} {
 		for _, kind := range []string{"webhook", "slack"} {

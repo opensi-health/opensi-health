@@ -5,7 +5,7 @@ first. A new section here, merged to `main`, is a release: CI tags it
 `vX.Y.Z` and pushes the image to `ghcr.io/opensi-health/opensi-health` as
 `:vX.Y.Z` and `:latest`.
 
-## Next release (2026-12-26)
+## v0.1.40 (2026-12-27)
 
 ### Changed
 
@@ -30,6 +30,15 @@ first. A new section here, merged to `main`, is a release: CI tags it
 ### Fixed
 
 - "Pro" on the Billing page listed less than it includes for somebody who has it.
+- How to cancel is worded for whoever reads it: only the team owner does it
+  under Billing, and the Billing page says it where there is a subscription.
+- Removing an alert no longer promises an undo that your plan would refuse.
+- Small faults of layout on phones, among them two buttons that touched, a date
+  broken over two lines and host names given a capital letter.
+- For people who run a copy: Enter in a website's name on the Sites page saves
+  that name, where it pressed the first row's button. A failed payment says
+  whether the plan has stopped, with the payer's address masked. The waitlist
+  count leaves out what is open already.
 
 ## v0.1.39 (2026-12-26)
 

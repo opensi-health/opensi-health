@@ -586,9 +586,16 @@ func (h *Handlers) askRemove(ctx *gofr.Context, s *Session, picked []store.Alert
 }
 
 func (h *Handlers) removeRules(ctx *gofr.Context, s *Session, picked []store.AlertRule) (any, error) {
+	fits := h.fitsBack(ctx, s, ruleIDs(picked))
+
 	n, undo, err := h.RemoveAlerts(ctx, s, ruleIDs(picked))
 	if err != nil {
 		return h.done(ctx, s, "", err)
+	}
+
+	// No Undo where the plan would refuse it.
+	if !fits {
+		undo = 0
 	}
 
 	if !automated(ctx) {

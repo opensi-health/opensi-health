@@ -223,9 +223,7 @@ func TestJourneyTheHistoryAndSendingAgain(t *testing.T) {
 		}
 	}
 
-	if row := b.row("ada@acme.example"); !strings.Contains(row, "Waiting for the daily email") {
-		t.Errorf("Free's email reads %q", row)
-	}
+	b.row("ada@acme.example", "Waiting", "For the daily email.")
 
 	if row := b.row("Webhook"); !strings.Contains(row, "Delivered") || strings.Contains(row, "Send again") {
 		t.Errorf("the webhook's alert reads %q", row)

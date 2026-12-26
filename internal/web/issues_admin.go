@@ -271,12 +271,19 @@ func (w *Web) adminIssues(ctx *gofr.Context) (any, error) {
 // issuesDone is the line after a press: what changed.
 func issuesDone(count, verb string) string {
 	n, err := strconv.Atoi(count)
-	if err != nil || n < 0 || (verb != "closed" && verb != "opened" && verb != "answered" && verb != "removed") {
+	if err != nil || n < 0 || (verb != "closed" && verb != "opened" && verb != "answered" && verb != "removed" && verb != "none") {
 		return ""
 	}
 
-	if n == 0 {
+	if verb == "none" {
 		return "Nothing changed. Pick a message first."
+	}
+
+	if n == 0 {
+		// Something was picked, and it stood so already.
+		done := map[string]string{"closed": "closed", "opened": "open", "answered": "closed", "removed": "deleted"}
+
+		return "Nothing changed. It was " + done[verb] + " already."
 	}
 
 	what := "messages"
@@ -343,7 +350,12 @@ func (w *Web) adminIssuesSwitch(ctx *gofr.Context) (any, error) {
 		w.IssuesChanged(ctx, n, verb[action])
 	}
 
-	return response.Redirect{URL: q.url(q.Page, strconv.Itoa(n)+"-"+verb[action])}, nil
+	done := verb[action]
+	if !picked.All && len(picked.IDs) == 0 {
+		done = "none"
+	}
+
+	return response.Redirect{URL: q.url(q.Page, strconv.Itoa(n)+"-"+done)}, nil
 }
 
 // issuePick is the reports a press is about: those ticked, or, with All, every

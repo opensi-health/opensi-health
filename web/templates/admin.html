@@ -91,10 +91,10 @@
 {{if $d.Switches}}
 <section class="pane ops" id="launch"><div class="pane-h"><h2>What is on</h2></div>
 <dl class="dl" id="capabilities">{{if $d.On}}<dt><span class="pill pill-ok">{{dot "ok"}}On</span></dt><dd>{{join $d.On ", "}}</dd>{{end}}{{if $d.Off}}<dt><span class="pill pill-no-data">{{dot "no-data"}}Off</span></dt><dd>{{join $d.Off ", "}}</dd>{{end}}</dl>
-{{if $d.Waitlist}}<div class="pane-h" id="waitlist"><h2>Not open yet</h2><a href="/admin/waitlist">Waitlist</a></div>
-{{range $d.Waitlist}}{{if or .Total .Live .Stuck}}<div class="op"><div class="t"><b>{{if and .Total (not .Live) (ne .Key "plan_team")}}<a href="/admin/waitlist?feature={{.Key}}">{{.Name}}</a>{{else}}{{.Name}}{{end}}</b><p>{{if .Waiting}}{{count .Waiting "person waits" "people wait"}}{{if ne .Waiting .Total}} of {{num .Total}} who signed up{{end}}{{else}}Nobody waits{{end}}{{if .Stuck}}. {{count .Stuck "email" "emails"}} may not have gone out{{end}}</p></div>{{if .Live}}<span class="pill pill-ok">{{dot "ok"}}Open</span>{{end}}</div>
+{{if $d.Waitlist}}<div class="pane-h" id="waitlist"><h2>Waitlists</h2><a href="/admin/waitlist">Waitlist</a></div>
+{{range $d.Waitlist}}{{if or .Total .Live .Stuck}}<div class="op"><div class="t"><b>{{if and .Total (not .Open) (ne .Key "plan_team")}}<a href="/admin/waitlist?feature={{.Key}}">{{.Name}}</a>{{else}}{{.Name}}{{end}}</b><p>{{if .Waiting}}{{count .Waiting "person waits" "people wait"}}{{if ne .Waiting .Total}} of {{num .Total}} who signed up{{end}}{{else}}Nobody waits{{end}}{{if .Stuck}}. {{count .Stuck "email" "emails"}} may not have gone out{{end}}</p></div>{{if .Live}}<span class="pill pill-ok">{{dot "ok"}}Open</span>{{end}}</div>
 {{end}}{{end}}{{with nobodyWaits $d.Waitlist}}<div class="op"><div class="t"><b>{{.}}</b><p>Nobody waits</p></div></div>
-{{end}}<div class="pane-f"><span class="help">The site shows these as “coming soon”. When one opens, everybody on its list gets one email.</span></div>{{end}}
+{{end}}<div class="pane-f"><span class="help">What isn’t marked Open shows as “coming soon”. When one opens, everybody on its list gets one email.</span></div>{{end}}
 </section>
 {{end}}
 

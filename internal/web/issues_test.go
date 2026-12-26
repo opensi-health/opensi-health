@@ -88,6 +88,10 @@ func (b *issueBook) OpenIssues(_ context.Context) (n store.IssuesOpen, err error
 			if i.Direct && i.Email != "" {
 				n.Waiting++
 			}
+
+			if i.Email != "" {
+				n.Addressed++
+			}
 		}
 	}
 
@@ -791,7 +795,7 @@ func TestTheOperatorsList(t *testing.T) {
 		t.Error("one report: its text is markup, or there is a second page")
 	}
 
-	if body := do(t, w.admin, in{url: "/admin"}).body; !strings.Contains(body, "1 open message from visitors") || !strings.Contains(body, "Nobody waits for an answer") || strings.Contains(body, "All clear") {
+	if body := do(t, w.admin, in{url: "/admin"}).body; !strings.Contains(body, "1 open message from visitors") || !strings.Contains(body, "1 of them left an address for an answer.") || strings.Contains(body, "Nobody waits for an answer") || strings.Contains(body, "All clear") {
 		t.Error("the overview does not count the open report")
 	}
 
@@ -893,6 +897,7 @@ func TestN3ClosingIsASwitchForOperators(t *testing.T) {
 		{"p=2", "csrf=tok&action=close&id=1&id=2&id=x&id=999", "/admin/issues?done=2-closed&p=2", 2},
 		{"", "csrf=tok&action=close&id=1", "/admin/issues?done=0-closed", 2}, // closed already
 		{"", "csrf=tok&action=keep&id=5", "/admin/issues", 2},                // Enter on a tick
+		{"", "csrf=tok&action=close", "/admin/issues?done=0-none", 2},        // nothing picked
 		{"state=closed", "csrf=tok&action=open&id=2", "/admin/issues?done=1-opened&state=closed", 1},
 		{"about=billing", "csrf=tok&action=close&scope=all&upto=60", "/admin/issues?about=billing&done=10-closed", 11},
 		// What came in after the page was drawn stays open.
@@ -1063,6 +1068,21 @@ func TestTheFormsWords(t *testing.T) {
 		main := p.body[strings.Index(p.body, "<main"):strings.Index(p.body, "</main>")]
 		if slips := wording.Slips(main); len(slips) > 0 {
 			t.Errorf("page %d: %q", i, slips)
+		}
+	}
+}
+
+func TestNothingChangedSaysWhy(t *testing.T) {
+	t.Parallel()
+
+	for done, want := range map[string]string{
+		"0-none":   "Nothing changed. Pick a message first.",
+		"0-closed": "Nothing changed. It was closed already.",
+		"0-opened": "Nothing changed. It was open already.",
+	} {
+		n, verb, _ := strings.Cut(done, "-")
+		if got := issuesDone(n, verb); got != want {
+			t.Errorf("%s: %q, want %q", done, got, want)
 		}
 	}
 }

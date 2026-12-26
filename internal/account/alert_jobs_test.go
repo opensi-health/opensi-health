@@ -324,10 +324,10 @@ func TestI89TheHistoryOfSentAlerts(t *testing.T) {
 	}
 
 	page := r.see("/app/history", nil)
-	contains(t, page, `href="/incidents/4">OpenAI: Partial outage`, "The endpoint answered 500.", "Old room (removed)", "Delivered", "Waiting for the daily email",
-		"Not sent: over the day’s email limit", "Old address (removed)", "Not sent: you removed the channel", "Not known: we stopped while sending it", "Test alert", `action="/app/history/9/retry"`)
+	contains(t, page, `href="/incidents/4">OpenAI: Partial outage`, "The endpoint answered 500.", "Old room (removed)", "Delivered", "Waiting</span>", "For the daily email.",
+		"Not sent</span>", "Over the day’s email limit.", "Old address (removed)", "You removed the channel.", "Not known</span>", "We stopped while sending it.", "Test alert", `action="/app/history/9/retry"`)
 
-	if n := strings.Count(page, "Waiting for the daily email"); n != 2 {
+	if n := strings.Count(page, "For the daily email."); n != 2 {
 		t.Errorf("%d alerts wait for the daily email, want the one whose channel is there, worded for a phone and a wide screen", n)
 	}
 
@@ -541,5 +541,41 @@ func TestAChannelPutBackIsToldOfOpenIncidents(t *testing.T) {
 		if !reflect.DeepEqual(*told, want) {
 			t.Errorf("channel %d: told of services %v, want %v", channel, *told, want)
 		}
+	}
+}
+
+// An undo is promised only where the plan would take the alerts again.
+func TestNoUndoIsPromisedWhereThePlanWouldRefuseIt(t *testing.T) {
+	r := newAlertsRig(t)
+
+	limit := LimitsFor(Free).MaxAlertServices
+	rules := func(services int) {
+		r.alerts.rules = nil
+		for i := range services {
+			r.alerts.rules = append(r.alerts.rules, store.AlertRule{ID: uint64(i + 1), TeamID: r.s.TeamID, ServiceID: uint32(i + 1), Kind: "status"})
+		}
+	}
+
+	s := *r.s
+	s.Plan = Free
+
+	rules(limit)
+
+	if !r.h.fitsBack(r.ctx, &s, []uint64{1}) {
+		t.Error("within the plan, an alert can't be put back")
+	}
+
+	// After a downgrade there are more than the plan covers.
+	rules(limit + 2)
+
+	if r.h.fitsBack(r.ctx, &s, []uint64{1}) {
+		t.Error("over the plan, the removed alert is said to fit again")
+	}
+
+	// Another alert keeps the service covered, so nothing is added back.
+	r.alerts.rules = append(r.alerts.rules, store.AlertRule{ID: 99, TeamID: r.s.TeamID, ServiceID: 1, Kind: "drift"})
+
+	if !r.h.fitsBack(r.ctx, &s, []uint64{1}) {
+		t.Error("an alert for a service that stays covered can't be put back")
 	}
 }

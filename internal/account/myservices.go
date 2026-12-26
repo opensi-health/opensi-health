@@ -235,15 +235,17 @@ type servicesView struct {
 	Filtered                        bool
 	Limit                           int
 	Used                            int
-	Full                            bool
-	MoreOnPro                       string
-	Fastest                         string
-	Add                             serviceForm
-	Open                            bool
-	Confirm                         *serviceConfirm
-	EmailNote                       string
-	Apps                            []appView
-	One                             *serviceView
+	// ChecksCount: checks of the team's own calls are part of Used.
+	ChecksCount bool
+	Full        bool
+	MoreOnPro   string
+	Fastest     string
+	Add         serviceForm
+	Open        bool
+	Confirm     *serviceConfirm
+	EmailNote   string
+	Apps        []appView
+	One         *serviceView
 }
 
 // serviceConfirm is the question asked before something is done to the
@@ -609,7 +611,7 @@ func (h *Handlers) servicesData(ctx *gofr.Context, s *Session, sec appPage, data
 
 	if lim.PrivateProbes != 0 {
 		if n, err := h.d.Store.CountPrivateTargets(ctx, s.TeamID); err == nil {
-			v.Used = n
+			v.Used, v.ChecksCount = n, n > len(list)
 		}
 	}
 

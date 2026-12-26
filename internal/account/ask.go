@@ -74,6 +74,11 @@ func (h *Handlers) askAlert() asker {
 		q := question{Title: "Remove this alert?", Body: "We stop telling you about its problems. You can undo this for 10 minutes.", Button: "Remove alert"}
 
 		if id, err := pathID(ctx); err == nil {
+			if !h.fitsBack(ctx, s, []uint64{id}) {
+				q.Body = "We stop telling you about its problems. It can’t be put back: " + Name(s.Plan) + " covers alerts for " +
+					quantity(LimitsFor(s.Plan).MaxAlertServices, "service", "services") + "."
+			}
+
 			if n := h.alertName(ctx, s, id); n != "" {
 				q.Title = "Remove your alert for " + alertOf(n) + "?"
 			}
@@ -81,6 +86,37 @@ func (h *Handlers) askAlert() asker {
 
 		return q
 	}
+}
+
+// fitsBack reports whether the plan would take these alerts again once they
+// are removed, which is what an undo asks. Where the alerts can't be read,
+// the undo itself says.
+func (h *Handlers) fitsBack(ctx context.Context, s *Session, ids []uint64) bool {
+	limit := LimitsFor(s.Plan).MaxAlertServices
+	if h.d.Alerts == nil || limit == Unlimited {
+		return true
+	}
+
+	rules, err := h.d.Alerts.Rules(ctx, s.TeamID)
+	if err != nil {
+		return true
+	}
+
+	kept, gone := map[uint32]bool{}, map[uint32]bool{}
+
+	for _, r := range rules {
+		if !slices.Contains(ids, r.ID) {
+			kept[r.ServiceID] = true
+		}
+	}
+
+	for _, r := range rules {
+		if slices.Contains(ids, r.ID) && !kept[r.ServiceID] {
+			gone[r.ServiceID] = true
+		}
+	}
+
+	return len(gone) == 0 || len(kept)+len(gone) <= limit
 }
 
 // askedChannel is a channel by the name the team gave it, or by where it goes.

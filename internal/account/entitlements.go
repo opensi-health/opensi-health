@@ -448,8 +448,9 @@ const ownCallsSuffix = " of your own calls"
 
 // CancelWords is how a paid plan is cancelled, as the pricing page and the
 // Billing page both say it.
-const CancelWords = "Press Manage subscription under Billing, or write to us from the address you sign in with and we cancel within one working day. " +
-	"You keep the plan to the end of the month or year you paid for, and you are not charged again."
+const CancelWords = "The team owner can cancel under Billing, with Manage subscription, " +
+	"or you can write to us from the address you sign in with and we cancel within one working day. " +
+	"The plan stays on to the end of the month or year you paid for, and you are not charged again."
 
 // proFeatures is the Pro card: what Pro adds to Free that works today,
 // written from its Limits. The checks of the buyer's own calls come first.

@@ -18,14 +18,19 @@ func TestI54EveryRemovalAsksFirst(t *testing.T) {
 	cookie, s := r.signIn("ada@example.com")
 	r.plan(s.TeamID, Pro)
 
-	for path, form := range map[string]url.Values{
-		"/app/keys":     {"name": {"CI pipeline"}},
-		"/app/alerts":   {"service": {"openai"}},
-		"/app/channels": {"kind": {ChannelWebhook}, "url": {"https://hooks.example.com/a"}},
+	// In this order, every time: the alert takes the fake's first number, so
+	// 1 below names it and no channel.
+	for _, add := range []struct {
+		path string
+		h    gofr.Handler
+		form url.Values
+	}{
+		{"/app/keys", r.h.KeyAdd, url.Values{"name": {"CI pipeline"}}},
+		{"/app/alerts", r.h.AlertAdd, url.Values{"service": {"openai"}}},
+		{"/app/channels", r.h.ChannelAdd, url.Values{"kind": {ChannelWebhook}, "url": {"https://hooks.example.com/a"}}},
 	} {
-		add := map[string]gofr.Handler{"/app/keys": r.h.KeyAdd, "/app/alerts": r.h.AlertAdd, "/app/channels": r.h.ChannelAdd}[path]
-		if _, err := r.post(add, cookie, path, form, ""); err != nil {
-			t.Fatalf("%s: %v", path, err)
+		if _, err := r.post(add.h, cookie, add.path, add.form, ""); err != nil {
+			t.Fatalf("%s: %v", add.path, err)
 		}
 	}
 

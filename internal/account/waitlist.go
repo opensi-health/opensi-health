@@ -696,8 +696,11 @@ func (h *Handlers) AppWaitlistJoin(ctx *gofr.Context) (any, error) {
 
 // waitCountView is one line of the counts on the operators' pages.
 type waitCountView struct {
-	Key, Name             string
-	Live                  bool
+	Key, Name string
+	Live      bool
+	// Open: the configuration opens it (Live is true for all of them in
+	// development mode).
+	Open                  bool
 	Total, Waiting, Stuck int
 }
 
@@ -725,7 +728,7 @@ func (h *Handlers) WaitlistCounts(ctx context.Context) ([]WaitlistLine, error) {
 
 	for _, c := range counts {
 		f, _ := FeatureOf(c.Feature)
-		out = append(out, WaitlistLine{Key: f.Key, Name: f.Name, Live: h.caps.Live(f.Key), Total: c.Total, Waiting: c.Waiting, Stuck: c.Stuck})
+		out = append(out, WaitlistLine{Key: f.Key, Name: f.Name, Live: h.caps.Live(f.Key), Open: h.caps.Open(f.Key), Total: c.Total, Waiting: c.Waiting, Stuck: c.Stuck})
 	}
 
 	return out, nil

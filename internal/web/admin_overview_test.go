@@ -50,7 +50,8 @@ func TestTheOverviewAsksOnlyForWhatAPersonCanDo(t *testing.T) {
 	w.Vitals = func(time.Time) vitals.View { return view }
 	w.Work = func(context.Context, time.Time) (store.OperatorWork, error) { return work, workErr }
 	w.Launch = func(*gofr.Context) ([]Switch, []WaitCount, error) {
-		return nil, []WaitCount{{Waiting: 2}, {Waiting: 3}}, nil
+		// An open one has no list on /admin/waitlist, so it is not counted.
+		return nil, []WaitCount{{Waiting: 2}, {Waiting: 3}, {Live: true, Open: true, Waiting: 40}}, nil
 	}
 
 	get := func() string {
@@ -77,14 +78,17 @@ func TestTheOverviewAsksOnlyForWhatAPersonCanDo(t *testing.T) {
 	view.Processor = vitals.Processor{Known: true, Cores: 0.149, Limit: 0.15, Share: 0.993, High: true, Since: now.Add(-83 * time.Minute)}
 	view.Memory = vitals.Memory{Known: true, Used: 236 << 20, Limit: 250 << 20, Share: 0.944, High: true}
 	view.Pages = vitals.Pages{Read: 412, Half: 500 * time.Millisecond, Most: 5 * time.Second, Slow: true}
-	work.PaymentsStuck, work.PaymentsWho = 1, []string{"ann@example.com"}
+	work.PaymentsLate, work.LateWho = 1, []string{"ann@example.com"}
+	work.PaymentsStopped, work.StoppedWho = 2, []string{"bob@example.com", "cy@example.com"}
 	work.Corrections, work.AlertsFailed, work.AlertsCapped = 2, map[string]int{"webhook": 2, "email": 1}, 4
 
 	body = get()
-	mustHave(t, "a bad evening", body, "5 things need you.")
+	mustHave(t, "a bad evening", body, "6 things need you.")
 	mustHave(t, "a bad evening", part(t, body, "attention"), "The processor is at its limit", "It has been for 83 min. Pages are slow because of it.",
 		"Memory is nearly used up", "236 of 250 MB", "1 payment failed", "2 owners ask for a correction", `href="/admin/owners"`,
-		"3 alerts did not go out", "1 email, 2 webhook or other chat", "the server log says why", "4 alert emails not sent", "From ann@example.com. The payment company tries again by itself.", `href="mailto:ann@example.com"`)
+		"3 alerts did not go out", "1 email, 2 webhook or other chat", "the server log says why", "4 alert emails not sent", "From a***@example.com. The payment company tries again by itself.", `href="https://app.dodopayments.com"`,
+		"2 plans stopped over a failed payment", "From b***@example.com, c***@example.com. The paid plan has stopped until they pay.")
+	mustLack(t, "masked addresses", body, "ann@example.com", "bob@example.com")
 	mustLack(t, "a page with an address", body, "phc_test")
 	mustLack(t, "a bad evening", part(t, body, "attention"), "All clear", ">Pages are slow<", "Incident")
 	mustHave(t, "the server", part(t, body, "server"), "At its limit", "Nearly full", "Slow")

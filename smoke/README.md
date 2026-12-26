@@ -13,6 +13,7 @@ module.
 bash smoke/run.sh           # build, boot, test, tear down; exits with the test status
 bash smoke/run.sh --serve   # the same isolated server, kept up for writing tests
 bash smoke/run.sh --sites   # SITES_PRIVATE=on: the tests whose pages change with it
+bash smoke/run.sh --public-sites  # SITES_PUBLIC=on: Admin's Sites page
 bash smoke/run.sh --parallel 3  # the default run in 3 parts at once, faster
 bash smoke/run.sh --part 1/3    # one of those parts
 ```

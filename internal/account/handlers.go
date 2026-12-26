@@ -2540,11 +2540,17 @@ func (h *Handlers) AlertDelete(ctx *gofr.Context) (any, error) {
 		return out, err
 	}
 
-	undo := uint64(0)
+	undo, fits := uint64(0), true
 
 	id, err := pathID(ctx)
 	if err == nil {
+		fits = h.fitsBack(ctx, s, []uint64{id})
 		_, undo, err = h.RemoveAlerts(ctx, s, []uint64{id})
+	}
+
+	// No Undo where the plan would refuse it.
+	if !fits {
+		undo = 0
 	}
 
 	return h.done(ctx, s, undoNotice("alert_deleted", undo), err)
@@ -2753,7 +2759,9 @@ func (h *Handlers) CheckAdd(ctx *gofr.Context) (any, error) {
 
 	next := ""
 	if probeID != 0 {
-		next = "/app/checks#setup-" + idText(probeID)
+		// The query makes it a new page. A "#" alone would stay on this
+		// one, with the token's panel still open under the script's.
+		next = "/app/checks?setup=" + idText(probeID) + "#setup-" + idText(probeID)
 	}
 
 	return h.dashboard(ctx, s, map[string]any{

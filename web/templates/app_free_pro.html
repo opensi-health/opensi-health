@@ -14,7 +14,7 @@
 <section class="pane acts-row" id="open" aria-label="Pro given for free">
 <div class="tw"><table class="t st"><thead><tr><th scope="col">Address</th><th scope="col">State</th><th scope="col">Last day</th><th scope="col">Emailed</th><th scope="col" class="r"><span class="sr">Actions</span></th></tr></thead><tbody>
 {{range .Rows}}<tr><td data-l="Address" class="what"><span class="mono">{{.Email}}</span>{{with .Note}}<small class="break-words">{{.}}</small>{{end}}</td>
-<td data-l="State">{{if .Waits}}<span class="pill pill-nodata">{{dot "nodata"}}Not signed in yet</span>{{else}}<span class="pill pill-ok">{{dot "ok"}}On since {{.Since}}</span>{{end}}</td>
+<td data-l="State" class="since">{{if .Waits}}<span class="pill pill-nodata">{{dot "nodata"}}Not signed in yet</span>{{else}}<span class="pill pill-ok whitespace-nowrap">{{dot "ok"}}On since {{.Since}}</span>{{end}}</td>
 <td data-l="Last day">{{.Last}}</td><td data-l="Emailed" class="sub">{{or .Mailed "Not yet"}}</td>
 <td class="r"><div class="row-acts">{{if .CanMail}}<a class="bt bt-s bt-sm" href="{{$path}}?do=mail&amp;id={{.ID}}" aria-label="Email {{.Email}}">Email</a>{{end}}<a class="bt bt-s bt-sm" href="{{$path}}?do=change&amp;id={{.ID}}" aria-label="Change the last day of {{.Email}}">Change</a><a class="bt bt-d bt-sm" href="{{$path}}?do=end&amp;id={{.ID}}" aria-label="End the free Pro of {{.Email}}">End</a></div></td></tr>{{end}}
 </tbody></table></div>

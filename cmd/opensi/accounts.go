@@ -834,7 +834,7 @@ func (a *accounts) launch(ctx *gofr.Context) ([]web.Switch, []web.WaitCount, err
 
 	counts := make([]web.WaitCount, 0, len(lines))
 	for _, l := range lines {
-		counts = append(counts, web.WaitCount{Key: l.Key, Name: l.Name, Live: l.Live, Total: l.Total, Waiting: l.Waiting, Stuck: l.Stuck})
+		counts = append(counts, web.WaitCount{Key: l.Key, Name: l.Name, Live: l.Live, Open: l.Open, Total: l.Total, Waiting: l.Waiting, Stuck: l.Stuck})
 	}
 
 	return switches, counts, nil

@@ -15,9 +15,10 @@
 
 {{if .Rows}}
 <section class="pane ops" id="open" aria-label="Offers">
-{{range .Rows}}<div class="op"><div class="t"><b>{{.Name}}</b> <span class="pill pill-{{.Dot}}">{{dot .Dot}}{{.StateName}}</span><p>{{.Month}} a month or {{.Year}} a year, {{if .Code}}only through its link{{else}}for everybody{{end}}. {{.Days}}.</p><small>{{.Keep}}.{{if not .Draft}} {{.Buyers}}.{{end}}{{if .Code}} The link: <span class="mono">{{.Link}}</span>{{end}}{{if eq .State "off"}} It is not shown, because the full price or the way we sell Pro has changed since. Put that back, or stop it and make a new one.{{end}}</small></div>
+{{range .Rows}}<div class="op"><div class="t"><b>{{.Name}}</b> <span class="pill pill-{{.Dot}}">{{dot .Dot}}{{.StateName}}</span><p>{{.Month}} a month or {{.Year}} a year, {{if .Code}}only through its link{{else}}for everybody{{end}}. {{.Days}}.</p><small>{{with .Keep}}{{.}}. {{end}}{{if not .Draft}} {{.Buyers}}.{{end}}{{if .Code}} The link: <span class="mono">{{.Link}}</span>{{end}}{{if eq .State "off"}} It is not shown, because the full price or the way we sell Pro has changed since. Put that back, or stop it and make a new one.{{end}}</small></div>
 <div class="go">{{if .Draft}}{{if not $.AtFloor}}<a class="bt bt-p bt-sm" href="{{$path}}?do=on&amp;id={{.ID}}" aria-label="Turn on {{.Name}}">Turn on</a>{{end}}<a class="bt bt-s bt-sm" href="{{$path}}?do=edit&amp;id={{.ID}}" aria-label="Edit {{.Name}}">Edit</a><a class="bt bt-d bt-sm" href="{{$path}}?do=delete&amp;id={{.ID}}" aria-label="Delete {{.Name}}">Delete</a>{{else}}<a class="bt bt-d bt-sm" href="{{$path}}?do=stop&amp;id={{.ID}}" aria-label="Stop {{.Name}}">Stop</a>{{end}}</div></div>
 {{end}}</section>
+<p class="help">Whoever buys through an offer keeps its price for as long as they stay, unless the offer says how many years.</p>
 {{else}}<section class="pane"><div class="blank"><span class="ic">{{icon "tag"}}</span><h3>No offer yet</h3><p>Make one and look at it. Nobody sees it until you turn it on.</p></div></section>{{end}}
 
 {{if .Over}}

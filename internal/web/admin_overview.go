@@ -154,23 +154,36 @@ func byPlace(counts map[string]int) (line string, total int) {
 	return strings.Join(parts, ", "), total
 }
 
+// paymentsAt is where the operator sees who pays, with their addresses.
+const paymentsAt = "https://app.dodopayments.com"
+
+// paymentNeed is a row about failed payments. The addresses are masked, as
+// in the audit log.
+func paymentNeed(title string, who []string, text string) need {
+	if len(who) > 0 {
+		masked := make([]string, len(who))
+		for i, email := range who {
+			masked[i] = account.MaskEmail(email)
+		}
+
+		text = "From " + strings.Join(masked, ", ") + ". " + text
+	}
+
+	return need{Pill: "Payment", Tone: "major", Title: title, Text: text, Href: paymentsAt, Action: "Open Dodo Payments"}
+}
+
 // workNeeds is what waits in the database for a person.
 func workNeeds(w store.OperatorWork) []need {
 	var out []need
 
-	if n := w.PaymentsStuck; n > 0 {
-		p := need{Pill: "Payment", Tone: "major", Title: Count(n, "payment", "payments") + " failed",
-			Text: "The payment company tries again by itself. If it is still here in a few days, write to them."}
+	if n := w.PaymentsLate; n > 0 {
+		out = append(out, paymentNeed(Count(n, "payment", "payments")+" failed", w.LateWho,
+			"The payment company tries again by itself. If it is still here in a few days, write to them."))
+	}
 
-		if who := w.PaymentsWho; len(who) > 0 {
-			p.Text = "From " + strings.Join(who, ", ") + ". " + p.Text
-
-			if len(who) == 1 && n == 1 {
-				p.Href, p.Action = "mailto:"+who[0], "Email"
-			}
-		}
-
-		out = append(out, p)
+	if n := w.PaymentsStopped; n > 0 {
+		out = append(out, paymentNeed(Count(n, "plan", "plans")+" stopped over a failed payment", w.StoppedWho,
+			"The paid plan has stopped until they pay."))
 	}
 
 	if n := w.Corrections; n > 0 {
@@ -441,6 +454,10 @@ func (w *Web) issueNeeds(ctx *gofr.Context) []need {
 		return nil
 	default:
 		n.Title, n.Text = Count(open.Open, "open message", "open messages")+" from visitors", "Nobody waits for an answer."
+		if open.Addressed > 0 {
+			n.Text = Count(open.Addressed, "of them left an address", "of them left an address") + " for an answer."
+		}
+
 		if open.Waiting > 0 {
 			n.Title, n.Text = Count(open.Waiting, "person waits", "people wait")+" for your answer", Count(open.Open, "message is", "messages are")+" open."
 			n.Href, n.Action = issuesPath+"?state=waiting", "Answer"
@@ -467,8 +484,9 @@ func (w *Web) waiting(ctx *gofr.Context, data map[string]any, now time.Time) []n
 
 	if rows, ok := data["Waitlist"].([]WaitCount); ok {
 		for _, r := range rows {
-			// The Team plan is sold by talking to us: its list is not shown.
-			if r.Key != account.FeaturePlanTeam {
+			// As /admin/waitlist: what is open has no list, and the Team plan
+			// is sold by talking to us.
+			if !r.Open && r.Key != account.FeaturePlanTeam {
 				left += r.Waiting
 			}
 		}
@@ -479,7 +497,7 @@ func (w *Web) waiting(ctx *gofr.Context, data map[string]any, now time.Time) []n
 		lines = append(lines, used{"Websites people added to the site", Num(w.Sites.Overview().Sites), "/admin/sites"})
 	}
 
-	data["InUse"], data["NamesPeople"] = lines, len(work.PaymentsWho) > 0
+	data["InUse"], data["NamesPeople"] = lines, len(work.LateWho)+len(work.StoppedWho) > 0
 
 	return workNeeds(work)
 }

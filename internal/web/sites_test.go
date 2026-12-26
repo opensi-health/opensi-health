@@ -1608,3 +1608,58 @@ func TestAnAppNotCheckedYetSaysSo(t *testing.T) {
 	r.says(page, "quietbot.ai", "No check to report yet.")
 	r.lacks(page, "No outage seen since")
 }
+
+// Each row of Admin's Sites is a form of its own, so Enter in a name presses
+// that row's button and no other's. The boxes belong to the form under the
+// list.
+func TestEachRowOfAdminSitesIsItsOwnForm(t *testing.T) {
+	t.Parallel()
+
+	r := addingSite(t)
+
+	hosts := []string{"one-bot.ai", "two-bot.ai", "three-bot.ai", "four-bot.ai", "five-bot.ai", "six-bot.ai"}
+	for i, host := range hosts {
+		r.home(host, "Acme AI")
+		r.guest(fmt.Sprintf("203.0.113.%d", i+1)).add(host)
+	}
+
+	r.Viewer = func(*gofr.Context) Viewer {
+		return Viewer{SignedIn: true, Email: "a@example.com", CSRF: "c", Admin: true}
+	}
+
+	b := r.guest("198.51.100.77")
+	body := b.get("/admin/sites").body
+	forms := regexp.MustCompile(`(?s)<form[^>]*>.*?</form>`).FindAllString(body, -1)
+
+	rows := 0
+
+	for _, f := range forms {
+		if !strings.Contains(f, `name="name:`) {
+			continue
+		}
+
+		rows++
+
+		if strings.Count(f, `name="name:`) != 1 || strings.Count(f, `value="keep:`) != 1 ||
+			strings.Index(f, `type="submit"`) > strings.Index(f, `value="keep:`) || !strings.Contains(f, `name="csrf" value="c"`) {
+			t.Errorf("a row's form: %s", f)
+		}
+	}
+
+	if rows != len(hosts) {
+		t.Fatalf("%d forms with a name, want %d", rows, len(hosts))
+	}
+
+	if n := strings.Count(body, `form="bulk-new"`); n != len(hosts) || !strings.Contains(body, `id="bulk-new" method="post"`) {
+		t.Errorf("%d boxes belong to the form under the list", n)
+	}
+
+	// What Enter in the third row's name sends.
+	b.post("/admin/sites", url.Values{"csrf": {"c"}, "name:three-bot.ai": {"Third"}, "one": {"keep:three-bot.ai"}})
+
+	for _, n := range r.Sites.Overview().New {
+		if third := n.Host == "three-bot.ai"; third != (n.Name == "Third") || third != n.Reviewed {
+			t.Errorf("%s: name %q, looked at %v", n.Host, n.Name, n.Reviewed)
+		}
+	}
+}

@@ -95,6 +95,8 @@ type WaitCount struct {
 	Key, Name             string
 	Live                  bool
 	Total, Waiting, Stuck int
+	// Open: the configuration opens the feature, so it has no list to work.
+	Open bool
 }
 
 // Viewer is who is looking at a page.

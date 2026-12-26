@@ -233,6 +233,11 @@ func ofIncident(event string) bool {
 // longer was cut off by a restart, and nothing says how it ended.
 const sendingFor = 5 * time.Minute
 
+const (
+	inDailyEmail    = "In the daily email"
+	waitingForDaily = "Waiting for the daily email"
+)
+
 // sentResult words how a delivery went.
 func sentResult(s *Session, a store.SentAlert, now time.Time) (text, pill string) {
 	switch a.Status {
@@ -243,13 +248,13 @@ func sentResult(s *Session, a store.SentAlert, now time.Time) (text, pill string
 			return "In one email with others", "pill-ok"
 		}
 
-		return "In the daily email of " + s.Day(a.SentAt), "pill-ok"
+		return inDailyEmail + " of " + s.Day(a.SentAt), "pill-ok"
 	case store.DeliveryDigest:
 		if a.Kind == "" {
 			return "Not sent: you removed the channel", "pill-degraded"
 		}
 
-		return "Waiting for the daily email", "pill-nodata"
+		return waitingForDaily, "pill-nodata"
 	case store.DeliveryFailed:
 		return "Failed", "pill-major"
 	case store.DeliveryCapped:
@@ -319,6 +324,15 @@ func (h *Handlers) history(ctx *gofr.Context, s *Session, data map[string]any, n
 
 		if a.Status == store.DeliveryCapped {
 			v.Why = "" // the result says it
+		}
+
+		// The pill stays short: what it was about goes under it.
+		if short, reason, ok := strings.Cut(v.Result, ": "); ok {
+			v.Result, v.Why = short, capital(reason)+"."
+		} else if v.Result == waitingForDaily {
+			v.Result, v.Why = "Waiting", "For the daily email."
+		} else if day, ok := strings.CutPrefix(v.Result, inDailyEmail+" of "); ok {
+			v.Result, v.Why = inDailyEmail, "Sent "+day+"."
 		}
 
 		if v.Subject == "" {

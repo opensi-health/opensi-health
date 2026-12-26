@@ -36,10 +36,15 @@ func TestBillingSaysWhatThePricingCardSays(t *testing.T) {
 	}
 
 	got := page()
-	for _, line := range append(want, CancelWords) {
+	for _, line := range want {
 		if !strings.Contains(got, line) {
 			t.Errorf("billing lacks %q", line)
 		}
+	}
+
+	// With no subscription there is nothing to cancel.
+	if strings.Contains(got, CancelWords) {
+		t.Error("billing tells somebody with no subscription how to cancel")
 	}
 
 	if strings.Contains(got, DriftAlertsFeature) {

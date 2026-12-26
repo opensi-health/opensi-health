@@ -3,7 +3,7 @@ of the section, and of one service. The dashboard's page renders "my-services". 
 {{define "my-services"}}{{$d := .}}{{$v := .My}}
 {{with $v.Confirm}}{{template "services-confirm" dict "C" . "D" $d}}{{end}}
 {{if $v.One}}{{template "service-page" dict "One" $v.One "D" $d}}{{else}}
-<div class="ph"><div><h1>My services</h1><p>Your own websites and APIs, checked as often as every {{$v.Fastest}}. Only {{if .ShowTeam}}your team sees{{else}}you see{{end}} them. <span id="services-used">You use {{$v.Used}}{{if gt $v.Limit 0}} of {{$v.Limit}}{{end}}{{with $v.MoreOnPro}} ({{.}}){{end}}.{{if $v.Full}} Remove one to add another.{{end}}</span></p></div>
+<div class="ph"><div><h1>My services</h1><p>Your own websites and APIs, checked as often as every {{$v.Fastest}}. Only {{if .ShowTeam}}your team sees{{else}}you see{{end}} them. <span id="services-used">You use {{$v.Used}}{{if gt $v.Limit 0}} of {{$v.Limit}}{{end}}{{with $v.MoreOnPro}} ({{.}}){{end}}.{{if $v.ChecksCount}} Checks of your own calls count too.{{end}}{{if $v.Full}} Remove one to add another.{{end}}</span></p></div>
 {{if and $v.Total (not $v.Full)}}<div class="acts"><a class="bt bt-p" href="#add-service">{{icon "plus"}}Add service</a></div>{{end}}</div>
 <section class="pane" id="services">
 {{if $v.Total}}
@@ -29,8 +29,8 @@ of the section, and of one service. The dashboard's page renders "my-services". 
 </form>
 <div class="tw"><table class="t st li sel"><thead><tr><th scope="col" class="ck"><label><input type="checkbox" id="bulk-page" hidden><span class="sr">Select every service on this page</span></label></th><th scope="col">Service</th><th scope="col">State</th><th scope="col">Answered, 24 h</th><th scope="col" class="x">Every</th><th scope="col">Alerts go to</th><th scope="col">Last check</th></tr></thead><tbody>
 {{range $v.Rows}}<tr><td class="ck"><input type="checkbox" name="id" value="{{.ID}}" form="bulk-form" aria-label="Select {{.Name}}"></td>
-<td class="r-name"><span class="svc"><span><a href="/app/services/{{.ID}}">{{.Name}}</a><br><span class="mono faint brk">{{range $i, $part := .ShortParts}}{{if $i}}<wbr>{{end}}{{$part}}{{end}}</span><small class="r-m"><span class="pill {{.Pill}}">{{dot .Pill}}{{.State}}</span>{{with .Since}} {{.}}{{end}}</small>{{with .Note}}<small class="r-m">{{.}}</small>{{end}}</span></span></td>
-<td data-l="State" class="r-w"><span class="pill {{.Pill}}">{{dot .Pill}}{{.State}}</span>{{with .Since}} <span class="sub r-d">{{.}}</span>{{end}}{{with .Note}}<small class="sub why r-d">{{.}}</small>{{end}}</td>
+<td class="r-name"><span class="svc"><span><a href="/app/services/{{.ID}}">{{.Name}}</a><br><span class="mono faint brk">{{range $i, $part := .ShortParts}}{{if $i}}<wbr>{{end}}{{$part}}{{end}}</span><small class="r-m"><span class="pill {{.Pill}}">{{dot .Pill}}{{.State}}</span>{{with .Since}} <span class="whitespace-nowrap">{{.}}</span>{{end}}</small>{{with .Note}}<small class="r-m">{{.}}</small>{{end}}</span></span></td>
+<td data-l="State" class="r-w"><span class="pill {{.Pill}}">{{dot .Pill}}{{.State}}</span>{{with .Since}} <span class="sub r-d whitespace-nowrap">{{.}}</span>{{end}}{{with .Note}}<small class="sub why r-d">{{.}}</small>{{end}}</td>
 <td data-l="Answered, 24 h" class="r-w">{{.Answered}}</td><td data-l="Every" class="sub when x r-w">{{.Every}}</td><td data-l="Alerts go to" class="sub r-w">{{.Channels}}</td><td data-l="Last check" class="sub r-w">{{.Last}}</td></tr>{{end}}
 </tbody></table></div>
 {{if or $v.Pages $v.Filtered}}<div class="pane-f"><span class="help">{{$v.From}} to {{$v.To}} of {{$v.Matching}}</span>

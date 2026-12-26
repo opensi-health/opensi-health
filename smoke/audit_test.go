@@ -218,7 +218,7 @@ func TestAuditLogActivity(t *testing.T) {
 	m.submit("/app/alerts Add alert: the member adds an alert", `#alert-form button[type="submit"]`, 200)
 	m.goTo(activityPage)
 
-	if got := m.activity(); len(got) != 2 || !strings.HasSuffix(got[0], ` Added the alert "`+service+`, status". Done`) {
+	if got := m.activity(); len(got) != 2 || !strings.HasSuffix(got[0], ` Added an alert for `+service+`. Done`) {
 		failf(t, "/app as a member, after adding an alert: the activity is %q", got)
 	}
 
@@ -228,7 +228,7 @@ func TestAuditLogActivity(t *testing.T) {
 	p.goTo(activityPage)
 
 	now := p.activity()
-	if len(now) != len(want)+2 || !strings.HasSuffix(now[0], " "+masked(member)+` Added the alert "`+service+`, status". Done`) ||
+	if len(now) != len(want)+2 || !strings.HasSuffix(now[0], " "+masked(member)+` Added an alert for `+service+`. Done`) ||
 		!strings.HasSuffix(now[1], " "+masked(member)+" Switched to this team. Done") {
 		failf(t, "/app as the owner, after the member acted: the first rows are %q", now[:min(2, len(now))])
 	}

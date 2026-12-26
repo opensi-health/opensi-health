@@ -47,8 +47,8 @@ var offerStates = map[string]string{
 func (h *Handlers) offerRow(f store.Offer) offerRow {
 	st := h.Offers.state(f)
 	r := offerRow{
-		ID: f.ID, Name: f.Name, Code: f.Code, Month: dollars(f.Month), Year: dollars(f.Year), Keep: "Whoever buys keeps this price for as long as they stay",
-		State: st, Days: "No days picked yet", Buyers: "Nobody has bought it yet", Draft: st == offerDraft,
+		ID: f.ID, Name: f.Name, Code: f.Code, Month: dollars(f.Month), Year: dollars(f.Year),
+		State: st, Days: "No days picked yet", Buyers: "No buyers yet", Draft: st == offerDraft,
 		Live: st == offerPlanned || st == offerRuns || st == offerFull || st == offerOff, Early: st == offerPlanned,
 	}
 
@@ -65,6 +65,7 @@ func (h *Handlers) offerRow(f store.Offer) offerRow {
 		r.Link = strings.TrimRight(h.d.BaseURL, "/") + "/pricing?offer=" + url.QueryEscape(f.Code)
 	}
 
+	// Said only where it ends: the page says once what holds otherwise.
 	if f.KeepYears > 0 {
 		r.Keep = "Whoever buys keeps this price for " + quantity(f.KeepYears, "year", "years")
 	}

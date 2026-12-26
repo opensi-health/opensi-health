@@ -264,7 +264,7 @@ details.pane[open] > summary { border-bottom: 1px solid var(--line); }
 .blank .ic svg.i { width: 22px; height: 22px; stroke-width: 1.8; }
 .blank h3 { font: 600 15px var(--body); }
 .blank p { color: var(--sub); max-width: 46ch; }
-.pane-b .acts { display: flex; flex-wrap: wrap; gap: 8px; }
+.pane-b .acts, .pane-f .acts { display: flex; flex-wrap: wrap; gap: 8px; }
 .blank .acts { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; margin-top: 6px; }
 .lock { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); }
 /* Small layout helpers, so a template never needs a style attribute. */
@@ -629,6 +629,8 @@ details.pane[open] > summary { border-bottom: 1px solid var(--line); }
 .app details.pane[open] > summary { border-bottom: 0; }
 .app summary svg.i { transition: transform .15s; color: var(--sub); }
 .app details[open] > summary > svg.i { transform: rotate(180deg); }
+/* The magnifier of a search is not an arrow: it stays as it is. */
+.app details.find[open] > summary > svg.i { transform: none; }
 .app .pane-b { padding: 12px 24px 24px; gap: 16px; }
 .app .pane > .pane-b:first-child { padding-top: 22px; }
 .app .pane-f { padding: 16px 24px; }
@@ -647,7 +649,7 @@ details.pane[open] > summary { border-bottom: 1px solid var(--line); }
 .app .two-l small, .app td.last .at { display: block; font-size: 14px; color: var(--sub); }
 .app td.last .at { margin-top: 2px; white-space: nowrap; }
 .app td.last .why, .app .why { font-size: 14px; }
-.app .why::first-letter { text-transform: uppercase; }
+.app td.last .why.quiet { color: var(--sub); }
 .app.app .pane-b table.t :is(th, td):first-child { padding-left: 0; }
 .app.app .pane-b table.t :is(th, td):last-child { padding-right: 0; }
 .app td.what small { display: block; font-size: 14px; color: var(--sub); }
@@ -894,7 +896,10 @@ details.pane[open] > summary { border-bottom: 1px solid var(--line); }
   .app .ask .drawer { inset: auto 0 0; translate: none; width: 100%; border-radius: 20px 20px 0 0; }
   .app .ask .dh { padding: 16px 8px 0 16px; }
   .app .ask .db { padding: 6px 16px 18px; }
-  .app .ask .df { padding: 0 16px calc(16px + env(safe-area-inset-bottom)); }
+  .app .ask .df { padding: 0 16px calc(16px + env(safe-area-inset-bottom)); gap: 12px; }
+  /* A question of two lines keeps the cross beside its first. */
+  .app .ask .dh { align-items: flex-start; }
+  .app .ask .dh h2 { padding-top: 9px; }
   .app table.st tr { padding: 14px 16px; gap: 6px 12px; }
   .app table.st td { padding: 0; overflow-wrap: anywhere; }
   .app table.st tbody tr:hover td, .app table.sel tr:has(td.ck :checked) td { background: transparent; }
@@ -1005,6 +1010,21 @@ html[data-theme="dark"]:has(> body.app) { background: #0c1416; }
   /* "Add alert" comes before "How to". */
   .app .step > .n ~ .bt-p { order: 1; }
   .app .step > .n ~ .bt-g { order: 2; margin-left: -16px; }
+  /* A step with both keeps them side by side. */
+  .app .step:has(> .bt-g) { grid-template-columns: 28px auto minmax(0, 1fr); }
+  .app .step:has(> .bt-g) > .t { grid-column: 2 / -1; }
+  .app .step:has(> .bt-g) > .bt-g { grid-column: 3; margin-left: -6px; }
+  /* What a row says of its alert, and how the service is. */
+  .app .li .st-now { justify-content: flex-end; }
+  .app .li.sel .st-now { justify-content: flex-start; }
+  #channels table.st.li tbody tr > td.r { flex: 1 0 100%; }
+  #channels .li .row-acts { justify-content: flex-start; }
+  #channels .li .last > :is(.pill, small.at) { vertical-align: middle; }
+}
+.app .st-now { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; }
+@media (max-width: 359px) {
+  /* Room for "On since" and its date on one line. */
+  .app table.st td.since[data-l] { grid-template-columns: 64px minmax(0, 1fr) !important; }
 }
 @keyframes toast-row { 0%, 85% { opacity: 1; max-height: 160px; } 100% { opacity: 0; visibility: hidden; max-height: 0; padding-block: 0; margin-bottom: -18px; } }
 @media (prefers-reduced-motion: reduce) { .app .toast:not(.keep, .bad) { animation: none; } }
@@ -1127,7 +1147,7 @@ html[data-theme="dark"]:has(> body.app) { background: #0c1416; }
 .app .wl .nm { flex-wrap: wrap; gap: 2px 12px; padding: 12px 0; }
 @media (max-width: 719px) {
   .app .op-all, .app .find > summary { padding-inline: 16px; }
-  .app .op.msg > .go { flex: 1 0 100%; padding-left: 40px; }
+  .app .op.msg > .go { flex: 1 0 100%; padding-left: 36px; }
   .app .wl > summary { grid-template-rows: auto; padding-block: 4px; }
   .app .wl > summary .chev { grid-row: 1; }
 }
