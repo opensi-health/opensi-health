@@ -172,6 +172,7 @@ func (a *API) Spec() obj {
 				}},
 				"Incident": obj{"type": "object", "properties": obj{
 					"id": obj{"type": "integer"}, "service": obj{"type": "string"}, "severity": ref("Status"),
+					"severity_now":        obj{"type": "string", "enum": []string{"degraded", "partial-outage", "major-outage"}, "description": "How bad an open incident is now; severity is the worst it got. Left out for one that is over, and while the level now is not known."},
 					"started_at":          obj{"type": "string", "format": "date-time", "description": "When it began, as the pages give it: when the provider says people were first affected, where it states that plainly, else the start or first post its page gives, else first_seen_at. For one already_open or long_running, the provider's own start time when it gives one, else first_seen_at."},
 					"first_seen_at":       obj{"type": "string", "format": "date-time", "description": "Our own first reading of it."},
 					"already_open":        obj{"type": "boolean", "description": "The provider's page already reported it when we started watching the service. Do not count a duration from first_seen_at."},

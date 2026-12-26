@@ -423,7 +423,7 @@ func TestTheWeeklyEmailShowsAnIncidentAsTheSiteDoes(t *testing.T) {
 
 // The email says how bad an incident is as the site does: one read from the
 // provider's page in the sentence of its page (Incident.ShownLine), one we
-// measured in the list's word (Incident.SeverityWord), open or over, and
+// measured in the word of its record (Incident.SeverityWord), open or over, and
 // recovered to less than its worst or not.
 func TestTheWeeklyEmailUsesTheSitesWordOfSeverity(t *testing.T) {
 	start := digestTo.Add(-50 * time.Hour)

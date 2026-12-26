@@ -82,49 +82,8 @@ func TestI120AnUpgradeKeepsTheStoredIncidents(t *testing.T) {
 	}))
 	defer page.Close()
 
-	dir := t.TempDir()
-
-	write := func(file, text string) {
-		t.Helper()
-
-		if err := os.WriteFile(filepath.Join(dir, file), []byte(text), 0o600); err != nil {
-			t.Fatal(err)
-		}
-	}
-
-	if err := os.Mkdir(filepath.Join(dir, "catalog"), 0o700); err != nil {
-		t.Fatal(err)
-	}
-
-	shipped, err := filepath.Glob("../catalog/*.yaml")
-	if err != nil || len(shipped) == 0 {
-		t.Fatalf("no shipped catalog: %v", err)
-	}
-
-	// Every shipped file, whatever it is for, is there and holds nothing: a
-	// list as an empty list, one of named settings as none.
-	for _, f := range shipped {
-		text, err := os.ReadFile(f)
-		if err != nil {
-			t.Fatal(err)
-		}
-
-		var doc yaml.Node
-		if err := yaml.Unmarshal(text, &doc); err != nil {
-			t.Fatalf("%s: %v", f, err)
-		}
-
-		empty := "[]\n"
-		if len(doc.Content) > 0 && doc.Content[0].Kind == yaml.MappingNode {
-			empty = "{}\n"
-		}
-
-		write(filepath.Join("catalog", filepath.Base(f)), empty)
-	}
-
-	write("catalog/llm.yaml", "- slug: upgrade\n  name: Upgrade\n  category: llm-api\n  website: https://upgrade.example\n"+
+	dir := configOf(t, page, "- slug: upgrade\n  name: Upgrade\n  category: llm-api\n  website: https://upgrade.example\n"+
 		"  official: { format: statuspage, url: \""+page.URL+"/api/v2/summary.json\" }\n")
-	write("cert.pem", string(pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: page.Certificate().Raw})))
 
 	svc := catalog.Hash("service", "upgrade")
 	store := func(id uint64, started time.Time, ended any, detail obj) {
@@ -206,4 +165,55 @@ func TestI120AnUpgradeKeepsTheStoredIncidents(t *testing.T) {
 	}
 
 	p.stop(syscall.SIGTERM, grace+5*time.Second)
+}
+
+// configOf is a CONFIG_DIR with the services of llm alone, and the certificate
+// of page, the one server they are read from, as cert.pem.
+func configOf(t *testing.T, page *httptest.Server, llm string) string {
+	t.Helper()
+
+	dir := t.TempDir()
+
+	write := func(file, text string) {
+		t.Helper()
+
+		if err := os.WriteFile(filepath.Join(dir, file), []byte(text), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	if err := os.Mkdir(filepath.Join(dir, "catalog"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+
+	shipped, err := filepath.Glob("../catalog/*.yaml")
+	if err != nil || len(shipped) == 0 {
+		t.Fatalf("no shipped catalog: %v", err)
+	}
+
+	// Every shipped file, whatever it is for, is there and holds nothing: a
+	// list as an empty list, one of named settings as none.
+	for _, f := range shipped {
+		text, err := os.ReadFile(f)
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		var doc yaml.Node
+		if err := yaml.Unmarshal(text, &doc); err != nil {
+			t.Fatalf("%s: %v", f, err)
+		}
+
+		empty := "[]\n"
+		if len(doc.Content) > 0 && doc.Content[0].Kind == yaml.MappingNode {
+			empty = "{}\n"
+		}
+
+		write(filepath.Join("catalog", filepath.Base(f)), empty)
+	}
+
+	write("catalog/llm.yaml", llm)
+	write("cert.pem", string(pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: page.Certificate().Raw})))
+
+	return dir
 }

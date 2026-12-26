@@ -588,7 +588,7 @@ func (w *Web) outages(ctx *gofr.Context) (any, error) {
 			lede = fmt.Sprintf("Every %s outage and slowdown we recorded in %s: when it started, how long it lasted%s %s",
 				name, o.Span, badAndFirst, closing)
 
-			severity := strings.ToLower(last.SeverityWord())
+			severity := strings.ToLower(last.LevelWord())
 			if last.Minor() {
 				severity = "an incident the provider marks minor"
 			}

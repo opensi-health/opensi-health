@@ -443,6 +443,11 @@ func TestIncidentsAreSavedAndReadBack(t *testing.T) {
 		t.Errorf("open incident = %+v", open)
 	}
 
+	// A row from before the level now was kept, with no line about a change.
+	if open.Detail.LevelNow != "" || open.LevelUnknown() {
+		t.Errorf("the level of the open one = %q, unknown %v", open.Detail.LevelNow, open.LevelUnknown())
+	}
+
 	if closed.Open() || closed.Current != status.Operational || closed.Severity != status.Major ||
 		closed.Duration(at) != time.Hour || !closed.OfficialStartedAt.Equal(time.Date(2026, 10, 4, 9, 5, 0, 0, time.UTC)) {
 		t.Errorf("closed incident = %+v", closed)

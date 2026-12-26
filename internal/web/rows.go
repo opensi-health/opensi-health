@@ -73,7 +73,7 @@ func RowLine(inc *incident.Incident, now time.Time) IncidentLine {
 		layout = "2 Jan 2006 15:04 UTC"
 	}
 
-	severity := inc.SeverityWord()
+	severity := inc.LevelWord()
 	if m := inc.Detail.Model; m != "" && !strings.Contains(title, m) {
 		severity += " on " + m
 	}

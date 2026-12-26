@@ -144,7 +144,7 @@ func severityKey(inc *incident.Incident) string {
 		return "minor"
 	}
 
-	return strings.TrimSuffix(inc.Severity.Slug(), "-outage")
+	return strings.TrimSuffix(inc.Level().Slug(), "-outage")
 }
 
 // listRow is one row of the list: one incident, and the names of the other
@@ -287,7 +287,7 @@ func outranks(a, b *incident.Incident, defs map[uint32]*catalog.Service) bool {
 		return !guest(a)
 	}
 
-	return a.Severity > b.Severity
+	return a.Level() > b.Level()
 }
 
 // listAt is when an incident of the list began, as its row says it. One that

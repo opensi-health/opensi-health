@@ -8,7 +8,7 @@
 <section class="stack">
 <div class="line">
 {{/* A title that is the severity itself is not said again over it. */}}
-{{$same := eq $i.SeverityWord $d.Title}}{{if not $same}}<span class="pill {{sk $i.Severity}}">{{glyph $i.Severity}}{{$i.SeverityWord}}{{if and $i.Open $i.Current.Bad (ne $i.Current $i.Severity) (not $i.Minor)}} at its worst{{end}}</span>{{end}}
+{{$same := eq $i.SeverityWord $d.Title}}{{if not $same}}<span class="pill {{sk $i.Severity}}">{{glyph $i.Severity}}{{$i.SeverityWord}}{{if and $i.Open (ne $i.Current $i.Severity) (not $i.Minor)}} at its worst{{end}}</span>{{end}}
 {{if $i.Recovering}}<span class="pill plain">Recovering</span>{{else if and $i.Open $i.Detail.LongRunning}}<span class="pill plain">Long-running</span>{{else if $i.Open}}<span class="pill {{sk $i.Current}}">{{if or $same (ne $i.Current $i.Severity)}}{{glyph $i.Current}}{{end}}Ongoing</span>{{else}}<span class="pill ok">{{glyph (statusOf "operational")}}Resolved</span>{{end}}
 {{if $i.Detail.Sample}}<span class="pill plain">Sample data</span>{{end}}
 </div>

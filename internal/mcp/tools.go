@@ -214,6 +214,8 @@ type IncidentOut struct {
 	Service  string `json:"service"`
 	Name     string `json:"name"`
 	Severity string `json:"severity"`
+	// SeverityNow is the level now of an open incident; Severity is its worst.
+	SeverityNow string `json:"severity_now,omitempty"`
 	// VendorMinor marks an incident the provider itself marks minor.
 	VendorMinor bool `json:"vendor_minor,omitempty"`
 	Open        bool `json:"open"`
@@ -354,6 +356,10 @@ func (s *Server) incidentOut(snap *engine.Snapshot, inc *incident.Incident, now 
 		if def := snap.Catalog().Resolve(inc.Service); def != nil {
 			out.Name = def.Name
 		}
+	}
+
+	if inc.Open() && inc.Current.Bad() {
+		out.SeverityNow = inc.Current.Slug()
 	}
 
 	if !inc.Open() {
@@ -704,7 +710,7 @@ func (s *Server) getIncidents(raw json.RawMessage) toolResult {
 			started += " (the provider's time; already open when we started watching)"
 		}
 
-		fmt.Fprintf(&b, "- %s, %s, %s, %s, %s: %s %s\n", o.Name, inc.SeverityWord(),
+		fmt.Fprintf(&b, "- %s, %s, %s, %s, %s: %s %s\n", o.Name, inc.LevelWord(),
 			started, state, from, o.Summary, o.URL)
 	}
 

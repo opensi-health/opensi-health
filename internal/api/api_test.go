@@ -721,6 +721,33 @@ func TestMetricsWithNoRowsIsAnEmptyList(t *testing.T) {
 	}
 }
 
+// I165: an open incident's level now is what its row holds, or its timeline
+// says. Where neither does, the field is left out.
+func TestI165AnIncidentSaysHowBadItIsNow(t *testing.T) {
+	f := newFixture(t)
+	acme := f.cat.Service("acme")
+
+	const reopened = `"reopened_at":"2026-10-04T10:00:00Z"`
+
+	f.mock.ExpectQuery("SELECT").WillReturnRows(sqlmock.NewRows(incidentCols).
+		AddRow(1, acme.ID, 4, "2026-10-04 09:00:00", nil, nil, "Eased", `{"level_now":"partial-outage"}`).
+		AddRow(2, acme.ID, 4, "2026-10-04 08:00:00", nil, nil, "Eased, stored before", `{"timeline":[{"at":"2026-10-04T08:30:00Z","text":"Status changed to degraded.","tone":"bad"}]}`).
+		AddRow(3, acme.ID, 4, "2026-10-04 07:00:00", nil, nil, "Not known", `{`+reopened+`}`).
+		AddRow(4, acme.ID, 4, "2026-10-04 06:00:00", "2026-10-04 06:30:00", nil, "Over", `{"level_now":"partial-outage"}`))
+
+	body, code, _ := f.get(t, f.incidents, "good", nil, nil)
+	if code != 200 {
+		t.Fatalf("status %d: %v", code, body)
+	}
+
+	for i, want := range []any{"partial-outage", "degraded", nil, nil} {
+		inc := body["incidents"].([]any)[i].(map[string]any)
+		if inc["severity"] != "major-outage" || inc["severity_now"] != want {
+			t.Errorf("%s: %v, now %v, want %v", inc["summary"], inc["severity"], inc["severity_now"], want)
+		}
+	}
+}
+
 // A database failure must not hand the driver's message to an API client:
 // GoFr copies err.Error() into {"error":{"message": ...}}.
 func TestADatabaseErrorIsNotShownToTheClient(t *testing.T) {
@@ -781,11 +808,11 @@ func TestIncidents(t *testing.T) {
 
 	// Open: no resolved_at; the vendor never acknowledged it, so no
 	// official_started_at and no lead.
-	if got := keys(open); got != "already_open first_seen_at id min_success peak_reports_per_hour service severity started_at summary url" {
+	if got := keys(open); got != "already_open first_seen_at id min_success peak_reports_per_hour service severity severity_now started_at summary url" {
 		t.Errorf("open incident fields = %s", got)
 	}
 
-	if open["service"] != "acme" || open["severity"] != "major-outage" || open["started_at"] != "2026-10-04T09:00:00Z" ||
+	if open["service"] != "acme" || open["severity"] != "major-outage" || open["severity_now"] != "major-outage" || open["started_at"] != "2026-10-04T09:00:00Z" ||
 		open["min_success"] != 0.2 || open["peak_reports_per_hour"] != float64(14) {
 		t.Errorf("open incident = %v", open)
 	}

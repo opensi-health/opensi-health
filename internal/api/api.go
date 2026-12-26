@@ -170,9 +170,12 @@ type ModelJSON struct {
 
 // IncidentJSON is an incident as the API returns it.
 type IncidentJSON struct {
-	ID       uint64 `json:"id"`
-	Service  string `json:"service"`
-	Severity string `json:"severity"`
+	ID      uint64 `json:"id"`
+	Service string `json:"service"`
+	// Severity is the worst level. SeverityNow is the level now of an open
+	// incident, left out while it is not known.
+	Severity    string `json:"severity"`
+	SeverityNow string `json:"severity_now,omitempty"`
 	// StartedAt is the provider's start of an incident that was already open
 	// when we started watching (or of a long-running event), when it gives
 	// one. FirstSeenAt is always our own first reading of it.
@@ -329,6 +332,10 @@ func (a *API) incidentJSON(inc *incident.Incident) IncidentJSON {
 		LongRunning: inc.Detail.LongRunning, LongRegions: inc.Detail.LongRegions,
 		MinSuccess: inc.Detail.MinSuccess, PeakReportsPerHour: inc.Detail.PeakReports, Sample: inc.Detail.Sample,
 		OtherProduct: inc.Detail.Other != "", VendorMinor: inc.Minor(), URL: fmt.Sprintf("%s/incidents/%d", a.BaseURL, inc.ID),
+	}
+
+	if inc.Open() && inc.Current.Bad() {
+		out.SeverityNow = inc.Current.Slug()
 	}
 
 	if !inc.Open() {

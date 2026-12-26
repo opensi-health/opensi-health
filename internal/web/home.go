@@ -240,7 +240,8 @@ func alertShown(s *engine.Snapshot, now time.Time) *alertPicture {
 	var shown *incident.Incident
 
 	for _, inc := range s.Incidents {
-		if inc.Detail.LongRunning || inc.StartedAt.After(now) {
+		// Nor one we can't say the level of now: the picture says "has".
+		if inc.Detail.LongRunning || inc.StartedAt.After(now) || inc.LevelUnknown() {
 			continue
 		}
 
@@ -248,8 +249,8 @@ func alertShown(s *engine.Snapshot, now time.Time) *alertPicture {
 		case shown == nil, inc.Open() && !shown.Open():
 			shown = inc
 		case inc.Open() != shown.Open():
-		case inc.Open() && levelNow(inc) != levelNow(shown):
-			if levelNow(inc) > levelNow(shown) {
+		case inc.Open() && inc.Level() != shown.Level():
+			if inc.Level() > shown.Level() {
 				shown = inc
 			}
 		case inc.StartedAt.After(shown.StartedAt):
@@ -261,7 +262,7 @@ func alertShown(s *engine.Snapshot, now time.Time) *alertPicture {
 		return nil
 	}
 
-	level := levelNow(shown)
+	level := shown.Level()
 
 	a := &alertPicture{Status: level, Name: shown.ServiceName, State: level.Label(), Has: statusClause(level)}
 	if t := shown.Detail.OfficialTitle; !strings.EqualFold(t, a.State) {
@@ -269,16 +270,6 @@ func alertShown(s *engine.Snapshot, now time.Time) *alertPicture {
 	}
 
 	return a
-}
-
-// levelNow is what an open incident is shown as now. One that is over, or that
-// shows no problem at its last reading, gives its worst level.
-func levelNow(inc *incident.Incident) status.Status {
-	if inc.Open() && inc.Current.Bad() {
-		return inc.Current
-	}
-
-	return inc.Severity
 }
 
 // chooserApp is one app of "or use your AI". One with a Link of its own that
