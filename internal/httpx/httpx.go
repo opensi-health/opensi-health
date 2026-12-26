@@ -15,6 +15,9 @@ import (
 	"crypto/subtle"
 	"encoding/hex"
 	"io"
+	"maps"
+	"mime"
+	"mime/multipart"
 	"net"
 	"net/http"
 	"net/netip"
@@ -35,6 +38,17 @@ const MaxBody = 1 << 20
 // SmallForm is the largest form taken on the paths in Options.SmallForms.
 const SmallForm = 64 << 10
 
+// MaxUpload is the largest form with a file in it, taken only on the paths in
+// Options.Uploads.
+const MaxUpload = 2<<20 + SmallForm
+
+// maxUploads is how many such forms are read at once, uploadTime how long one
+// may take.
+const (
+	maxUploads = 6
+	uploadTime = time.Minute
+)
+
 // Exchange is one request and the response metadata a handler wants to set.
 type Exchange struct {
 	Method string
@@ -45,6 +59,11 @@ type Exchange struct {
 	IP     string
 	// Form holds a parsed application/x-www-form-urlencoded body.
 	Form url.Values
+	// File is the first file of a form sent to a path in Options.Uploads. Its
+	// name and what the browser calls it are not kept: nothing may go by them.
+	File []byte
+	// TooLarge is set when such a form was over MaxUpload. It is then empty.
+	TooLarge bool
 	// Body is the raw body, kept only for the paths in Options.RawBody, where
 	// a signature has to be checked against the exact bytes.
 	Body []byte
@@ -232,6 +251,8 @@ type Options struct {
 	RawBody []string
 	// SmallForms lists path prefixes that take a form of at most SmallForm.
 	SmallForms []string
+	// Uploads lists the paths, whole, that take a form with a file in it.
+	Uploads []string
 }
 
 // ForLog makes the request GoFr's request log reads hold no link secret and no
@@ -253,7 +274,10 @@ func ForLog() func(http.Handler) http.Handler {
 
 // Middleware builds the GoFr middleware.
 func Middleware(o Options) func(http.Handler) http.Handler {
-	var told sync.Once
+	var (
+		told    sync.Once
+		uploads = make(chan struct{}, maxUploads)
+	)
 
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -285,6 +309,31 @@ func Middleware(o Options) func(http.Handler) http.Handler {
 
 				ct := r.Header.Get("Content-Type")
 				form := strings.HasPrefix(ct, "application/x-www-form-urlencoded")
+
+				if slices.Contains(o.Uploads, r.URL.Path) && strings.HasPrefix(ct, "multipart/form-data") {
+					// Each is held in memory, so there are only so many at once,
+					// and none for long.
+					select {
+					case uploads <- struct{}{}:
+					default:
+						w.Header().Set("Retry-After", "10")
+						http.Error(w, "Many files are coming in right now. Go back and send it again in a few seconds.", http.StatusServiceUnavailable)
+
+						return
+					}
+
+					func() {
+						defer func() { <-uploads }()
+
+						// Without support for it in w there is only the limit above.
+						within := http.NewResponseController(w)
+						_ = within.SetReadDeadline(time.Now().Add(uploadTime))
+
+						defer func() { _ = within.SetReadDeadline(time.Time{}) }()
+
+						e.readUpload(r)
+					}()
+				}
 
 				limit := MaxBody
 
@@ -323,6 +372,52 @@ func Middleware(o Options) func(http.Handler) http.Handler {
 			next.ServeHTTP(&writer{ResponseWriter: w, e: e}, r)
 		})
 	}
+}
+
+// readUpload reads a form with a file in it, whole and in memory: nothing is
+// written to a disk. A form that is broken is an empty one.
+func (e *Exchange) readUpload(r *http.Request) {
+	b, err := io.ReadAll(io.LimitReader(r.Body, MaxUpload+1))
+	if err == nil && len(b) > MaxUpload {
+		// The rest is read and thrown away, up to a point: a browser that is
+		// still sending does not see the answer.
+		_, _ = io.CopyN(io.Discard, r.Body, 8*MaxUpload)
+		e.TooLarge = true
+	}
+
+	_ = r.Body.Close()
+	r.Body = http.NoBody
+
+	if err != nil || e.TooLarge {
+		return
+	}
+
+	_, params, err := mime.ParseMediaType(r.Header.Get("Content-Type"))
+	if err != nil {
+		return
+	}
+
+	form, err := multipart.NewReader(bytes.NewReader(b), params["boundary"]).ReadForm(MaxUpload)
+	if err != nil {
+		return
+	}
+
+	defer func() { _ = form.RemoveAll() }()
+
+	e.Form = url.Values(form.Value)
+
+	names := slices.Sorted(maps.Keys(form.File))
+	if len(names) == 0 {
+		return
+	}
+
+	f, err := form.File[names[0]][0].Open()
+	if err != nil {
+		return
+	}
+
+	e.File, _ = io.ReadAll(f)
+	_ = f.Close()
 }
 
 // singleAddress are the headers that hold one address and never a list.
@@ -788,7 +883,7 @@ func NamesSite(path string) bool {
 
 // privateParams are those whose value may be about a person, by page: what an
 // operator searches the reports for, and what a visitor typed.
-var privateParams = map[string][]string{"/admin/issues": {"q"}, "/report-an-issue": {"name"}}
+var privateParams = map[string][]string{"/admin/issues": {"q"}, "/report-an-issue": {"name"}, "/sponsor/order": {"email"}}
 
 // redactURI blanks those values in r.RequestURI. GoFr's request log is
 // written by a middleware outside this one, from RequestURI, after the

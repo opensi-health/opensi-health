@@ -1,4 +1,20 @@
 {{define "app_waitlist"}}
+{{if .Leave}}{{if .Ask}}
+<div class="stack sm">
+<h1>Leave the waitlist</h1>
+<p><b class="break-words">{{.Ask}}</b> is on the OpenSI Health waitlist. Press the button and we delete the address from it, with the emails we wrote to it about that. Nothing changes until you press it.</p>
+</div>
+<form method="post" action="/waitlist/leave"><input type="hidden" name="token" value="{{.Token}}"><button class="btn big full" type="submit">Take me off the waitlist</button></form>
+{{else}}
+<div class="stack sm">
+{{if .Left}}<h1>You are off the waitlist</h1>
+<p>Your address is deleted from it. If you have an account, nothing about it changed.</p>
+{{else}}<h1>Nothing was changed</h1>
+{{if .Error}}<p class="err notice notice-warn" role="alert">{{.Error}}</p>{{end}}
+{{end}}
+</div>
+<a class="btn2 big full" href="/">Go to the status page</a>
+{{end}}{{else}}
 <div class="stack lg">
   {{if .Joined}}
   <div class="stack sm">
@@ -35,7 +51,8 @@
     </form>
   </div>
 
-  <p class="fine">We store the address and what you asked for, and use them for that one email. <a href="/privacy">Privacy</a></p>
+  <p class="fine">We store the address and what you asked for, {{if .Caps.Unsubscribe}}and use them to email you about it. Every email has a link that takes you off the list.{{else}}and use them for that one email.{{end}} <a href="/privacy">Privacy</a></p>
   {{end}}
 </div>
+{{end}}
 {{end}}

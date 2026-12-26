@@ -151,7 +151,7 @@ func TestNoNoticeOrActivityLineSaysAIOrSI(t *testing.T) {
 	for _, action := range []string{
 		ActSignin, ActSigninRefused, ActSignout, ActTeamSwitch, ActKeyCreate, ActKeyRevoke, ActProbeAdd, ActProbeDelete, ActAlertAdd,
 		ActAlertDelete, ActChannelAdd, ActChannelDelete, ActInvite, ActPlanChanged, ActSeatLost, ActConfigReload, ActCauseHidden, ActCSRFRefused,
-		ActAlertEmail, ActAccountDeleted, ActIssuesClosed, ActIssuesOpened, ActIssuesRemoved, ActIssuesAnswer, ActSitesKept, ActSitesRemoved, ActOwnerProved, ActOwnerAsked, ActOwnerDropped, ActOwnerAnswered, "unknown.action",
+		ActAlertEmail, ActAccountDeleted, ActIssuesClosed, ActIssuesOpened, ActIssuesRemoved, ActIssuesAnswer, ActWrote, ActWroteAgain, ActWroteHalt, ActSitesKept, ActSitesRemoved, ActOwnerProved, ActOwnerAsked, ActOwnerDropped, ActOwnerAnswered, "unknown.action",
 	} {
 		for _, outcome := range []string{OutcomeOK, OutcomeRefused, OutcomeError} {
 			for _, reason := range []string{
@@ -234,7 +234,7 @@ func TestNoAccountPageSaysAIOrSI(t *testing.T) {
 	}
 
 	for i, e := range []string{"p1@example.com", "p2@example.com"} {
-		if err := on.repo.InsertWaitlist(context.Background(), e, features[i].Key, "/pricing", "", on.clk.now()); err != nil {
+		if err := on.repo.InsertWaitlist(context.Background(), e, features[i].Key, "/pricing", "", true, on.clk.now()); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -243,6 +243,13 @@ func TestNoAccountPageSaysAIOrSI(t *testing.T) {
 	admin, _ := on.signIn("root@example.com")
 
 	get(on, "/admin/waitlist", func() (any, error) { return adminGet(on, on.h.AdminWaitlist, admin, nil) })
+	wr := newWriteRig(t, nil)
+	wr.joins(FeaturePlanPro, "p1@example.com")
+
+	for _, q := range []url.Values{nil, {"list": {FeaturePlanPro}}, {"issue": {wr.asked(store.Issue{About: "question", Text: "Hello", Email: "p2@example.com"})}}} {
+		get(wr.launchRig, "/admin/write?"+q.Encode(), func() (any, error) { return adminGet(wr.launchRig, wr.h.AdminWrite, wr.admin, q) })
+	}
+
 	get(on, "/admin/digest", func() (any, error) { return adminGet(on, on.h.AdminDigest, admin, nil) })
 
 	ar := newAuditRig(t, 365)

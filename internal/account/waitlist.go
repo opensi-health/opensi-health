@@ -40,12 +40,12 @@ type Feature struct {
 var features = []Feature{
 	{
 		FeatureSignin, "Sign-in", "Sign-in is coming soon",
-		"Accounts are not open yet. Leave your email address and we will send one email when you can sign in.",
+		"Accounts are not open yet. Leave your email address and we will send an email when you can sign in.",
 		"You can now sign in to OpenSI Health", "You can now sign in to OpenSI Health.", "/signin",
 	},
 	{
 		FeatureAlerts, "Alerts", "Alerts are coming soon",
-		"We cannot send alert email yet. Leave your email address and we will send one email when alerts are ready.",
+		"We cannot send alert email yet. Leave your email address and we will send an email when alerts are ready.",
 		"Alerts are ready on OpenSI Health", "Alerts are ready. Sign in and choose the services you want to hear about.", "/signin",
 	},
 	{
@@ -55,22 +55,22 @@ var features = []Feature{
 	},
 	{
 		FeaturePlanPro, "Pro plan", "The Pro plan is coming soon",
-		"You can’t buy Pro yet. Leave your email address and we will send you one email when you can.",
+		"You can’t buy Pro yet. Leave your email address and we will send you an email when you can.",
 		"The Pro plan is ready on OpenSI Health", "The Pro plan can now be bought.", "/pricing",
 	},
 	{
 		FeaturePlanTeam, "Team plan", "The Team plan is coming soon",
-		"You can’t buy the Team plan yet. Leave your email address and we will send you one email when you can.",
+		"You can’t buy the Team plan yet. Leave your email address and we will send you an email when you can.",
 		"The Team plan is ready on OpenSI Health", "The Team plan can now be bought.", "/pricing",
 	},
 	{
 		FeatureAPI, "API keys", "API keys are coming soon",
-		"Keys for the data API are not available yet. Leave your email address and we will send one email when they are.",
+		"Keys for the data API are not available yet. Leave your email address and we will send an email when they are.",
 		"API keys are ready on OpenSI Health", "API keys are ready. They are part of the paid plans.", "/docs/api",
 	},
 	{
 		FeatureProbes, "Checks of your own calls", "Checking your own calls is coming soon",
-		"You can’t check your own calls here yet. Leave your email address and we will send one email when you can.",
+		"You can’t check your own calls here yet. Leave your email address and we will send an email when you can.",
 		"You can now check your own calls with OpenSI Health", "You can now check your own calls. It is part of the paid plans.", "/pricing",
 	},
 }
@@ -88,7 +88,7 @@ func FeatureOf(key string) (Feature, bool) {
 
 // WaitlistRepo is the storage the waitlist needs. *store.Store implements it.
 type WaitlistRepo interface {
-	InsertWaitlist(ctx context.Context, email, feature, source, service string, now time.Time) error
+	InsertWaitlist(ctx context.Context, email, feature, source, service string, news bool, now time.Time) error
 	WaitlistCounts(ctx context.Context) ([]store.WaitlistCount, error)
 	WaitlistFeatures(ctx context.Context, email string, features []string) (map[string]bool, error)
 	WaitlistList(ctx context.Context, feature string, before uint64, limit int) ([]store.WaitlistRow, bool, error)
@@ -121,6 +121,7 @@ type Waitlist struct {
 	news    *Newsletter
 	caps    Capabilities
 	baseURL string
+	secret  string // SESSION_SECRET: a notice carries the link to leave with
 	now     func() time.Time
 	log     Logger
 	sleep   func(time.Duration)
@@ -201,6 +202,12 @@ func (w *Waitlist) Coverage(feature, service string) bool {
 // for another service keeps the first row. ip is the key of the limit and
 // goes nowhere else.
 func (w *Waitlist) Join(ctx context.Context, rawEmail, feature, source, service, ip string) error {
+	return w.join(ctx, rawEmail, feature, source, service, ip, true)
+}
+
+// join is Join. news is false where the words of the join promise one email,
+// whatever the feature.
+func (w *Waitlist) join(ctx context.Context, rawEmail, feature, source, service, ip string, news bool) error {
 	f, ok := FeatureOf(feature)
 	if !ok {
 		return httpx.BadRequest("That is not something we have a waitlist for.")
@@ -221,7 +228,7 @@ func (w *Waitlist) Join(ctx context.Context, rawEmail, feature, source, service,
 
 	slug, _ := w.About(f.Key, service)
 
-	return w.repo.InsertWaitlist(ctx, email, f.Key, sourceOf(source), slug, w.now())
+	return w.repo.InsertWaitlist(ctx, email, f.Key, sourceOf(source), slug, news && w.caps.news(f.Key, w.Coverage(f.Key, slug)), w.now())
 }
 
 // Counts is the size of every feature's list, in the order of features, with
@@ -355,7 +362,7 @@ func (w *Waitlist) notice(ctx context.Context, r store.WaitlistRow) error {
 		return w.news.Invite(ctx, r.Email)
 	}
 
-	return w.mail.Send(ctx, waitlistMail(r.Email, f, w.baseURL+f.Path))
+	return w.mail.Send(ctx, waitlistMail(r.Email, f, w.baseURL+f.Path, leaveURL(w.baseURL, w.secret, r.ID, r.Email)))
 }
 
 // sourceWords are the path words of our own pages that a waitlist form or a
@@ -409,13 +416,25 @@ const (
 	waitlistPath      = "/waitlist"
 )
 
-// thanks is what a visitor is told after joining.
-func thanks(f Feature) string {
+// news reports whether the words of a public join allow news before the
+// notice that it is ready: see thanks and coverageThanks. Those of the weekly
+// email promise one confirmation link and nothing more.
+func (c Capabilities) news(feature string, unwatched bool) bool {
+	return c.Unsubscribe && !unwatched && feature != FeatureWeeklyEmail
+}
+
+// thanks is what a visitor is told after joining. Operators can write to the
+// list only where every email has a link to leave it (Outbox.Problem).
+func (c Capabilities) thanks(f Feature) string {
 	if f.Key == FeatureWeeklyEmail {
 		return "When the weekly email starts we will send one confirmation link to your address."
 	}
 
-	return "We will send one email when it is ready, and nothing else."
+	if !c.Unsubscribe {
+		return "We will send one email when it is ready, and nothing else."
+	}
+
+	return "We will email you when it is ready, and before that only with news about it. A link in every email takes you off the list."
 }
 
 // coverageThanks is what a join about a service we do not watch is told.
@@ -430,11 +449,11 @@ const feedPath = "/rss/incidents.xml"
 // knows it, and offers what works today while alerts do not: the service's
 // badge for a README and the incident feed. It follows the form, never the
 // stored row, so it is the same for a new address and a known one.
-func joined(f Feature, slug, name string, unwatched bool) string {
+func (c Capabilities) joined(f Feature, slug, name string, unwatched bool) string {
 	const open, shut = `<p class="notice notice-ok" role="status">`, `</p>`
 
 	if f.Key != FeatureAlerts {
-		return open + "You are on the list. " + htmlesc.EscapeString(thanks(f)) + shut
+		return open + "You are on the list. " + htmlesc.EscapeString(c.thanks(f)) + shut
 	}
 
 	said, links := "You are on the list. ", ""
@@ -452,7 +471,7 @@ func joined(f Feature, slug, name string, unwatched bool) string {
 
 	// One child: the notice is a flex row, and the words and the links
 	// are one sentence in it.
-	return open + "<span>" + said + htmlesc.EscapeString(thanks(f)) + " " + links + "</span>" + shut
+	return open + "<span>" + said + htmlesc.EscapeString(c.thanks(f)) + " " + links + "</span>" + shut
 }
 
 // comingSoon renders the coming-soon page of a feature: a heading, one
@@ -466,7 +485,7 @@ func (h *Handlers) comingSoon(ctx *gofr.Context, f Feature, source, service stri
 	if slug, name := h.Waitlist.About(f.Key, service); slug != "" {
 		data["Title"] = "Get an email the next time " + name + " goes down"
 		data["Heading"] = data["Title"]
-		data["Lead"] = "Alerts are coming soon. Leave your email address and we will send one email when you can turn on alerts for " + name + "."
+		data["Lead"] = "Alerts are coming soon. Leave your email address and we will send an email when you can turn on alerts for " + name + "."
 		data["Service"], data["FormID"] = slug, answerID(f, slug)
 	}
 
@@ -496,7 +515,7 @@ func (h *Handlers) WaitlistPage(ctx *gofr.Context) (any, error) {
 	ex := httpx.From(ctx)
 
 	if f, ok := FeatureOf(ex.Query.Get("joined")); ok {
-		data := map[string]any{"Title": "You are on the list", "Feature": f, "Joined": true, "Thanks": thanks(f)}
+		data := map[string]any{"Title": "You are on the list", "Feature": f, "Joined": true, "Thanks": h.caps.thanks(f)}
 
 		// After an alerts join the page offers the feed, and names the
 		// service when the catalog knows the one in the link.
@@ -601,7 +620,7 @@ func (h *Handlers) WaitlistJoin(ctx *gofr.Context) (any, error) {
 	if ex.IsHTMX() {
 		ex.SetStatus(http.StatusOK)
 
-		return httpx.HTML([]byte(joined(f, slug, name, h.Waitlist.Coverage(f.Key, slug)))), nil
+		return httpx.HTML([]byte(h.caps.joined(f, slug, name, h.Waitlist.Coverage(f.Key, slug)))), nil
 	}
 
 	if slug != "" {
@@ -658,7 +677,8 @@ func (h *Handlers) AppWaitlistJoin(ctx *gofr.Context) (any, error) {
 		return h.message(ctx, s, "Not added to the waitlist", "", httpx.BadRequest("That is not something we have a waitlist for."))
 	}
 
-	err = h.Waitlist.Join(ctx, s.Email, feature, "/app", "", ex.IP)
+	// The button and its answer promise one email when it is ready.
+	err = h.Waitlist.join(ctx, s.Email, feature, "/app", "", ex.IP, false)
 
 	switch {
 	case errors.Is(err, ErrWaitlistLive):
@@ -683,8 +703,13 @@ type waitRowView struct {
 	ID                                                uint64
 	Email, Feature, Source, Service, Joined, Notified string
 	Asks                                              uint32
+	// Wrote is the last email an operator wrote to them, and WroteID its text.
+	Wrote   string
+	WroteID uint64
 	// Free is the last day of the Pro this address has for free, or "".
 	Free string
+	// News: they may be written to before the notice.
+	News bool
 }
 
 // WaitlistCounts is the waitlist per feature, for /admin.
@@ -719,17 +744,14 @@ type waitListView struct {
 	// Services: some address here waits for one service, so the list has a
 	// column for it.
 	Services bool
-	// AllFree: everybody not emailed yet has Pro for free, so there is
-	// nobody to write to.
-	AllFree bool
-	// Mailto writes to the addresses not emailed yet, in Bcc. Empty when
-	// there are none, or too many for a link.
-	Mailto string
+	// Untold is how many have had no email from the list, neither the notice
+	// nor one written here.
+	Untold int
+	// Nobody: there is no one on the list to write to, and Only may say why.
+	Nobody bool
+	// Only says who is left out because they were promised one email, or "".
+	Only string
 }
-
-// mailtoMax is the longest "Email them" link: past it mail clients cut the
-// link, and the export is the way.
-const mailtoMax = 1800
 
 // adminLists are the features an operator can still act on: not open by
 // the configuration (development mode opens everything, and would hide
@@ -753,7 +775,7 @@ func (h *Handlers) adminLists(ctx context.Context) ([]waitCountView, error) {
 
 // AdminWaitlist is GET /admin/waitlist: one row per feature that is not live
 // yet, with how many wait and how many were not emailed. A row opens to its
-// newest addresses, an export and an "Email them" link. Addresses are shown
+// newest addresses, an export and the page to write to them. Addresses are shown
 // in full: it is the list the operators will write to.
 func (h *Handlers) AdminWaitlist(ctx *gofr.Context) (any, error) {
 	s, out, err := h.signedIn(ctx)
@@ -790,6 +812,16 @@ func (h *Handlers) AdminWaitlist(ctx *gofr.Context) (any, error) {
 		free[f.Email] = shortDay(throughDay(f.EndsAt))
 	}
 
+	untold, err := h.Outbox.repo.WaitlistUntold(ctx)
+	if err != nil {
+		return h.page(ctx, pageWaitlistAdmin, s, data, err)
+	}
+
+	promised, err := h.Outbox.repo.WaitlistPromised(ctx)
+	if err != nil {
+		return h.page(ctx, pageWaitlistAdmin, s, data, err)
+	}
+
 	var lists []waitListView
 
 	for _, c := range counts {
@@ -797,42 +829,37 @@ func (h *Handlers) AdminWaitlist(ctx *gofr.Context) (any, error) {
 			continue
 		}
 
+		wrote, err := h.Outbox.repo.WrittenToList(ctx, c.Key)
+		if err != nil {
+			return h.page(ctx, pageWaitlistAdmin, s, data, err)
+		}
+
 		rows, more, err := h.d.Store.WaitlistList(ctx, c.Key, 0, waitlistPage)
 		if err != nil {
 			return h.page(ctx, pageWaitlistAdmin, s, data, err)
 		}
 
-		l := waitListView{waitCountView: c, More: more}
+		l := waitListView{waitCountView: c, More: more, Untold: untold[c.Key], Only: onlyOne(promised[c.Key])}
 		l.Pro = c.Key == FeaturePlanPro || c.Key == FeatureAPI || c.Key == FeatureProbes
 
-		var bcc []string
+		if l.Nobody, err = h.nobody(ctx, c.Key); err != nil {
+			return h.page(ctx, pageWaitlistAdmin, s, data, err)
+		}
 
 		for _, r := range rows {
 			v := h.waitRow(r)
+			v.Wrote, v.WroteID = wroteWord(wrote[r.Email], shortDay)
+			// The day is enough on the page. The export has the time.
+			if v.Joined = shortDay(r.CreatedAt); !r.NotifiedAt.IsZero() {
+				v.Notified = shortDay(r.NotifiedAt)
+			}
+
 			if l.Pro {
 				v.Free = free[r.Email]
 			}
 
 			l.Rows = append(l.Rows, v)
 			l.Services = l.Services || v.Service != ""
-
-			// Somebody who has Pro for free isn't told that it can be bought.
-			if r.NotifiedAt.IsZero() && (c.Key != FeaturePlanPro || v.Free == "") {
-				bcc = append(bcc, r.Email)
-			}
-		}
-
-		l.AllFree = len(bcc) == 0 && !more
-
-		// The link holds only the rows shown; a longer list is written to
-		// from the export.
-		if len(bcc) > 0 && !more {
-			f, _ := FeatureOf(c.Key)
-			link := "mailto:?bcc=" + url.PathEscape(strings.Join(bcc, ",")) + "&subject=" + url.PathEscape(f.Name+" on OpenSI Health")
-
-			if len(link) <= mailtoMax {
-				l.Mailto = link
-			}
 		}
 
 		lists = append(lists, l)
@@ -843,10 +870,35 @@ func (h *Handlers) AdminWaitlist(ctx *gofr.Context) (any, error) {
 	return h.page(ctx, pageWaitlistAdmin, s, data, nil)
 }
 
+// nobody reports whether /admin/write has no one of a list to offer.
+func (h *Handlers) nobody(ctx context.Context, list string) (bool, error) {
+	for _, untold := range []bool{true, false} {
+		if rows, err := h.Outbox.repo.WaitlistPeople(ctx, list, untold, 1); err != nil || len(rows) > 0 {
+			return false, err
+		}
+	}
+
+	return true, nil
+}
+
+// wroteWord says how the last email written to somebody stands.
+func wroteWord(w store.WrittenTo, when func(time.Time) string) (string, uint64) {
+	switch w.State {
+	case "":
+		return "", 0
+	case store.WrittenSent:
+		return when(w.At), w.Message
+	case store.WrittenFailed:
+		return "not sent", w.Message
+	}
+
+	return "on its way", w.Message
+}
+
 // waitRow is one address as the operators' page shows it.
 func (h *Handlers) waitRow(r store.WaitlistRow) waitRowView {
 	f, _ := FeatureOf(r.Feature)
-	v := waitRowView{ID: r.ID, Email: r.Email, Feature: f.Name, Source: r.Source, Service: r.Service, Asks: r.Asks, Joined: r.CreatedAt.UTC().Format(auditLayout)}
+	v := waitRowView{ID: r.ID, Email: r.Email, Feature: f.Name, Source: r.Source, Service: r.Service, Asks: r.Asks, News: r.News, Joined: r.CreatedAt.UTC().Format(auditLayout)}
 
 	// A row stored under an alias (an app that is now a name of its
 	// provider) is shown as the service it stands for. A service the
@@ -882,10 +934,15 @@ func (h *Handlers) AdminWaitlistExport(ctx *gofr.Context) (any, error) {
 		return nil, httpx.BadRequest("That is not a feature with a waitlist.")
 	}
 
+	wrote, err := h.Outbox.repo.WrittenToList(ctx, f.Key)
+	if err != nil {
+		return nil, err
+	}
+
 	var buf bytes.Buffer
 
 	w := csv.NewWriter(&buf)
-	_ = w.Write([]string{"email", "joined_utc", "service", "from_page", "times_asked", "emailed_utc"})
+	_ = w.Write([]string{"email", "joined_utc", "service", "from_page", "times_asked", "emailed_utc", "written_utc", "news"})
 
 	for before := uint64(0); ; {
 		rows, more, err := h.d.Store.WaitlistList(ctx, f.Key, before, waitlistPage)
@@ -895,7 +952,13 @@ func (h *Handlers) AdminWaitlistExport(ctx *gofr.Context) (any, error) {
 
 		for _, r := range rows {
 			v := h.waitRow(r)
-			_ = w.Write([]string{cell(v.Email), v.Joined, cell(v.Service), cell(v.Source), strconv.FormatUint(uint64(v.Asks), 10), v.Notified})
+			v.Wrote, _ = wroteWord(wrote[r.Email], func(t time.Time) string { return t.UTC().Format(auditLayout) })
+			news := "no"
+			if v.News {
+				news = "yes"
+			}
+
+			_ = w.Write([]string{cell(v.Email), v.Joined, cell(v.Service), cell(v.Source), strconv.FormatUint(uint64(v.Asks), 10), v.Notified, v.Wrote, news})
 		}
 
 		if !more || len(rows) == 0 {

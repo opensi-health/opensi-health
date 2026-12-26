@@ -478,7 +478,7 @@ func TestFreeProAndTheWaitlist(t *testing.T) {
 	r := newFreeRig(t)
 
 	for _, e := range []string{"ada@example.com", "bob@example.com"} {
-		if err := r.repo.InsertWaitlist(t.Context(), e, FeaturePlanPro, "/pricing", "", r.clk.now()); err != nil {
+		if err := r.repo.InsertWaitlist(t.Context(), e, FeaturePlanPro, "/pricing", "", true, r.clk.now()); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -545,7 +545,7 @@ func TestWaitlistPageOffersFreePro(t *testing.T) {
 	r := newLaunchRig(t, func(d *Deps) { d.Billing, d.FreeProLimit = BillingConfig{}, 5 })
 
 	for _, e := range []string{"ada@example.com", "bob@example.com"} {
-		if err := r.repo.InsertWaitlist(t.Context(), e, FeaturePlanPro, "/pricing", "", r.clk.now()); err != nil {
+		if err := r.repo.InsertWaitlist(t.Context(), e, FeaturePlanPro, "/pricing", "", true, r.clk.now()); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -566,8 +566,8 @@ func TestWaitlistPageOffersFreePro(t *testing.T) {
 		t.Error("the list does not say who has it, or offers it to them again")
 	}
 
-	if strings.Contains(page, "mailto:?bcc=ada") || !strings.Contains(page, "mailto:?bcc=bob") {
-		t.Error("“Email them” goes to somebody who has Pro for free")
+	if strings.Contains(page, "list=plan_pro&amp;to=1") || !strings.Contains(page, "list=plan_pro&amp;to=2") {
+		t.Error("the list offers to write to somebody who has Pro for free")
 	}
 }
 

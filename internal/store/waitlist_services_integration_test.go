@@ -29,16 +29,16 @@ func TestWaitlistKeepsEachServiceAPersonAskedForOnRealMySQL(t *testing.T) {
 	}
 
 	for i, j := range joins {
-		if err := st.InsertWaitlist(ctx, who, "alerts", j.source, j.service, now.Add(time.Duration(i)*time.Minute)); err != nil {
+		if err := st.InsertWaitlist(ctx, who, "alerts", j.source, j.service, true, now.Add(time.Duration(i)*time.Minute)); err != nil {
 			t.Fatal(err)
 		}
 	}
 
-	if err := st.InsertWaitlist(ctx, "other@company.com", "alerts", "/", "", now); err != nil {
+	if err := st.InsertWaitlist(ctx, "other@company.com", "alerts", "/", "", true, now); err != nil {
 		t.Fatal(err)
 	}
 
-	if err := st.InsertWaitlist(ctx, who, "signin", "/", "", now); err != nil {
+	if err := st.InsertWaitlist(ctx, who, "signin", "/", "", true, now); err != nil {
 		t.Fatal(err)
 	}
 
@@ -118,7 +118,7 @@ func TestWaitlistKeepsEachServiceAPersonAskedForOnRealMySQL(t *testing.T) {
 	}
 
 	// A provider named after the notice went out starts no second notice.
-	if err := st.InsertWaitlist(ctx, who, "alerts", "/status/{id}", "cursor", now.Add(time.Hour)); err != nil {
+	if err := st.InsertWaitlist(ctx, who, "alerts", "/status/{id}", "cursor", true, now.Add(time.Hour)); err != nil {
 		t.Fatal(err)
 	}
 

@@ -69,7 +69,6 @@ func TestTheRankingNamesTheAPI(t *testing.T) {
 		t.Fatal("the fixture has no service whose API has a name of its own: the test proves nothing")
 	}
 
-	// The cards under the ranking are of services, and keep their names.
 	ranking, _, _ := strings.Cut(mainOf(t, do(t, w.fastest, in{}).body), "Measured by us")
 	mustHave(t, "the ranking", ranking, ">"+v.Def.CallsName()+"</a>")
 
@@ -97,6 +96,12 @@ func TestAComparisonIsOfWhatWeCall(t *testing.T) {
 	v.Measured = status.NoData
 	if got := compared(v); got.Def.Name != "Gemini API" || got.Status != status.NoData {
 		t.Errorf("with no fresh call it is %q, %v", got.Def.Name, got.Status)
+	}
+
+	// The app's own tile says what our calls reach.
+	v.Source, v.Status = engine.SourceMeasured, status.Operational
+	if got := sourceLine(v); got != "measured with real calls to the Gemini API" {
+		t.Errorf("under the app's name the source reads %q", got)
 	}
 
 	// The model we call is the API's too.

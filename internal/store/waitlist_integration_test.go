@@ -47,6 +47,7 @@ func TestWaitlistMigrationOnRealMySQL(t *testing.T) {
 	want := map[string]string{
 		"id": "bigint unsigned", "email": "varchar(255)", "feature": "varchar(24)", "source": "varchar(64)", "service": "varchar(64)",
 		"asks": "int unsigned", "created_at": "datetime(3)", "claimed_at": "datetime(3)", "notified_at": "datetime(3)",
+		"news_ok": "tinyint(1)",
 	}
 	if len(cols) != len(want) {
 		t.Fatalf("waitlist has columns %v, want exactly %v", cols, want)
@@ -86,18 +87,18 @@ func TestWaitlistInsertCountsAndPagingOnRealMySQL(t *testing.T) {
 			feature = "plan_pro"
 		}
 
-		if err := s.InsertWaitlist(ctx, fmt.Sprintf("p%03d@example.com", i), feature, "/pricing", "", now.Add(time.Duration(i)*time.Second)); err != nil {
+		if err := s.InsertWaitlist(ctx, fmt.Sprintf("p%03d@example.com", i), feature, "/pricing", "", true, now.Add(time.Duration(i)*time.Second)); err != nil {
 			t.Fatal(err)
 		}
 	}
 
 	// The same pair again: no error, no second row. The same address for
 	// another feature is a row of its own.
-	if err := s.InsertWaitlist(ctx, "p001@example.com", "signin", "/signin", "", now); err != nil {
+	if err := s.InsertWaitlist(ctx, "p001@example.com", "signin", "/signin", "", true, now); err != nil {
 		t.Fatalf("a repeat was an error: %v", err)
 	}
 
-	if err := s.InsertWaitlist(ctx, "p001@example.com", "alerts", "/status/{id}", "openai", now); err != nil {
+	if err := s.InsertWaitlist(ctx, "p001@example.com", "alerts", "/status/{id}", "openai", true, now); err != nil {
 		t.Fatal(err)
 	}
 
@@ -115,7 +116,7 @@ func TestWaitlistInsertCountsAndPagingOnRealMySQL(t *testing.T) {
 	// service has a row of its own. Before 20261008120002 the second was
 	// dropped, and a person who asked about Anthropic was on record for
 	// OpenAI only.
-	if err := s.InsertWaitlist(ctx, "p001@example.com", "alerts", "/status/{id}", "anthropic", now); err != nil {
+	if err := s.InsertWaitlist(ctx, "p001@example.com", "alerts", "/status/{id}", "anthropic", true, now); err != nil {
 		t.Fatalf("a join for a second service was an error: %v", err)
 	}
 
@@ -201,7 +202,7 @@ func TestWaitlistClaimIsWonOnceOnRealMySQL(t *testing.T) {
 	ctx := context.Background()
 	now := time.Date(2026, 10, 6, 9, 0, 0, 0, time.UTC)
 
-	if err := s.InsertWaitlist(ctx, "ada@example.com", "signin", "/signin", "", now); err != nil {
+	if err := s.InsertWaitlist(ctx, "ada@example.com", "signin", "/signin", "", true, now); err != nil {
 		t.Fatal(err)
 	}
 

@@ -599,6 +599,10 @@ or neither.
 emails a day, and only where mail is sent (`RESEND_API_KEY`). Answer such an
 email and it goes to the visitor. All of it is on `/admin/issues`.
 
+Operators can also answer from there, and write to people on a waitlist, on
+`/admin/write`. Those emails leave from `EMAIL_FROM`, and what people answer
+goes to `CONTACT_EMAIL`. Nothing is sent from that page while it is empty.
+
 Set `HOSTED_BY` to the company that hosts the instance (for example
 "ZopCloud"). The privacy page then names it, beside the email service when
 mail is sent (Resend).
@@ -628,6 +632,13 @@ Test mode is for operators on `ADMIN_EMAILS` only: they can buy Pro with a test
 card at `/app/billing/checkout?provider=dodo&plan=pro` (add `&period=year` for
 the yearly plan) while visitors still read that checkout is not open. With
 `DODO_MODE=live` checkout opens to everyone.
+
+One company at a time can pay for a lit sign with its logo in the city on the
+home page, at `/sponsor`. It is there once `DODO_PRODUCT_SPONSOR` names a
+one-time product at Dodo Payments with "Pay what you want" on, tax not included,
+and the webhook also sends `payment.succeeded`, `refund.succeeded` and
+`refund.failed`. An operator looks at each ask on `/admin/sponsors`, where the
+prices, the refunds and the switch for all of it are too.
 
 ### Launch day
 

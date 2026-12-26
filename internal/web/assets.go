@@ -384,6 +384,10 @@ func (w *Web) pagePaths(s *engine.Snapshot) []string {
 		out = append(out, "/watch")
 	}
 
+	if w.Sponsors != nil && w.Sponsors(false).Open {
+		out = append(out, "/sponsor")
+	}
+
 	// The refund policy is a page only where something is sold.
 	if w.Selling() {
 		out = append(out, "/refund")

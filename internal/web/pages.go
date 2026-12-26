@@ -2621,7 +2621,7 @@ func (w *Web) static_(name string) gofr.Handler {
 			p.D = map[string]any{
 				"Plans": selfServe(plans), "AllPlans": plans, "Enterprise": contactPlan(plans), "Profile": asCalled(p.S, b.Cost.Active()), "ProfileName": b.Cost.Cost.Profile, "Heading": t[0], "Lead": t[2],
 				"FAQ": faq, "F": w.facts(b, p.S), "Analytics": w.PostHogKey != "", "SiteAnalytics": w.ahrefsKey() != "", "GoogleAnalytics": w.googleTagID() != "", "Consent": w.setsCookies(), "AnalyticsProxied": w.PostHogProxy != "", "Crowd": b.Cost.Flags.Crowd,
-				"HostedBy": w.HostedBy, "MailVia": w.MailVia, "LettersMailed": w.IssueMailbox != "", "Updated": legalUpdated,
+				"HostedBy": w.HostedBy, "MailVia": w.MailVia, "LettersMailed": w.IssueMailbox != "", "Writes": w.ContactEmail != "" && p.Can(account.FeatureWeeklyEmail), "Updated": legalUpdated,
 				"Today": w.whatWeDo(p.S), "Calls": calledCount(p.S, b.Cost), "Reached": reachedAny(p.S),
 				"Sold": soldPlans(quote), "OfferTerms": quote.OfferTerms, "OfferGone": gone, "TrialDays": account.TrialDays,
 			}

@@ -119,6 +119,8 @@ var page = template.Must(template.New("layout").Funcs(template.FuncMap{
 	// css lets a chip's colour, which is one of the fixed values above, into
 	// a style attribute.
 	"css": func(s string) template.CSS { return template.CSS(s) },
+	// lines keeps the line ends that a person typed inside a paragraph.
+	"lines": func(s string) []string { return strings.Split(s, "\n") },
 }).Parse(layout))
 
 // HTML is the email as a whole HTML document.

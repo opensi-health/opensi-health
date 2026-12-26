@@ -112,9 +112,11 @@
 {{template "sidenav" dict "Href" "/admin/config" "Label" "Config" "Icon" "sliders" "On" (eq $s "admin-config")}}
 {{if .Issues}}{{template "sidenav" dict "Href" "/admin/issues" "Label" "Messages" "Icon" "flag" "On" (eq $s "admin-issues")}}
 {{end}}{{template "sidenav" dict "Href" "/admin/waitlist" "Label" "Waitlist" "Icon" "list" "On" (eq $s "admin-waitlist")}}
+{{template "sidenav" dict "Href" "/admin/write" "Label" "Emails" "Icon" "send" "On" (eq $s "admin-write")}}
 {{template "sidenav" dict "Href" "/admin/free-pro" "Label" "Free Pro" "Icon" "gift" "On" (eq $s "admin-free-pro")}}
 {{template "sidenav" dict "Href" "/admin/offers" "Label" "Offers" "Icon" "tag" "On" (eq $s "admin-offers")}}
-{{template "sidenav" dict "Href" "/admin/owners" "Label" "Corrections" "Icon" "flag" "On" (eq $s "admin-owners")}}
+{{if .HasSponsors}}{{template "sidenav" dict "Href" "/admin/sponsors" "Label" "Sponsors" "Icon" "gauge" "On" (eq $s "admin-sponsors")}}
+{{end}}{{template "sidenav" dict "Href" "/admin/owners" "Label" "Corrections" "Icon" "flag" "On" (eq $s "admin-owners")}}
 {{template "sidenav" dict "Href" "/admin/audit" "Label" "Audit log" "Icon" "shield" "On" (eq $s "admin-audit")}}
 {{template "sidenav" dict "Href" "/admin/digest" "Label" "Weekly email" "Icon" "mail" "On" (eq $s "admin-digest")}}
 {{if .Sites}}{{template "sidenav" dict "Href" "/admin/sites" "Label" "Sites" "Icon" "search" "On" (eq $s "admin-sites")}}{{end}}

@@ -40,7 +40,7 @@ type digestKey struct {
 
 var errStorage = errors.New("database is down")
 
-func (f *fakeRepo) InsertWaitlist(_ context.Context, email, feature, source, service string, now time.Time) error {
+func (f *fakeRepo) InsertWaitlist(_ context.Context, email, feature, source, service string, news bool, now time.Time) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 
@@ -50,13 +50,15 @@ func (f *fakeRepo) InsertWaitlist(_ context.Context, email, feature, source, ser
 
 	for _, r := range f.launch.rows {
 		if r.Email == email && r.Feature == feature {
+			r.News = r.News || news
+
 			return nil
 		}
 	}
 
 	f.launch.nextRow++
 	f.launch.rows = append(f.launch.rows, &store.WaitlistRow{
-		ID: f.launch.nextRow, Email: email, Feature: feature, Source: source, Service: service, CreatedAt: now,
+		ID: f.launch.nextRow, Email: email, Feature: feature, Source: source, Service: service, CreatedAt: now, News: news,
 	})
 
 	return nil

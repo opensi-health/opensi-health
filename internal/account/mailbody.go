@@ -148,14 +148,28 @@ func waitlistAction(path string) string {
 	}
 }
 
-// waitlistMail is the one email a waitlist row gets when its feature is live.
-func waitlistMail(to string, f Feature, link string) Message {
-	why := "You asked us to tell you when this was ready. This is the only email the waitlist sends."
+// onlyEmail is true where no link to leave with can be made: nothing else is
+// ever sent to the list then.
+const onlyEmail = " This is the only email the waitlist sends."
+
+// waitlistMail is the email a waitlist row gets when its feature is live. leave
+// is the link that takes the address off the list, or "".
+func waitlistMail(to string, f Feature, link, leave string) Message {
+	why := "You asked us to tell you when this was ready."
+	text := f.Ready + "\n\n" + link + "\n\n" + why
+
+	if leave != "" {
+		text += "\n" + leaveLabel + ": " + leave + "\n"
+	} else {
+		why += onlyEmail
+		text += onlyEmail + "\n"
+	}
 
 	return Message{
-		To:      to,
-		Subject: f.Subject,
-		Text:    f.Ready + "\n\n" + link + "\n\n" + why + "\n",
+		To:          to,
+		Subject:     f.Subject,
+		Text:        text,
+		Unsubscribe: leave,
 		HTML: mailtpl.Part(mailtpl.Email{
 			Preheader: f.Ready,
 			Chip:      mailtpl.Chip{Label: "Now live", Slug: "operational"},
@@ -163,6 +177,7 @@ func waitlistMail(to string, f Feature, link string) Message {
 			Lead:      []string{f.Ready},
 			Button:    mailtpl.Link{Label: waitlistAction(f.Path), URL: link},
 			Why:       why,
+			Manage:    mailtpl.Link{Label: leaveLabel, URL: leave},
 		}),
 	}
 }

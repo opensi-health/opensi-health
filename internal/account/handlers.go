@@ -180,6 +180,7 @@ type Repo interface {
 	NewsletterRepo
 	TeamRepo
 	WaitlistRepo
+	WriteRepo
 	DigestRepo
 	ProfileRepo
 	AppRepo
@@ -261,6 +262,8 @@ type Deps struct {
 	ResendAPIKey string
 	Dev          bool // MODE=dev: the sign-in link is written to the log
 	EmailFrom    string
+	// ContactEmail is where answers to our emails go (CONTACT_EMAIL), or "".
+	ContactEmail string
 	AdminEmails  []string
 	// FreeProLimit is how many accounts can have Pro for free at a time
 	// (FREE_PRO_LIMIT).
@@ -303,6 +306,7 @@ func ConfigFrom(cfg Getter, log Logger) Deps {
 		ResendAPIKey:       cfg.Get("RESEND_API_KEY"),
 		Dev:                cfg.Get("MODE") == "dev",
 		EmailFrom:          cfg.Get("EMAIL_FROM"),
+		ContactEmail:       cfg.Get("CONTACT_EMAIL"),
 		WeeklyAt:           weeklyAt(cfg.Get("WEEKLY_EMAIL_AT"), log),
 		Billing: BillingConfig{
 			StripeSecretKey: cfg.Get("STRIPE_SECRET_KEY"), StripeWebhookSecret: cfg.Get("STRIPE_WEBHOOK_SECRET"),
@@ -313,6 +317,7 @@ func ConfigFrom(cfg Getter, log Logger) Deps {
 			DodoAPIKey: cfg.Get("DODO_API_KEY"), DodoWebhookSecret: cfg.Get("DODO_WEBHOOK_SECRET"),
 			DodoMode:              strings.TrimSpace(cfg.Get("DODO_MODE")),
 			DodoProductProMonthly: cfg.Get("DODO_PRODUCT_PRO_MONTHLY"), DodoProductProYearly: cfg.Get("DODO_PRODUCT_PRO_YEARLY"),
+			DodoProductSponsor: strings.TrimSpace(cfg.Get("DODO_PRODUCT_SPONSOR")),
 		},
 	}
 
@@ -398,6 +403,7 @@ type Handlers struct {
 	Newsletter *Newsletter
 	Mailer     Mailer
 	Waitlist   *Waitlist
+	Outbox     *Outbox
 	FreePros   *FreePros
 	Offers     *Offers
 	Digest     *Digest
@@ -523,6 +529,8 @@ func NewHandlers(d Deps) *Handlers {
 
 	h.Waitlist = NewWaitlist(d.Store, d.Mailer, h.Newsletter, caps, d.BaseURL, d.Now, d.Logger)
 	h.Waitlist.services, h.Waitlist.serviceList, h.Waitlist.unwatched = d.Services, d.ServiceList, d.Unwatched
+	h.Waitlist.secret = d.SessionSecret
+	h.Outbox = NewOutbox(d, caps)
 	h.Digest = NewDigest(d.Store, d.Mailer, h.Newsletter, caps, d.BaseURL, d.WeeklyAt, d.Digest, d.Now, d.Logger)
 
 	return h
@@ -614,6 +622,8 @@ func (h *Handlers) Register(app *gofr.App) {
 	app.GET("/admin/audit", h.AdminAudit)
 	app.GET("/admin/waitlist", h.AdminWaitlist)
 	app.GET("/admin/waitlist/export", h.AdminWaitlistExport)
+	app.GET(writePath, h.AdminWrite)
+	app.POST(writePath, h.AdminWritePost)
 	app.GET("/admin/digest", h.AdminDigest)
 	app.GET(freeProPath, h.AdminFreePro)
 	app.POST(freeProPath, h.AdminFreeProPost)
@@ -624,6 +634,8 @@ func (h *Handlers) Register(app *gofr.App) {
 	// connected yet.
 	app.GET("/waitlist", h.WaitlistPage)
 	app.POST("/waitlist", h.WaitlistJoin)
+	app.GET(leavePath, h.WaitlistLeavePage)
+	app.POST(leavePath, h.WaitlistLeave)
 	app.POST("/app/waitlist", h.AppWaitlistJoin)
 
 	app.POST("/webhooks/stripe", h.StripeWebhook)
@@ -1456,7 +1468,7 @@ var notices = map[string]string{
 	"link_sent":         "Link sent. Your alerts go where they went until you open it and confirm.",
 	"link_cancelled":    "Cancelled. The link we sent no longer works.",
 	"alert_reset":       "Your email alerts go to your sign-in address again.",
-	"waitlist_joined":   "You’re on the list. We’ll email you once when it’s ready.",
+	"waitlist_joined":   "You’re on the list. We’ll email you when it’s ready.",
 }
 
 type alertView struct {
@@ -3269,7 +3281,7 @@ func (h *Handlers) NewsletterSubscribe(ctx *gofr.Context) (any, error) {
 
 		f, _ := FeatureOf(FeatureWeeklyEmail)
 
-		return h.message(ctx, nil, f.Soon, thanks(f), nil)
+		return h.message(ctx, nil, f.Soon, h.caps.thanks(f), nil)
 	}
 
 	if err := h.Newsletter.Subscribe(ctx, ex.Form.Get("email"), ex.IP); err != nil {

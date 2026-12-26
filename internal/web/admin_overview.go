@@ -164,6 +164,16 @@ func workNeeds(w store.OperatorWork) []need {
 			Text: "Sent by people who showed that the service is theirs.", Href: "/admin/owners", Action: "Answer"})
 	}
 
+	if n := w.SponsorAsks; n > 0 {
+		out = append(out, need{Pill: "Sponsor", Tone: "degraded", Title: Count(n, "company", "companies") + " asking to sponsor the city",
+			Text: "Look at the logo and the website. They pay only after your yes.", Href: "/admin/sponsors", Action: "Answer"})
+	}
+
+	if n := w.SponsorOwed; n > 0 {
+		out = append(out, need{Pill: "Refund", Tone: "major", Title: Count(n, "refund", "refunds") + " to a sponsor to send",
+			Text: "Nothing is sent by itself. Dodo Payments takes a refund for 30 days after the payment.", Href: "/admin/sponsors#refunds", Action: "Open"})
+	}
+
 	if line, n := byPlace(w.AlertsFailed); n > 0 {
 		text := "In the last 24 hours, by place: " + line + "."
 		if w.AlertsFailed["email"] > 0 {
@@ -178,6 +188,11 @@ func workNeeds(w store.OperatorWork) []need {
 	if n := w.AlertsCapped; n > 0 {
 		out = append(out, need{Pill: "Alerts", Tone: "major", Title: Count(n, "alert email", "alert emails") + " left out by the day’s limit",
 			Text: "The site’s emails for the last day were used up, so these people were not told by email."})
+	}
+
+	if n := w.WrittenFailed; n > 0 {
+		out = append(out, need{Pill: "Emails", Tone: "degraded", Title: Count(n, "email", "emails") + " from you did not arrive",
+			Text: "Or we can’t tell whether they did. Written in the last two weeks; each one says why.", Href: "/admin/write", Action: "Open"})
 	}
 
 	return out

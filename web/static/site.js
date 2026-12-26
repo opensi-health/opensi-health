@@ -322,6 +322,29 @@ document.querySelectorAll('.combo').forEach(function (box) {
     show();
   })();
 
+  /* Who an email from Admin goes to: tick everybody, those not emailed yet, or
+     nobody. Without this each box works as it is. */
+  (function () {
+    var tools = document.querySelector('[data-ticks]');
+    if (!tools) return;
+    var says = tools.querySelector('[data-ticked]');
+    var boxes = Array.prototype.slice.call(document.querySelectorAll('#people input[type=checkbox]'));
+    function show() {
+      says.textContent = boxes.filter(function (b) { return b.checked; }).length + ' of ' + boxes.length + ' picked';
+    }
+    tools.addEventListener('click', function (e) {
+      var bt = e.target.closest('[data-tick]');
+      if (!bt) return;
+      var what = bt.getAttribute('data-tick');
+      boxes.forEach(function (b) { b.checked = what === 'all' || what === 'fresh' && b.hasAttribute('data-fresh'); });
+      show();
+    });
+    boxes.forEach(function (b) { b.addEventListener('change', show); });
+    window.addEventListener('pageshow', show);
+    tools.hidden = false;
+    show();
+  })();
+
   /* The alert picker: search, category, select all, and the Free plan's limit
      kept as you pick. The server checks the limit as well. */
   var form = document.getElementById('alert-form');

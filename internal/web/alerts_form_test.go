@@ -48,7 +48,7 @@ func TestServicePagesAskForAnAlertAddress(t *testing.T) {
 		bar = bar[:strings.Index(bar, "</form>")]
 
 		for _, want := range []string{
-			"Alerts aren’t live yet. Leave your email and we’ll send one message when they start.",
+			"Alerts aren’t live yet. Leave your email and we’ll email you when they start.",
 			`hx-preserve="true"`, `method="post" action="/waitlist"`, `hx-post="/waitlist"`, `hx-swap="outerHTML"`, `hx-target="this"`, `hx-select="unset"`,
 			`<input type="hidden" name="feature" value="alerts">`, `<input type="hidden" name="source" value="` + path + `">`,
 			`<input type="hidden" name="service" value="openai">`, `name="email" type="email" required`,

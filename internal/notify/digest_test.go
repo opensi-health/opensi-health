@@ -308,3 +308,68 @@ func TestN5CopiesOfMessagesLeaveTheReserve(t *testing.T) {
 		t.Error("an alert to a paying team was refused")
 	}
 }
+
+// What the page for operators says is left today is what a press then gets, of
+// each of the two shares.
+func TestN8WhatThePageSaysIsLeftIsWhatIsTaken(t *testing.T) {
+	ctx := context.Background()
+
+	for _, tc := range []struct{ cap, used int }{{0, 0}, {0, 40}, {0, 69}, {20, 0}, {20, 12}, {2, 0}, {1, 0}} {
+		for _, list := range []bool{true, false} {
+			r := newRig(t)
+			r.d.o.EmailCap = tc.cap
+
+			for range tc.used {
+				r.d.takeEmail(ctx, forPaid)
+			}
+
+			take := r.d.TakeLetter
+			if list {
+				take = r.d.TakeWritten
+			}
+
+			said, got := r.d.EmailsLeft(ctx, list), 0
+			for ; got < 200; got++ {
+				if _, ok := take(ctx); !ok {
+					break
+				}
+			}
+
+			if said != got || r.d.EmailsLeft(ctx, list) != 0 {
+				t.Errorf("cap %d, %d used, list %v: %d left, but %d were given", tc.cap, tc.used, list, said, got)
+			}
+		}
+	}
+
+	// However much is written to a list, the weekly email keeps its part, and
+	// one that is given back can be taken again.
+	r := newRig(t)
+	r.d.o.EmailCap = 40
+
+	var back func()
+
+	for {
+		b, ok := r.d.TakeWritten(ctx)
+		if !ok {
+			break
+		}
+
+		back = b
+	}
+
+	if back(); r.d.EmailsLeft(ctx, true) != 1 || r.d.WrittenDay(ctx) != 10 {
+		t.Errorf("one given back: %d left of %d", r.d.EmailsLeft(ctx, true), r.d.WrittenDay(ctx))
+	}
+
+	for i := range 11 {
+		if _, ok := r.d.TakeWeekly(ctx); !ok {
+			t.Fatalf("the weekly email got %d", i)
+		}
+	}
+
+	r.d.o.EmailCap = -1
+
+	if n := r.d.EmailsLeft(ctx, true); n != -1 {
+		t.Errorf("without a cap %d are left", n)
+	}
+}

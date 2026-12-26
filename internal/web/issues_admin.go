@@ -46,9 +46,11 @@ type issueRow struct {
 	Short string
 	// PageLink is set when the page is a path of this site.
 	PageLink string
-	Reply    string
 	// Waits is set while somebody is to be answered.
 	Waits bool
+	// Reply is the page that an answer is written on, and Answer the one that
+	// was written there: its page, and how it stands where it has not gone.
+	Reply, Answer, Stands string
 }
 
 // issueShort is how much of a long report shows before it is opened.
@@ -75,11 +77,28 @@ func issueRowOf(i store.Issue) issueRow {
 
 	r.Waits = i.Direct && i.Email != "" && i.Closed.IsZero()
 
-	if i.Email != "" {
-		r.Reply = "mailto:" + url.PathEscape(i.Email) + "?subject=" + url.PathEscape("Your message to OpenSI Health")
+	if i.Email != "" && i.Answered.IsZero() {
+		r.Reply = writeURL("issue", i.ID)
 	}
 
 	return r
+}
+
+// writeURL is an address of the page that operators write emails on.
+func writeURL(key string, id uint64) string {
+	return "/admin/write?" + key + "=" + strconv.FormatUint(id, 10)
+}
+
+// answered adds how the answer to a report stands.
+func (r *issueRow) answered(to store.WrittenTo) {
+	switch r.Answer = writeURL("id", to.Message); to.State {
+	case store.WrittenSent:
+	case store.WrittenFailed:
+		r.Stands = "Answer not sent"
+	default:
+		// Another one is not taken before this one has gone or failed.
+		r.Reply, r.Stands = "", "Answer on its way"
+	}
 }
 
 // issueQuery is the list's filter and page, as its address holds them. A
@@ -191,9 +210,26 @@ func (w *Web) adminIssues(ctx *gofr.Context) (any, error) {
 		data["Error"] = "The messages could not be read just now. Try again in a minute."
 	}
 
+	ids := make([]uint64, len(rows))
+	for i := range rows {
+		ids[i] = rows[i].ID
+	}
+
+	// Without them the list still says what was written and who is answered.
+	answers, err := w.Issues.AnswersTo(ctx, ids)
+	if err != nil {
+		ctx.Logger.Errorf("admin: the answers to reports: %v", err)
+	}
+
 	views := make([]issueRow, 0, len(rows))
+
 	for _, i := range rows {
-		views = append(views, issueRowOf(i))
+		r := issueRowOf(i)
+		if to, ok := answers[i.ID]; ok {
+			r.answered(to)
+		}
+
+		views = append(views, r)
 	}
 
 	data["Rows"] = views

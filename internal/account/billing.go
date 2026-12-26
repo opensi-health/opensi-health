@@ -62,6 +62,9 @@ type BillingConfig struct {
 	DodoMode              string // test or live
 	DodoProductProMonthly string
 	DodoProductProYearly  string
+	// DodoProductSponsor is a product paid once, whose price the checkout
+	// names: the sponsor's sign. Without it the site sells none.
+	DodoProductSponsor string
 }
 
 // BillingRepo is the storage billing needs. *store.Store implements it.
@@ -98,6 +101,9 @@ type Billing struct {
 	// asked limits how often Dodo is asked about one team's plan, and unread
 	// holds the next question back after one that failed.
 	asked, unread *httpx.Limiter
+	// single looks first at an event about a payment or a refund that is no
+	// subscription's. It is false when the event is none of its own.
+	single func(ctx context.Context, payload []byte) (bool, error)
 
 	// prices maps provider -> plan -> the provider's price or plan ID, and
 	// plans is the reverse. They are lookups, not entitlement checks.

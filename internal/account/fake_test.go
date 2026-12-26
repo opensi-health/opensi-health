@@ -42,11 +42,12 @@ type fakeRepo struct {
 	serviceUses map[uint64][]uint32
 	// free is the Pros given for free (freepro_fake_test.go), and seen the
 	// people who have signed in.
-	free   []*store.FreePro
-	offers []*store.Offer
-	floor  [2]int                     // the least that Pro is sold for, a month and a year
-	sold   map[string]store.SoldPrice // by the subscription
-	seen   map[uint64]bool
+	free    []*store.FreePro
+	offers  []*store.Offer
+	written fakeWritten                // write_fake_test.go
+	floor   [2]int                     // the least that Pro is sold for, a month and a year
+	sold    map[string]store.SoldPrice // by the subscription
+	seen    map[uint64]bool
 
 	passwords fakePasswords
 	passkeys  map[string]store.Passkey

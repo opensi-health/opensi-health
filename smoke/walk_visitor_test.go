@@ -86,7 +86,7 @@ func walkVPages(t *testing.T) []walkVPage {
 	add(400, "/auth/magic?token=walk", "/auth/magic/confirm")
 	// So does the link that moves the alert email.
 	add(400, "/alert-email?token=walk", "/alert-email/confirm")
-	add(404, "/walk-no-such-page", "/status/walk-no-such", "/incidents/999999999", "/waitlist?feature=walk",
+	add(404, "/walk-no-such-page", "/status/walk-no-such", "/incidents/999999999", "/waitlist?feature=walk", "/waitlist/leave?token=walk",
 		"/newsletter/confirm?token=walk", "/newsletter/unsubscribe?token=walk", "/owner/stop?token=walk", "/alert-email/stop?token=walk",
 		// A link that manages nothing, and Slack's approval without its keys.
 		"/alerts/manage?token=walk", "/connect/slack", "/connect/slack/callback")
@@ -129,6 +129,8 @@ func walkVRoutes(t *testing.T) (routes []string, families map[string]bool) {
 	known := map[string]bool{
 		"h.Path": true, "k.Path": true, `k.Path+"/{slug}"`: true, "f.Pattern": true, `"/"+s`: true, "path": true,
 		"magicPath": true, "confirmPath": true, "alertEmailPath": true, "alertEmailConfirmPath": true,
+		// The page where operators write, and the way off a waitlist.
+		"writePath": true, "leavePath": true,
 		// The signed-in app's and the operator's pages, and GitHub's redirects.
 		"githubPath": true, "githubCallback": true, "githubManage": true, "freeProPath": true, "offersPath": true, "passkeysPath": true, `passkeysPath+"/new"`: true, "alertStopPath": true, "sec.Path": true, `servicesPath+"/{id}"`: true, `AIPath+"/{app}"`: true, `resourceMeta+mcpPath`: true, "authorizePath": true, "consentPath": true, "startPath": true, "statePath": true, "tellPath": true, `"/"+w.IndexNowKey+".txt"`: true,
 	}
@@ -196,6 +198,10 @@ func walkVRoutes(t *testing.T) (routes []string, families map[string]bool) {
 		routes = append(routes, all(src, c+`\s*=\s*"([^"]+)"`)[0])
 	}
 
+	for _, p := range all(read("account/write.go"), `leavePath = waitlistPath \+ "(/[^"]+)"`) {
+		routes = append(routes, "/waitlist"+p)
+	}
+
 	sort.Strings(routes)
 
 	return routes, families
@@ -216,7 +222,10 @@ func TestWalkVisitorRoutes(t *testing.T) {
 		// Only where SITES_PRIVATE is on, which it is not here.
 		"/watch": true, "/watch/state": true,
 		// Only where SITES_PUBLIC is on, which it is not here.
-		"/add": true, "/add/{host}": true, "/bot": true, "/site/{host}": true, "/site/{host}/owner": true, "/suggest": true, "/track": true}
+		"/add": true, "/add/{host}": true, "/bot": true, "/site/{host}": true, "/site/{host}/owner": true, "/suggest": true, "/track": true,
+		// Only where DODO_PRODUCT_SPONSOR is set, and with an order. The tests of
+		// internal/account open them.
+		"/sponsor": true, "/sponsor/order": true, "/sponsor/pay": true, "/sponsor/logo/{file}": true}
 
 	pages := walkVPages(t)
 	routes, families := walkVRoutes(t)

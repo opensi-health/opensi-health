@@ -57,6 +57,8 @@ func All() map[int64]migration.Migrate {
 		githubRemovalsKey: run(githubRemovals...),
 		alertEmailAtKey:   run(alertEmailAt...),
 		lettersOpenKey:    run(lettersOpen...),
+		writtenKey:        {UP: addWritten},
+		sponsorsKey:       run(sponsors...),
 	}
 }
 

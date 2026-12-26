@@ -333,7 +333,7 @@ complete. They are now always shown, live or as "coming soon".
 | Goal | No hidden link, no dead end and no 400 for a feature that is not connected yet. Every such place says "coming soon" and takes an address, so the owner knows the interest. When the capability arrives the same place is live, with no template or handler change. |
 | Goal | The weekly email is built and sent by this program, through `account.Mailer`. |
 | Out of scope | A new mail transport. The external notification service is connected later, behind `Mailer` (see "The transport seam"). |
-| Out of scope | An HTML mail. A send button for operators. A per-subscriber digest (every subscriber gets the same text, plus their own unsubscribe link). Removing oneself from the waitlist by link. A waitlist export. Changing a capability without a restart. |
+| Out of scope | An HTML mail. A send button for operators. A per-subscriber digest (every subscriber gets the same text, plus their own unsubscribe link). A waitlist export. (Leaving the waitlist by link came with "Writing to people" below.) Changing a capability without a restart. |
 
 ### The capability table (`account.Capabilities`, `internal/account/capabilities.go`)
 
@@ -452,7 +452,7 @@ the "You are subscribed" page; the Free plan's feature line ("Weekly digest",
 | When it runs | Only with `Delivers()` (a real transport, not dev). Otherwise nothing is read, claimed or sent. |
 | One row | `UPDATE … SET claimed_at = ? WHERE id = ? AND claimed_at IS NULL AND notified_at IS NULL`; one row changed means this run owns it. Send. Then `notified_at`. A failed send clears `claimed_at`, and the row is taken again next minute. |
 | Batch | 20 rows read per statement, at most 100 mails a run, 50 ms apart; stops when the process is told to stop. |
-| The mail | Subject "{Feature} is ready on OpenSI Health". One sentence and one link (`/signin`, `/#alerts`, `/pricing`, `/docs/api`, `/app`). It says this is the one mail the waitlist sends. |
+| The mail | Subject "{Feature} is ready on OpenSI Health". One sentence and one link (`/signin`, `/#alerts`, `/pricing`, `/docs/api`, `/app`). It has a link to leave the waitlist; where none can be made it says that this is the one mail the waitlist sends. |
 | `weekly_email` rows | `Newsletter.Invite`: the normal double opt-in confirm mail, without the per-IP limit. An address that already confirmed gets nothing. Then `notified_at`. Nobody is subscribed without pressing the button on the page the link opens. |
 | Crash between claim and mark | The row keeps its claim and is **not** sent again. `/admin` counts such rows as "claimed, not sent". At most one row per running job. | 
 | Dev mode | No notice: the log is not a mailbox. Rows wait for a real transport. |
@@ -490,10 +490,10 @@ the "You are subscribed" page; the Free plan's feature line ("Weekly digest",
 
 | Decision | Why |
 |----------|-----|
-| The privacy page says: the address and the feature are stored, why, that operators read the list, that it is used for one notice and nothing else, and how to be removed. | A claim the code keeps. |
-| Removal is by an operator, and the page says so: "There is no removal form yet". **The about page names no address today**, so no page sends a reader to one: the account paragraph of `/privacy` says what can be removed in the dashboard (`TestPrivacyDoesNotPointAtAnAddressThatIsNotThere`). Since section 13 deleting an account also removes the waitlist rows of its address, and the page says so. | Reported as a gap; no address is invented here. |
+| The privacy page says: the address and the feature are stored, why, that operators read the list, what is sent to it (one notice; news before it only to who joined under words that say so), and how to be removed. | A claim the code keeps. |
+| Removal is by the link in what is mailed to the list, or by an operator (until 2026-12-26 by an operator alone, and still so where no link can be made; the page then says "There is no removal form yet"). **The about page names no address today**, so no page sends a reader to one: the account paragraph of `/privacy` says what can be removed in the dashboard (`TestPrivacyDoesNotPointAtAnAddressThatIsNotThere`). Since section 13 deleting an account also removes the waitlist rows of its address, and the page says so. | Reported as a gap; no address is invented here. |
 | `/admin/waitlist` shows addresses in full. | It is the operator's list. The log masks them (`MaskEmail`) outside dev. |
-| **An address on the waitlist was not confirmed.** Anyone can type someone else's. That person gets exactly one mail at go-live (for `weekly_email`, the confirm mail). | Double opt-in for a list that sends one mail would send that one mail anyway. The per-IP and per-instance limits bound it. |
+| **An address on the waitlist was not confirmed.** Anyone can type someone else's. That person gets a mail at go-live (for `weekly_email`, the confirm mail), before it only what an operator writes to the list, and can leave by a link in each of these but the confirm mail. | Double opt-in for a list that sends about one mail would send that many anyway. The per-IP and per-instance limits bound it. |
 | The request log shows `/waitlist?feature=…` and `?joined=…`. | Neither is a secret or an address. The address travels in the POST body only. |
 
 ### Test plan
@@ -797,3 +797,56 @@ A full price, and for a time a lower one (`/admin/offers`, tables `offers` and
 | The price goes along as metadata and is stored with the subscription | Billing can say what this team pays and until when. After a change between monthly and yearly it is not known, and nothing is said |
 | Turned on in test mode, or against another full price, an offer is not shown | What it takes off is not known to be right |
 | An offer shows only while checkout is open | Nobody could take it |
+
+## Writing to people (2026-12-26)
+
+An operator writes to those on a waitlist, or answers a message, on
+`/admin/write` (tables `written_messages` and `written_mails`,
+`account.Outbox`). It replaces two links that opened the operator's own mail
+app.
+
+| Decision | Why |
+| --- | --- |
+| One email for each person, through the site's own mailer | A link to a mail app put everybody in Bcc of a private mailbox, and nothing on the site said who was written to |
+| Answers go to `CONTACT_EMAIL` with `Reply-To`; nothing is sent while it is empty | The sender's address has no mailbox. An answer that bounces is worse than no email |
+| The press stores the text and an email for each person in one transaction, and sends after | Whatever stops in between, nobody is lost. The minute's mail job carries on |
+| The key at the mail service is made of the text, the email and a round. A new round starts only where the email surely did not go out, or a day after it may have | The service knows a key for 24 hours. A new key for one that arrived is a second email |
+| An email that got no answer is tried again under its key for 23 hours at the most, then it says "Not sure" | After that nobody can tell whether another try is a second email. A person decides |
+| Those to a waitlist come out of the weekly email's half of the day and get at most half of it (17 of 35), answers out of what alerts leave | 100 emails a day is all there is, for sign-ins too. The weekly email has one day to go out, so a long list must not take its share |
+| An error of the mail service itself (5xx) counts as no answer | The gateway in front of it can give up on an email that arrives |
+| What waits can be stopped, and stops by itself when the feature opens | With a long list the rest waits for days, and may be out of date by then |
+| A written email does not use up the notice that a feature is ready | That one was promised, and goes by itself |
+| Somebody with Pro for free is not on the page for the Pro plan, and is left out if they get it before the email goes | It would tell them to buy what they have |
+| Only lists of features that are not open yet can be written to | That is what the operators' page lists. Who waits for a service we do not watch was promised one email and nothing else |
+| The waitlist no longer says "one email and nothing else", but only where a link to leave can be made | It has to be true |
+| Who joined when it did say so keeps that: `waitlist.news_ok` is 0 for them, and `/admin/write` never offers, takes or sends to them. It says how many it leaves out. The notice that a feature is ready goes to them as before | A promise is kept, not passed on to an operator to remember |
+| A join sets `news_ok` only where the words that answer it allow news: not where no link can be made, for a service we do not watch, on the weekly email’s list (one confirmation link and nothing more) or by the one-press button of a signed-in account (“We’ll email you when it’s ready”). Joining again under such words sets it; nothing clears it | The mark is what the person was told. One yes of theirs for a feature counts for it |
+| An answer repeats what the visitor wrote, with no web address that opens, and never what was written about security | The form can be sent with somebody else's address. What they wrote is not made into a link in our name |
+| Plain text, 200 people at a time, no attachment, no open or click tracking of ours | |
+| Texts and whom they went to are kept for a year; earlier they go with the account, the waitlist entry or the message | |
+
+## The sponsor's sign (2026-12-25)
+
+One company at a time pays for a sign with its logo in the city on the home
+page (`/sponsor`, `/admin/sponsors`, tables `sponsor_*`).
+
+| Decision | Why |
+| --- | --- |
+| The sign is in the city and nowhere else, on a dark tower with no windows and no ring, with the word "Sponsor" under it. The code that sells it does not touch the engine | What is paid for must never look like a status, or change one |
+| It takes the place that is left once every other sign, every service with a problem and the visitor's own building have theirs; it moves when one of them needs the room | A sign that hides an outage would cost the page its use |
+| The city is drawn the same without a sponsor, to the last building | Switching it off takes nothing with it |
+| A person looks at each logo before anybody can pay. A company whose status we show cannot buy it | Nobody pays for a no, and no reader has to ask whether we were paid by whom we measure |
+| The logo is decoded and drawn anew as a PNG of 256 pixels, and served from our own address. PNG, JPEG and WebP only, 2 MB and 2048 pixels a side at most | What a stranger sent is never served, an SVG can hold a script, and no visitor's browser asks the sponsor's server for anything |
+| One payment for a fixed number of days, 7 or 30. It never renews | A sign nobody watches should not go on costing. No length is longer than the 30 days in which Dodo takes a refund |
+| The price is ours and goes to Dodo with each checkout; the product there is one that takes any price | A price can change on `/admin/sponsors` without a second product. Dodo has such a price in USD, EUR and GBP only |
+| Before a checkout opens, Dodo is asked what it will charge, and a price that is not ours opens none | A product set up in another way would take the wrong sum |
+| A payment counts only when it is of a checkout that we opened and stored, and once | An event can come twice, and another product's payment is none of ours |
+| Every change of the slot locks the one row of the settings first | Two payments at once are taken one after the other, and the second sees what the first did |
+| A secured week takes the place of a sign that is not secured. Those that wait keep their order and move later | It is what a secured week is for, and the page says so beside the other prices |
+| Days that come free (before a date a secured week moved, or of a sign taken down) go to whoever pays next and fits there. Nobody who waits is moved up | A later date is already what they were told. The rules say a later buyer can get those days |
+| Where days come free, those who wait move up, in the order they stood in, and are emailed the new date. A sign that moves up may then be up sooner than its buyer planned: they can have the money of the days not used | "First paid, first served": the days would otherwise go to whoever pays next, ahead of those who wait |
+| A day that has begun counts as unused, and tax is paid back with it | In doubt the sponsor gets the money |
+| Money goes back only on an operator's press, once. A press with no answer from Dodo is looked up there before another can be made | Two refunds for one press cannot be taken back |
+| Dodo takes a refund for 30 days after a payment. After that the page says to pay it back another way and to record it | The days count from the payment, and somebody who waits pays before their sign goes up |
+| An order's page has no sign-in: whoever has its link sees it. It is not indexed, sends no referrer and is left out of the logs | One payment is no reason for an account |
+| Subscribers without ads do not see it | They pay for that |

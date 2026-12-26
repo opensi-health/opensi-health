@@ -244,7 +244,17 @@ func TestPrivacyPageDescribesTheWaitlist(t *testing.T) {
 
 	for name, caps := range map[string]Capabilities{"nothing": capsNone, "everything": capsPaid} {
 		body := with(t, w, caps, w.static_("privacy"), nil)
-		mustHave(t, name, body, "<strong>Waitlist:</strong>", "the feature you asked about", "one email", "Our operators can read the list")
+		mustHave(t, name, body, "<strong>Waitlist:</strong>", "the feature you asked about", "Our operators can read the list")
+
+		// What it promises is what the server can do: no link to leave with,
+		// no email but the one.
+		says, not := "We use it for one email about that feature", "a link that takes your address off it"
+		if caps.Live(account.FeatureWeeklyEmail) {
+			says, not = not, says
+		}
+
+		mustHave(t, name, body, says)
+		mustLack(t, name, body, not)
 		mustLack(t, name, body, "mailto:")
 	}
 }

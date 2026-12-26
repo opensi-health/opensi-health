@@ -548,9 +548,13 @@ func TestAuditLifecycle(t *testing.T) {
 	// for owners, which TestGivingUpAClaimAsksFirstAndDeletesIt and
 	// TestI161ACorrectionIsAnsweredByAPerson cover, and those of Pro given
 	// for free, which TestFreeProStepsAreInTheAuditLog drives, and those of
-	// offers, which TestOfferStepsAreInTheAuditLog does.
+	// offers, which TestOfferStepsAreInTheAuditLog does, those of
+	// sponsors, which TestSponsorStepsAreInTheAuditLog does, and what
+	// operators write to people, which TestN6WriteToTheWaitlist and
+	// TestN7AnEmailIsNeitherLostNorSentTwice do.
 	elsewhere := []string{ActConfigReload, ActCauseHidden, ActIssuesClosed, ActIssuesOpened, ActIssuesRemoved, ActIssuesAnswer, ActSitesKept, ActSitesRemoved, ActOwnerProved, ActOwnerAsked, ActOwnerDropped, ActOwnerAnswered,
-		ActFreeProGiven, ActFreeProMoved, ActFreeProEnded, ActFreeProMailed, ActOfferSaved, ActOfferOn, ActOfferStopped, ActOfferDeleted, ActOfferFloor}
+		ActFreeProGiven, ActFreeProMoved, ActFreeProEnded, ActFreeProMailed, ActOfferSaved, ActOfferOn, ActOfferStopped, ActOfferDeleted, ActOfferFloor, ActWrote, ActWroteAgain, ActWroteHalt,
+		ActSponsorApproved, ActSponsorRefused, ActSponsorStopped, ActSponsorPrices, ActSponsorSwitched, ActSponsorRefunded, ActSponsorPaidBack}
 
 	seen := map[string]bool{}
 	for _, row := range got {

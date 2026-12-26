@@ -47,6 +47,8 @@ type accounts struct {
 	watched func(teamID, serviceID uint64) bool
 	// owners is "Is this your service?".
 	owners *account.Owners
+	// sponsors is the sponsor's sign.
+	sponsors *account.Sponsors
 	// letters mails what visitors wrote to us.
 	letters *account.Letters
 	// audit is the audit log; nil when it is switched off.
@@ -332,6 +334,7 @@ func (a *accounts) wire(app *gofr.App, s settings, d account.Deps, st *store.Sto
 	a.h = account.NewHandlers(d)
 	a.h.Register(app)
 	a.wireOwners(app, holder)
+	a.wireSponsors(app, holder, site)
 
 	opts := notify.Options{
 		BaseURL: s.baseURL, Logger: app.Logger(), Now: now,
@@ -361,6 +364,10 @@ func (a *accounts) wire(app *gofr.App, s settings, d account.Deps, st *store.Sto
 		a.owners.Budget = a.disp.TakeWeekly
 	}
 
+	if a.sponsors != nil {
+		a.sponsors.Budget = a.disp.TakeLetter
+	}
+
 	a.letters = account.NewLetters(a.h, st, app.Config.Get("CONTACT_EMAIL"), web.IssueKind)
 	a.letters.Budget = a.disp.TakeLetter
 
@@ -376,6 +383,8 @@ func (a *accounts) wire(app *gofr.App, s settings, d account.Deps, st *store.Sto
 		a.h.SetTakeInviteMail(a.disp.TakeSignInMail)
 		a.h.Auth.SetTakeNotice(a.disp.TakeNotice)
 		a.h.Newsletter.Budget = a.disp.TakeWeekly
+		a.h.Outbox.ToList, a.h.Outbox.Answer = a.disp.TakeWritten, a.disp.TakeLetter
+		a.h.Outbox.Left, a.h.Outbox.ADay = a.disp.EmailsLeft, a.disp.WrittenDay
 	}
 
 	a.h.SetStatusAlertAdded(a.alertAdded)
@@ -578,6 +587,8 @@ func openIncident(s *engine.Snapshot, serviceID uint32) (incident.Incident, bool
 }
 
 func (a *accounts) everyMinute(ctx *gofr.Context) {
+	a.loadSponsors(ctx)
+
 	if err := a.h.Keys.Flush(ctx); err != nil {
 		ctx.Logger.Errorf("flush API usage: %v", err)
 	}
@@ -726,8 +737,9 @@ func (a *accounts) freePro(ctx *gofr.Context) {
 	}
 }
 
-// pruneAudit is the part of the daily retention job for the audit log and
-// for Pro given for free.
+// pruneAudit is the part of the daily retention job for the audit log, for Pro
+// given for free, for what operators wrote and for old asks of the sponsor's
+// sign.
 func (a *accounts) pruneAudit(ctx *gofr.Context) {
 	if a.st == nil || a.st.DB == nil {
 		return
@@ -739,7 +751,15 @@ func (a *accounts) pruneAudit(ctx *gofr.Context) {
 		} else if n > 0 {
 			a.log.Infof("removed %d free Pros that were over a year ago", n)
 		}
+
+		if n, err := a.h.Outbox.Prune(ctx); err != nil {
+			a.log.Errorf("prune written emails: %v", err)
+		} else if n > 0 {
+			a.log.Infof("removed %d written emails that were over a year old", n)
+		}
 	}
+
+	a.pruneSponsors(ctx)
 
 	n, err := a.audit.Prune(ctx)
 
@@ -757,7 +777,7 @@ func (a *accounts) boot(ctx *gofr.Context, _ time.Time) {
 	}
 
 	a.loadOwners(ctx)
-
+	a.loadSponsors(ctx)
 }
 
 // visitorFacts is what the privacy page states about cookies, limits and
@@ -848,8 +868,8 @@ func whenBooted(ready *atomic.Bool, run func(*gofr.Context)) gofr.CronFunc {
 }
 
 // mail is the minute job that sends on its own: copies of what
-// visitors wrote to us, the go-live notice of the waitlist and the weekly
-// email. They do nothing unless a mail really leaves
+// visitors wrote to us, what operators wrote, the go-live notice of the
+// waitlist and the weekly email. They do nothing unless a mail really leaves
 // (account.Capabilities.Delivers), are bounded per run, resume at the next
 // minute, and stop when stop is closed.
 func (a *accounts) mail(ctx *gofr.Context, stop <-chan struct{}) {
@@ -863,6 +883,12 @@ func (a *accounts) mail(ctx *gofr.Context, stop <-chan struct{}) {
 		a.log.Infof("messages to us: %d emails sent", n)
 	}
 
+	if n, err := a.h.Outbox.Send(ctx, stop, 0); err != nil {
+		a.log.Errorf("written emails: %v", err)
+	} else if n > 0 {
+		a.log.Infof("written emails: %d sent", n)
+	}
+
 	if n, err := a.h.Waitlist.Notify(ctx, stop); err != nil {
 		a.log.Errorf("waitlist notices: %v", err)
 	} else if n > 0 {
@@ -870,6 +896,7 @@ func (a *accounts) mail(ctx *gofr.Context, stop <-chan struct{}) {
 	}
 
 	a.mailOwners(ctx, stop)
+	a.mailSponsors(ctx, stop)
 
 	if n, err := a.h.Digest.Run(ctx, stop); err != nil {
 		a.log.Errorf("weekly email: %v", err)

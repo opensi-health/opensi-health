@@ -50,7 +50,7 @@ func accountMails() []struct {
 	}{
 		{"signin", signInMail("ada@example.com", signin, "ABC-234"), signin},
 		{"invite", inviteMail("bob@example.com", "ada@example.com", "ada's team", "Sign in with this email address to see it:", "https://health.example/signin"), "https://health.example/signin"},
-		{"waitlist", waitlistMail("ada@example.com", f, "https://health.example/pricing"), "https://health.example/pricing"},
+		{"waitlist", waitlistMail("ada@example.com", f, "https://health.example/pricing", "https://health.example/waitlist/leave?token=1.a"), "https://health.example/pricing"},
 		{"newsletter-confirm", newsletterConfirmMail("ada@example.com", confirm), confirm},
 		{"weekly", Message{To: "ada@example.com", Subject: subject, Text: body + footer(unsub), HTML: DigestHTML(week, "https://health.example", unsub)}, "https://health.example/"},
 	}

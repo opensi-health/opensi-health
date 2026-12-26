@@ -93,7 +93,7 @@ func TestNoticeWaitsForAServiceWeDoNotWatch(t *testing.T) {
 	}
 
 	for email, about := range map[string]string{"ada@example.com": "midjourney", "bo@example.com": "openai", "cy@example.com": ""} {
-		if err := r.repo.InsertWaitlist(context.Background(), email, FeatureAlerts, "/status/{id}", about, r.clk.now()); err != nil {
+		if err := r.repo.InsertWaitlist(context.Background(), email, FeatureAlerts, "/status/{id}", about, true, r.clk.now()); err != nil {
 			t.Fatal(err)
 		}
 	}

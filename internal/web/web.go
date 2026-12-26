@@ -167,6 +167,9 @@ type Deps struct {
 	// its owner has to show ("" for none), and since when somebody has. It
 	// reads memory only. Nil: the feature is off.
 	Owned func(serviceID uint32) (domain string, confirmed time.Time)
+	// Sponsors says what the home page shows of the sponsor's sign, to an
+	// operator or to anybody else. It reads memory only. Nil: the feature is off.
+	Sponsors func(admin bool) SponsorSpot
 	// Issues stores what visitors report at /report-an-issue; nil takes
 	// none, and no page then links to the form. IssuesChanged records in the
 	// audit log that an operator "closed", "opened" or "removed" n of them.
@@ -463,7 +466,8 @@ type Page struct {
 	// header's "Get alerts" carries it to the waitlist.
 	Service string
 
-	owned func(serviceID uint32) (domain string, confirmed time.Time)
+	owned    func(serviceID uint32) (domain string, confirmed time.Time)
+	sponsors func(admin bool) SponsorSpot
 
 	described bool // the WebPage structured data has been added
 	caps      Capabilities
@@ -602,7 +606,7 @@ func (w *Web) page(title, desc, canonical string) *Page {
 		GoogleTagID: w.googleTagID(),
 		Consent:     w.setsCookies(),
 		caps:        w.Caps, Issues: w.Issues != nil, MyServices: w.PrivateChecks != nil,
-		owned:      w.Owned,
+		owned: w.Owned, sponsors: w.Sponsors,
 		PostHogKey: w.PostHogKey, PostHogHost: w.PostHogHost, PostHogAssets: w.PostHogAssets, PostHogUI: w.postHogUI,
 		Track: w.SitesOn(), Sites: w.SitesOn(),
 	}
@@ -919,6 +923,12 @@ func (w *Web) Page(ctx *gofr.Context, name string, data map[string]any) (any, er
 		// The waitlist form is a public page, whoever opens it. Its first
 		// sentence is its description.
 		p.Desc, _ = data["Lead"].(string)
+
+		// The page to leave it from has a link's token in its address.
+		if data["Leave"] != nil {
+			p.Auth = true
+			p.PostHogKey, p.AhrefsKey, p.GoogleTagID, p.Consent = "", "", "", false
+		}
 	case name == "app_connect":
 		// So is setting up alerts without an account. Only its first step
 		// loads the analytics scripts: every later one shows a secret, or has
@@ -948,6 +958,18 @@ func (w *Web) Page(ctx *gofr.Context, name string, data map[string]any) (any, er
 		if p.indexed = data["Address"] == ""; !p.indexed {
 			p.PostHogKey, p.AhrefsKey, p.GoogleTagID, p.Consent = "", "", "", false
 		}
+	case name == "app_sponsor":
+		// A public page. Once the form was sent it holds an address.
+		if p.indexed = data["Error"] == nil && data["Test"] != true; !p.indexed {
+			noStats(p)
+		}
+
+		data["Contact"], data["Seller"] = p.ContactEmail, p.Seller
+	case name == "app_sponsor_order":
+		// Whoever has its link can open it, so nothing sends the link on.
+		noStats(p)
+
+		data["Contact"] = p.ContactEmail
 	case name == "app_consent" || name == "app_connected":
 		// Connecting an app stands on its own too, and one of its pages
 		// holds a code for the app: no script that counts a visit runs here.
@@ -963,7 +985,7 @@ func (w *Web) Page(ctx *gofr.Context, name string, data map[string]any) (any, er
 		p.Section = adminSections[name]
 
 		// Other people's words and addresses are on them.
-		if name == "app_owners_admin" || name == "app_waitlist_admin" || name == "app_free_pro" || name == "app_offers" {
+		if name == "app_owners_admin" || name == "app_waitlist_admin" || name == "app_free_pro" || name == "app_offers" || name == "app_sponsors" || name == "app_write" {
 			noStats(p)
 		}
 	case p.Viewer.SignedIn:
@@ -1165,6 +1187,7 @@ var pageDescs = map[string]string{
 	"app_connected":   "An app and your OpenSI Health account.",
 	"app_watch":       "Type the address of your website or API. We check it and email you when it stops answering. Free, and only you see it.",
 	"app_connect":     "Get told in Slack, Discord or a webhook when a Super Intelligence service has trouble. No account needed.",
+	"app_sponsor":     "One company at a time gets a lit sign with its logo in the 3D city on the home page of OpenSI Health. What it costs, the rules, and how to ask.",
 	"app_owner":       "For the people who run a service listed on OpenSI Health: confirm its page and send corrections.",
 	"app_newsletter":  "Confirm or stop the OpenSI Health weekly email.",
 	"app_dashboard":   "Your OpenSI Health alerts, channels, API keys, checks of your own calls and plan.",
@@ -1179,6 +1202,8 @@ var adminSections = map[string]string{
 	"app_owners_admin":   "admin-owners",
 	"app_free_pro":       "admin-free-pro",
 	"app_offers":         "admin-offers",
+	"app_sponsors":       "admin-sponsors",
+	"app_write":          "admin-write",
 }
 
 var pageNames = map[string]string{

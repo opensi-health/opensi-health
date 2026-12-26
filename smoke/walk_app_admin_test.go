@@ -24,6 +24,7 @@ func walkAAdmin(t *testing.T, v walkAView, session, pass string) {
 		{"spend", "/admin/spend"},
 		{"config", "/admin/config"},
 		{"waitlist", "/admin/waitlist"},
+		{"emails", "/admin/write"},
 		{"free-pro", "/admin/free-pro"},
 		{"offers", "/admin/offers"},
 		{"corrections", "/admin/owners"},

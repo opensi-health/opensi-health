@@ -55,6 +55,7 @@ func newRenderer(t *testing.T) tmplRenderer {
 		"asset":    func(name string) string { return "/static/" + name },
 		"kindName": func(k string) string { return k },
 		"lower":    strings.ToLower,
+		"count":    countWord,
 		"join":     strings.Join,
 		"logo":     func(string) string { return "" },
 		"dict": func(kv ...any) map[string]any {
