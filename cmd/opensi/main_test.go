@@ -859,8 +859,8 @@ func TestTheSiteOverHTTP(t *testing.T) {
 
 	// The catch-all sits in front of the routes GoFr adds for itself at
 	// start-up, so both halves are checked through the real router: a page
-	// that does not exist is the site's 404, and GoFr's own paths, the API
-	// and other methods answer as they did without it.
+	// that does not exist is the site's 404, while GoFr's own paths and
+	// the API keep their own responses.
 	t.Run("a path that is not a route gets the 404 page", func(t *testing.T) {
 		for _, path := range []string{"/no-such-page", "/no/such/page", "/app/no-such-page", "/status/no-such-provider/x/y", "/tools/llm-api/x", "/favicon.icon", "/no-such-page/"} {
 			r := e.get(t, path)
@@ -882,8 +882,19 @@ func TestTheSiteOverHTTP(t *testing.T) {
 			}
 		}
 
-		if r := e.do(t, "POST", "/no-such-page", nil, nil); r.code != 404 || strings.TrimSpace(r.body) != bare {
-			t.Errorf("POST /no-such-page: %d %s", r.code, r.body)
+		// The site's catch-all registers GET for this path. GoFr distinguishes
+		// a method mismatch from a path outside the catch-all.
+		const wrongMethod = `{"error":{"message":"method not allowed"}}`
+		post := e.do(t, "POST", "/no-such-page", nil, nil)
+		if post.code != http.StatusMethodNotAllowed || strings.TrimSpace(post.body) != wrongMethod {
+			t.Errorf("POST /no-such-page: %d %s", post.code, post.body)
+		}
+		if allow := post.header.Get("Allow"); allow != "GET, HEAD, OPTIONS" {
+			t.Errorf("POST /no-such-page: Allow %q, want GET, HEAD, OPTIONS", allow)
+		}
+
+		if r := e.do(t, "POST", "/.well-known/no-such", nil, nil); r.code != http.StatusNotFound || strings.TrimSpace(r.body) != bare {
+			t.Errorf("POST /.well-known/no-such: %d %s", r.code, r.body)
 		}
 
 		for path, want := range map[string]string{
