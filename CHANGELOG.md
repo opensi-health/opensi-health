@@ -5,6 +5,20 @@ first. A new section here, merged to `main`, is a release: CI tags it
 `vX.Y.Z` and pushes the image to `ghcr.io/opensi-health/opensi-health` as
 `:vX.Y.Z` and `:latest`.
 
+## v0.1.42 (2026-12-28)
+
+### Changed
+
+- With GoFr v1.67.0, a request trace shows the path the visitor opened,
+  without the query string. HTTP metrics group requests by route, so
+  different service names share one entry for `/status/{slug}`.
+- Successful health checks and keep-warm requests stay out of traces unless
+  they are part of a sampled trace. A failed health check can still appear
+  even when the server answers 200. MySQL queries stay visible while
+  successful connection resets disappear.
+- A POST to a path covered only by the site's GET fallback now returns
+  405 with the allowed methods. A missing page still returns 404 on GET.
+
 ## v0.1.41 (2026-12-26)
 
 ### Changed
