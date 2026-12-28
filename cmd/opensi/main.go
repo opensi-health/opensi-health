@@ -706,10 +706,16 @@ func serve() {
 	stopping := make(chan os.Signal, 1)
 	signal.Notify(stopping, os.Interrupt, syscall.SIGTERM)
 
-	app.AddCronJob("* * * * *", "last-flush", lastFlush(&parked, stopping, func(ctx *gofr.Context) {
+	app.AddCronJob("* * * * *", "last-flush", lastFlush(&parked, stopping, func(job *gofr.Context) {
 		if st.DB == nil {
 			return
 		}
+
+		// GoFr cancels cron jobs on shutdown, then waits for them before
+		// closing MySQL. Give the final writes their own deadline inside
+		// the default 30-second grace period, keeping the job's trace.
+		ctx, cancel := context.WithTimeout(context.WithoutCancel(job), 20*time.Second)
+		defer cancel()
 
 		if s.sitesPublic {
 			tracked.Flush(ctx)
@@ -722,7 +728,7 @@ func serve() {
 
 		for range 20 {
 			if err := writer.Flush(ctx, end); err != nil {
-				ctx.Logger.Errorf("last flush: %v", err)
+				job.Logger.Errorf("last flush: %v", err)
 
 				return
 			}
