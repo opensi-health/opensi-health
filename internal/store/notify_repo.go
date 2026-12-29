@@ -932,8 +932,8 @@ func (s *Store) WeeklyEmailsSince(ctx context.Context, since time.Time) (int, er
 // AlertEmailsSince counts the emails the site's daily cap covers, sent
 // since a time: each email alert sent on its own, each alert digest (one per
 // channel and send), each weekly email, each email to an owner, each one
-// about what visitors wrote to us, each one that an operator wrote and each
-// one about the sponsor's sign.
+// about what visitors wrote to us, each one that an operator wrote, each one
+// about the sponsor's sign and each one about open appointments.
 func (s *Store) AlertEmailsSince(ctx context.Context, since time.Time) (int, error) {
 	var n int
 
@@ -947,8 +947,9 @@ func (s *Store) AlertEmailsSince(ctx context.Context, since time.Time) (int, err
 		   (SELECT COUNT(*) FROM owner_mails WHERE sent_at >= ?) +
 		   (SELECT COUNT(*) FROM issue_mails WHERE sent_at >= ?) +
 		   (SELECT COUNT(*) FROM written_mails WHERE sent_at >= ?) +
-		   (SELECT COUNT(*) FROM sponsor_mails WHERE taken_at >= ?)`,
-		DeliverySent, T(since), DeliveryDigested, T(since), T(since), T(since), T(since), T(since), T(since)).Scan(&n)
+		   (SELECT COUNT(*) FROM sponsor_mails WHERE taken_at >= ?) +
+		   (SELECT COUNT(DISTINCT user_id, sent_at) FROM human_deliveries WHERE sent_at >= ?)`,
+		DeliverySent, T(since), DeliveryDigested, T(since), T(since), T(since), T(since), T(since), T(since), T(since)).Scan(&n)
 
 	return n, err
 }

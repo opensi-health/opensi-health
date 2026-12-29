@@ -160,7 +160,11 @@ type tabConfig struct {
 	mobile        bool
 	fastPoll      bool
 	noScript      bool
+	stays         time.Duration
 }
+
+// stays keeps a tab open for longer than the four minutes that any other gets.
+func stays(d time.Duration) tabOption { return func(c *tabConfig) { c.stays = d } }
 
 // phone is a 390x844 touch viewport.
 func phone() tabOption {
@@ -179,13 +183,13 @@ func open(t *testing.T, opts ...tabOption) *tab {
 	t.Helper()
 	need(t)
 
-	cfg := tabConfig{width: 1280, height: 800}
+	cfg := tabConfig{width: 1280, height: 800, stays: 4 * time.Minute}
 	for _, o := range opts {
 		o(&cfg)
 	}
 
 	ctx, cancel := chromedp.NewContext(chrome, chromedp.WithNewBrowserContext())
-	ctx, stop := context.WithTimeout(ctx, 4*time.Minute)
+	ctx, stop := context.WithTimeout(ctx, cfg.stays)
 
 	t.Cleanup(func() { stop(); cancel() })
 

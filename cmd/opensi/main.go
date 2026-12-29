@@ -15,6 +15,7 @@ import (
 	"net/url"
 	"os"
 	"os/signal"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -35,6 +36,7 @@ import (
 	"github.com/opensi-health/opensi-health/internal/config"
 	"github.com/opensi-health/opensi-health/internal/engine"
 	"github.com/opensi-health/opensi-health/internal/httpx"
+	"github.com/opensi-health/opensi-health/internal/human"
 	"github.com/opensi-health/opensi-health/internal/incident"
 	"github.com/opensi-health/opensi-health/internal/indexnow"
 	"github.com/opensi-health/opensi-health/internal/mcp"
@@ -99,6 +101,7 @@ type settings struct {
 	ipHeader                         string
 	ipHops                           int      // CLIENT_IP_HOPS; 0 is unset
 	forms                            []string // where the setup page's forms may lead: Slack, Discord
+	portal                           []string // where the form of the Billing page may lead: Dodo's portal
 	sitesPublic, sitesPrivate        bool     // SITES_PUBLIC, SITES_PRIVATE
 	sitesMax                         int      // SITES_MAX: public pages kept; 0 is sites.MaxSites
 	getenv                           func(string) string
@@ -120,8 +123,8 @@ func read(app *gofr.App) settings {
 	}
 
 	s := settings{
-		forms: account.ApprovalHosts(c),
-		role:  c.GetOrDefault("ROLE", "all"), region: c.GetOrDefault("REGION", "bom"),
+		forms: account.ApprovalHosts(c), portal: account.PortalHosts(c),
+		role: c.GetOrDefault("ROLE", "all"), region: c.GetOrDefault("REGION", "bom"),
 		baseURL:   strings.TrimRight(c.GetOrDefault("BASE_URL", "http://localhost:"+c.GetOrDefault("HTTP_PORT", "8000")), "/"),
 		intervals: c.Get("PROBE_INTERVALS"),
 		configDir: c.Get("CONFIG_DIR"), workers: num("PROBE_WORKERS", 32), retention: num("RETENTION_DAYS", 14),
@@ -246,15 +249,16 @@ func harden(app *gofr.App, s settings, site *web.Web, proxied *analytics.Tracker
 	app.UseMiddleware(chain(s, site.CSP, app.Config.GetOrDefault("HTTP_PORT", "8000"), ingest, assets, uploads, app.Logger().Errorf)...)
 }
 
-// formsLeadTo lets the forms of the alert setup page, and of no other page,
-// lead to hosts: a browser refuses to follow a form's redirect to a site that
-// form-action does not name. With none it changes nothing.
-func formsLeadTo(hosts []string) func(http.Handler) http.Handler {
+// formsLeadTo lets the forms of the pages at and under paths, and of no other
+// page, lead to hosts: a browser refuses to follow a form's redirect to a site
+// that form-action does not name. With none it changes nothing.
+func formsLeadTo(hosts []string, paths ...string) func(http.Handler) http.Handler {
 	const self, header = "form-action 'self'", "Content-Security-Policy"
 
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			if p := r.URL.Path; len(hosts) > 0 && (p == account.SetupPath || strings.HasPrefix(p, account.SetupPath+"/") || strings.HasPrefix(p, "/connect/")) {
+			under := func(path string) bool { return r.URL.Path == path || strings.HasPrefix(r.URL.Path, path+"/") }
+			if len(hosts) > 0 && slices.ContainsFunc(paths, under) {
 				h := w.Header()
 				h.Set(header, strings.Replace(h.Get(header), self, self+" "+strings.Join(hosts, " "), 1))
 			}
@@ -275,7 +279,7 @@ func chain(s settings, policy func(embed bool) string, port string, ingest, asse
 	// middleware that reads a request body: an event post is forwarded as it
 	// arrived.
 	return []gofrHTTP.Middleware{httpx.ForLog(), canonicalHost(s.baseURL), httpx.Compress(), securityHeaders(s.baseURL, policy),
-		formsLeadTo(s.forms), headAsGet(port),
+		formsLeadTo(s.forms, account.SetupPath, "/connect"), formsLeadTo(s.portal, account.BillingPath), headAsGet(port),
 		analytics.Proxy(analyticsPath, ingest, assets), httpx.Middleware(httpx.Options{
 			IPHeader: s.ipHeader, IPHops: s.ipHops, Errorf: errorf, RawBody: []string{"/webhooks/", "/internal/ingest", mcp.Path, account.ReportPath, account.RegisterPath},
 			SmallForms: []string{account.SetupPath + "/"}, Uploads: []string{account.SponsorOrderPath}, UploadsOpen: uploads,
@@ -545,6 +549,15 @@ func serve() {
 	app.UseMiddleware(health.Middleware(now))
 	harden(app, s, site, tracker, acct.takesLogos)
 	acct.wire(app, s, acctDeps, st, holder, guard, site, eng, now, uplink)
+	// A simulated run asks nobody outside, so there the page needs a made-up provider.
+	standIn := ""
+	if s.simulate {
+		standIn = human.StandIn(app.Config.Get("HUMAN_STAND_IN"))
+	}
+	if audience := app.Config.Get("HUMAN_APPOINTMENTS"); (audience == "on" || audience == "admins") && (!s.simulate || standIn != "") {
+		appointments := human.Register(app, acct.h, st, acct.disp, site, s.baseURL, standIn, audience == "admins")
+		app.AddCronJob("* * * * *", "human-appointments", whenBooted(&booted, appointments.Tick))
+	}
 	site.Register(app)
 
 	api.New(api.Deps{

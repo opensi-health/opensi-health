@@ -5,8 +5,11 @@
 #   bash smoke/run.sh --serve   the same server, kept up until Ctrl-C (for writing tests)
 #   bash smoke/run.sh --analytics   analytics ON, pointed at 127.0.0.1; runs only TestAnalyticsOn
 #   bash smoke/run.sh --coming-soon   no MODE=dev, no mail, sign-in or payment setting; runs only TestComingSoon
+#   bash smoke/run.sh --billing   made-up Dodo settings and no way to Dodo; runs only TestBillingLeadsToDodo
 #   bash smoke/run.sh --sites   SITES_PRIVATE=on; runs the tests whose pages change with it
 #   bash smoke/run.sh --public-sites   SITES_PUBLIC=on, with a few websites added; runs only TestAdminSitesEnter
+#   bash smoke/run.sh --human   the page at /human on, reading a made-up hospital on 127.0.0.1; runs only TestHumanPage
+#   bash smoke/run.sh --human-admins   the same page, for admins only; runs only TestHumanAdmins
 #   bash smoke/run.sh --passkeys   the site at localhost, where browsers give passkeys; runs only TestHidden
 #
 # The default run leaves SITES_PRIVATE unset, as it is at release. --sites
@@ -33,6 +36,10 @@
 # 127.0.0.1 where smoke/analytics_test.go listens as a stand-in for PostHog.
 # The other tests assert that analytics is off, so they are not run in it.
 #
+# --billing is the one exception to "billing is empty": the server has made-up
+# Dodo settings, so that Billing has its buttons, and a proxy that is not there,
+# so that nothing it asks for leaves the machine. The browser answers for Dodo.
+#
 # --coming-soon starts the server as a fresh production instance would be
 # before anything is connected: MODE=dev is left out (it forces sign-in on and
 # writes mail to the log), and every mail, Google and billing setting is empty
@@ -49,10 +56,16 @@ ANALYTICS=0
 if [ "$MODE" = "--analytics" ]; then ANALYTICS=1; MODE=test; fi
 COMING_SOON=0
 if [ "$MODE" = "--coming-soon" ]; then COMING_SOON=1; MODE=test; fi
+BILLING=0
+if [ "$MODE" = "--billing" ]; then BILLING=1; MODE=test; fi
 SITES=0
 if [ "$MODE" = "--sites" ]; then SITES=1; MODE=test; fi
 PUBLIC_SITES=0
 if [ "$MODE" = "--public-sites" ]; then PUBLIC_SITES=1; MODE=test; fi
+HUMAN=0
+if [ "$MODE" = "--human" ]; then HUMAN=1; MODE=test; fi
+HUMAN_FOR=on
+if [ "$MODE" = "--human-admins" ]; then HUMAN=1 HUMAN_FOR=admins; MODE=test; fi
 PASSKEYS=0
 if [ "$MODE" = "--passkeys" ]; then PASSKEYS=1; MODE=test; fi
 PART="" PARTS=""
@@ -127,8 +140,10 @@ STATUS=1
 # Screenshots of this run only: the directory is emptied, never removed.
 OUT="$SMOKE_DIR/out"
 [ "$COMING_SOON" = 1 ] && OUT="$SMOKE_DIR/out/coming-soon"
+[ "$BILLING" = 1 ] && OUT="$SMOKE_DIR/out/billing"
 [ "$SITES" = 1 ] && OUT="$SMOKE_DIR/out/sites"
 [ "$PUBLIC_SITES" = 1 ] && OUT="$SMOKE_DIR/out/public-sites"
+[ "$HUMAN" = 1 ] && OUT="$SMOKE_DIR/out/human-$HUMAN_FOR"
 [ -n "$PART" ] && OUT="$SMOKE_DIR/out/part-$PART"
 mkdir -p "$OUT"
 find "$OUT" -mindepth 1 -maxdepth 1 \( -name '*.png' -o -name 'index.json' \) -delete
@@ -230,6 +245,18 @@ if [ "$ANALYTICS" = 1 ]; then
 	ANALYTICS_ADDR="127.0.0.1:$ANALYTICS_PORT"
 fi
 
+# --human: where the test itself listens as the hospital. The server reads it in
+# place of the real one, and only because every run here is a simulated one.
+HUMAN_ADDR=""
+if [ "$HUMAN" = 1 ]; then
+	for _ in $(seq 1 20); do
+		HUMAN_PORT="$(free_port "$HTTP_PORT")" || die "no free port"
+		[ "$HUMAN_PORT" != "$METRICS_PORT" ] && break
+	done
+	[ "$HUMAN_PORT" != "$METRICS_PORT" ] || die "no free port for the made-up hospital"
+	HUMAN_ADDR="127.0.0.1:$HUMAN_PORT"
+fi
+
 ADMIN_EMAIL="smoke-admin-$$@example.test"
 DEAD_KEY_SLUG="cerebras"
 
@@ -304,11 +331,19 @@ SERVER_ENV=(
 if [ "$COMING_SOON" = 0 ]; then
 	SERVER_ENV+=("MODE=dev")
 fi
+if [ "$BILLING" = 1 ]; then
+	SERVER_ENV+=("DODO_MODE=live" "DODO_API_KEY=smoke" "DODO_WEBHOOK_SECRET=whsec_c21va2U="
+		"DODO_PRODUCT_PRO_MONTHLY=pdt_smoke_month" "DODO_PRODUCT_PRO_YEARLY=pdt_smoke_year"
+		"HTTPS_PROXY=http://127.0.0.1:9")
+fi
 if [ "$SITES" = 1 ]; then
 	SERVER_ENV+=("SITES_PRIVATE=on")
 fi
 if [ "$PUBLIC_SITES" = 1 ]; then
 	SERVER_ENV+=("SITES_PUBLIC=on")
+fi
+if [ "$HUMAN" = 1 ]; then
+	SERVER_ENV+=("HUMAN_APPOINTMENTS=$HUMAN_FOR" "HUMAN_STAND_IN=http://$HUMAN_ADDR")
 fi
 for name in "${BLANK[@]}"; do
 	if [ "$ANALYTICS" = 1 ] && { [ "$name" = POSTHOG_KEY ] || [ "$name" = POSTHOG_HOST ]; }; then continue; fi
@@ -325,6 +360,8 @@ for kv in "${SERVER_ENV[@]}"; do
 	# --analytics: exactly these two values, and the host is loopback.
 	if [ "$ANALYTICS" = 1 ] && [ "$kv" = "POSTHOG_KEY=$ANALYTICS_KEY" ]; then continue; fi
 	if [ "$ANALYTICS" = 1 ] && [ "$name" = POSTHOG_HOST ] && [[ "$value" =~ ^http://127\.0\.0\.1:[0-9]+$ ]]; then continue; fi
+	# --billing: exactly these two values, which open nothing.
+	if [ "$BILLING" = 1 ] && [[ "$kv" =~ ^DODO_(API_KEY=smoke|WEBHOOK_SECRET=whsec_c21va2U=)$ ]]; then continue; fi
 	if [[ "$name" =~ (_API_KEY|_KEY|_TOKEN|_SECRET|_PASSWORD|_ENDPOINT)$|^(AWS|AZURE|POSTHOG|STRIPE|RAZORPAY|BLUESKY|GOOGLE|RESEND)_|^(MAIN_URL|INGEST_SECRET)$ ]] && [ -n "$value" ]; then
 		die "$name would reach the server with a value"
 	fi
@@ -419,8 +456,10 @@ export SMOKE_OUT="$OUT"
 export SMOKE_DEAD_KEY="$DEAD_KEY_SLUG"
 export SMOKE_ANALYTICS_ADDR="$ANALYTICS_ADDR"
 export SMOKE_COMING_SOON="$COMING_SOON"
+export SMOKE_BILLING="$BILLING"
 export SMOKE_SITES="$SITES"
 export SMOKE_PUBLIC_SITES="$PUBLIC_SITES"
+export SMOKE_HUMAN_ADDR="$HUMAN_ADDR" SMOKE_HUMAN_FOR="$HUMAN_FOR"
 
 if [ "$MODE" = "--serve" ]; then
 	{
@@ -447,6 +486,10 @@ if [ "$COMING_SOON" = 1 ]; then
 	ONLY=(-run "^TestComingSoon\$")
 	say "coming-soon run: no MODE=dev, no mail, sign-in or payment capability"
 fi
+if [ "$BILLING" = 1 ]; then
+	ONLY=(-run "^TestBillingLeadsToDodo\$")
+	say "Dodo is set up with made-up keys for this run, and out of reach: only the test of what leads there"
+fi
 if [ "$SITES" = 1 ]; then
 	ONLY=(-run "^Test(OwnWebsite|ShortServiceListHasNoSearch|UXFirstScreenHoldsTheAnswer|UXLiveRefreshKeepsTyping|UXHomeBoxOnlyWhereItWorks|HomeHeroIntroducesTheTerm|NoLogoInTheCityHidesAnother|LiveEntryPointsAndOperatorViews|EveryLinkOnEveryPageResolves|NoPageShowsAIOrSIInTheBrowser)\$")
 	say "SITES_PRIVATE is on for this run: only the tests whose pages change with it"
@@ -455,6 +498,11 @@ fi
 if [ "$PUBLIC_SITES" = 1 ]; then
 	ONLY=(-run "^TestAdminSitesEnter\$")
 	say "SITES_PUBLIC is on for this run: only the test of the websites people add"
+fi
+
+if [ "$HUMAN" = 1 ]; then
+	ONLY=(-run "^TestHuman(Page|Admins)\$")
+	say "HUMAN_APPOINTMENTS is $HUMAN_FOR for this run: only the test of that page, with a made-up hospital at $HUMAN_ADDR"
 fi
 
 if [ "$PASSKEYS" = 1 ]; then

@@ -127,6 +127,9 @@ jobs:
         run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
       - name: browser smoke test (Chrome, 1280 px and 390x844)
         run: bash smoke/run.sh --part ${{ matrix.part }}/${{ strategy.job-total }}
+      - name: browser smoke test, with Dodo set up and out of reach
+        if: always() && matrix.part == 1
+        run: bash smoke/run.sh --billing
       # The own-services pages, once: beside the first part.
       - name: browser smoke test, with private services on
         if: always() && matrix.part == 1
@@ -134,6 +137,12 @@ jobs:
       - name: browser smoke test, with websites added in public
         if: always() && matrix.part == 1
         run: bash smoke/run.sh --public-sites
+      - name: browser smoke test, with the appointment page on
+        if: always() && matrix.part == 1
+        run: bash smoke/run.sh --human
+      - name: browser smoke test, with the appointment page for admins only
+        if: always() && matrix.part == 1
+        run: bash smoke/run.sh --human-admins
       - name: keep the screenshots
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

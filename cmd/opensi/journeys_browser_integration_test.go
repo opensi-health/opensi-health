@@ -486,7 +486,34 @@ func (f *form) press(label string) *browser {
 	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	req.Header.Set("Origin", b.base)
 
-	return b.send(req)
+	page, policy := b.url.Path, b.head.Get("Content-Security-Policy")
+
+	// A real browser stays where it is, and says nothing, when a form is led to
+	// a site that the page's policy does not name.
+	if b.send(req); b.url.Scheme+"://"+b.url.Host != b.base && !formMayLeadTo(policy, b.url) {
+		b.t.Errorf("the form %s on %s leads to %s, and the page's policy stops it: %s", attr(f.node, "action"), page, b.url.Host, policy)
+	}
+
+	return b
+}
+
+// formMayLeadTo reads form-action as a browser does, for the forms of it that
+// our pages use: a whole host, or any name under one.
+func formMayLeadTo(policy string, to *url.URL) bool {
+	for _, d := range strings.Split(policy, ";") {
+		words := strings.Fields(d)
+		if len(words) == 0 || words[0] != "form-action" {
+			continue
+		}
+
+		return slices.ContainsFunc(words[1:], func(w string) bool {
+			under, wild := strings.CutPrefix(w, to.Scheme+"://*")
+
+			return w == to.Scheme+"://"+to.Host || wild && strings.HasSuffix(to.Host, under)
+		})
+	}
+
+	return true
 }
 
 // forge posts values to a path the page offers no form for, with the token of

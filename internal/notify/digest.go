@@ -77,7 +77,7 @@ func (d *Dispatcher) EmailsLeft(ctx context.Context, list bool) int {
 	left := limit - min(PaidReserve, limit/4) - b.used
 
 	if list {
-		left = min(left, limit/2-b.weekly, limit/4-b.written)
+		left = min(left, limit/2-b.weekly-b.appointments, limit/4-b.written)
 	}
 
 	return max(left, 0)
@@ -125,6 +125,7 @@ const (
 	forCode
 	forWorse  // an update to a level worse than the channel last heard
 	forMilder // an update to a milder one
+	forAppointment
 )
 
 // leaves is how many of the day's last emails each use leaves to the others,
@@ -141,6 +142,10 @@ var leaves = [...]struct{ emails, part int }{
 	forCode:    {PaidReserve, 4},
 	forWorse:   {20, 2},
 	forMilder:  {35, 2},
+	// Alerts about outages are what the site is for: appointments leave them
+	// the last emails of the day, and have a quarter of it, out of the weekly email's
+	// half (see room).
+	forAppointment: {PaidReserve, 4},
 }
 
 // useOf is the use of an alert to a team on a plan.
@@ -158,7 +163,9 @@ func (b *emailBudget) room(use mailUse, limit int) bool {
 	left := limit - min(leaves[use].emails, limit/leaves[use].part)
 
 	switch {
-	case (use == forWeekly || use == forWritten) && b.weekly >= limit/2, use == forWritten && b.written >= limit/4, use == forTest && b.tests >= DayTests, use == forNotice && b.notices >= DayNotices:
+	case (use == forWeekly || use == forWritten || use == forAppointment) && b.weekly+b.appointments >= limit/2, use == forWritten && b.written >= limit/4, use == forTest && b.tests >= DayTests, use == forNotice && b.notices >= DayNotices:
+		return false
+	case use == forAppointment && b.appointments >= limit/4:
 		return false
 	case use == forCode:
 		return b.used < left/2
@@ -253,7 +260,12 @@ func (d *Dispatcher) today(ctx context.Context) {
 		d.o.Logger.Errorf("notify: counting today's emails to a waitlist: %v", err)
 	}
 
-	d.budget.emailDay = emailDay{day: day, used: used, weekly: sent, written: written}
+	appointments, err := d.repo.HumanEmailsSince(ctx, midnight)
+	if err != nil {
+		d.o.Logger.Errorf("notify: counting today's appointment emails: %v", err)
+	}
+
+	d.budget.emailDay = emailDay{day: day, used: used, weekly: sent, written: written, appointments: appointments}
 }
 
 // dayCap is how many alert emails the day has, where there is a cap. The
@@ -296,6 +308,8 @@ func (d *Dispatcher) spend(ctx context.Context, use mailUse) (func(), bool) {
 	b.used++
 
 	switch use {
+	case forAppointment:
+		b.appointments++
 	case forWeekly:
 		b.weekly++
 	case forWritten:
@@ -319,6 +333,8 @@ func (d *Dispatcher) spend(ctx context.Context, use mailUse) (func(), bool) {
 		b.used--
 
 		switch use {
+		case forAppointment:
+			b.appointments--
 		case forWeekly:
 			b.weekly--
 		case forWritten:
@@ -648,4 +664,24 @@ func digestEmail(items []store.DigestItem, baseURL, upgrade, count, since string
 	}
 
 	return e
+}
+
+// TakeAppointment spends one of the day's emails on open appointments
+// (internal/human). A quarter of the day is theirs, for free alerts and passes
+// together, out of the half that the weekly email may use, so that however many people follow a
+// doctor, alerts about outages still go out.
+func (d *Dispatcher) TakeAppointment(ctx context.Context) (giveBack func(), ok bool) {
+	if giveBack, ok = d.spend(ctx, forAppointment); ok {
+		return giveBack, true
+	}
+
+	d.budget.mu.Lock()
+	defer d.budget.mu.Unlock()
+
+	if !d.budget.appointmentsLogged {
+		d.budget.appointmentsLogged = true
+		d.o.Logger.Errorf("notify: the day's emails about appointments are used up; the next go out after 00:00 UTC")
+	}
+
+	return nil, false
 }

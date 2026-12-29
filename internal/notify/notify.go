@@ -78,6 +78,7 @@ type Repo interface {
 	DropMessage(ctx context.Context, deliveryID uint64) error
 	SweepAlerts(ctx context.Context, undo, retry time.Time) error
 	AlertEmailsSince(ctx context.Context, since time.Time) (int, error)
+	HumanEmailsSince(ctx context.Context, since time.Time) (int, error)
 	WeeklyEmailsSince(ctx context.Context, since time.Time) (int, error)
 	ListEmailsSince(ctx context.Context, since time.Time) (int, error)
 	ServicePicks(ctx context.Context, id uint64) ([]uint64, error)
@@ -189,8 +190,10 @@ type emailDay struct {
 	// written are those of the weekly ones that an operator wrote to a waitlist.
 	written int
 	// notices are those of the alerts' part that told of a changed sign-in.
-	notices               int
-	logged, signInsLogged bool
+	notices int
+	// appointments are those about open appointments (/human).
+	appointments                              int
+	logged, signInsLogged, appointmentsLogged bool
 }
 
 // Dispatcher sends alerts.

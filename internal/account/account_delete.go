@@ -189,6 +189,10 @@ func goes(h store.Holdings) []string {
 		out = append(out, "Your "+quantity(h.Claims, "claim to a service", "claims to services")+", with the corrections you sent.")
 	}
 
+	if h.Follows > 0 {
+		out = append(out, "What you follow for appointments: "+quantity(h.Follows, "doctor or specialty", "doctors and specialties")+".")
+	}
+
 	for _, t := range h.Owned {
 		var with []string
 

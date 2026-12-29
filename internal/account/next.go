@@ -24,7 +24,7 @@ func SafeNext(next string) string {
 		return ""
 	}
 
-	known := false
+	known := next == "/human"
 
 	for _, p := range returnTo {
 		if next == p || strings.HasPrefix(next, p+"/") || strings.HasPrefix(next, p+"?") {

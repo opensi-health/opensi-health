@@ -70,6 +70,7 @@ func TestServiceInterestIsANewMigration(t *testing.T) {
 
 	// later holds the migrations added after this one; each has its own test.
 	later := map[int64]bool{launchCheckKey: true, waitlistPerServiceKey: true, waitlistAsksKey: true, sharedPageKey: true, unprefixedKey: true,
+		humanKey:         true,
 		privateStreakKey: true, reportedKey: true, dodoProviderKey: true, emailLimitsKey: true, deliveryIndexKey: true, categoriesKey: true, weeklyKey: true,
 		unreadKey: true, guestKey: true, ownersKey: true, issuesKey: true, myServicesKey: true, connectedAppsKey: true, serviceUsesKey: true,
 		alertChoiceKey: true, alertHistoryKey: true, removedKey: true, profileKey: true, alertEmailKey: true, cancelAtEndKey: true, vendorKey: true, alertEmailAtKey: true, sitesKey: true, freeProKey: true, passwordsKey: true, lettersKey: true, passkeysKey: true, githubKey: true, offersKey: true, githubRemovalsKey: true, lettersOpenKey: true, writtenKey: true, sponsorsKey: true, sponsorChecksKey: true, freeProWordsKey: true, sponsorSeatsKey: true}

@@ -34,6 +34,9 @@ var t0 = time.Date(2026, 10, 4, 12, 0, 0, 0, time.UTC)
 // fakeRepo is an in-memory Repo and ManageRepo with the SQL's rules: a
 // unique dedupe key, a unique (team, service, kind), and team scoping.
 type fakeRepo struct {
+	// appointmentsToday are the emails about open appointments sent before a restart.
+	appointmentsToday int
+
 	mu sync.Mutex
 
 	next       uint64
@@ -438,6 +441,10 @@ func (f *fakeRepo) ListEmailsSince(context.Context, time.Time) (int, error) { re
 
 // WeeklyEmailsSince: these tests send no weekly email.
 func (f *fakeRepo) WeeklyEmailsSince(context.Context, time.Time) (int, error) { return 0, nil }
+
+func (f *fakeRepo) HumanEmailsSince(context.Context, time.Time) (int, error) {
+	return f.appointmentsToday, nil
+}
 
 // emailsToday is what AlertEmailsSince answers: emails sent before the
 // dispatcher started counting.

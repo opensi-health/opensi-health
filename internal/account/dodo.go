@@ -37,6 +37,26 @@ var dodoAPIs = map[string]string{
 	DodoLive: "https://live.dodopayments.com",
 }
 
+// dodoPortals is where the customer portal of each mode is
+// (docs.dodopayments.com/features/customer-portal, read 29 December 2026).
+var dodoPortals = map[string]string{
+	DodoTest: "https://test.customer.dodopayments.com",
+	DodoLive: "https://customer.dodopayments.com",
+}
+
+// BillingPath is the page with "Manage subscription", the one form of ours that
+// leads to Dodo. What leads to a checkout is a link, and no policy holds a link.
+const BillingPath = "/app/billing"
+
+// PortalHosts are the sites that form may lead to: none where Dodo is not set up.
+func PortalHosts(cfg Getter) []string {
+	if at := dodoPortals[strings.TrimSpace(cfg.Get("DODO_MODE"))]; at != "" && cfg.Get("DODO_API_KEY") != "" {
+		return []string{at}
+	}
+
+	return nil
+}
+
 // dodoProblem says why the Dodo settings cannot be used, or "" when they
 // can, or when none is set. A half-set configuration takes no payment: it is
 // refused and logged, never guessed at.

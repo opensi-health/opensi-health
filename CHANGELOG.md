@@ -5,6 +5,22 @@ first. A new section here, merged to `main`, is a release: CI tags it
 `vX.Y.Z` and pushes the image to `ghcr.io/opensi-health/opensi-health` as
 `:vX.Y.Z` and `:latest`.
 
+## v0.1.46 (2026-12-29)
+
+### Added
+
+- A page that is off by default, `/human` (`HUMAN_APPOINTMENTS`): open
+  appointment times at one hospital, and an email when a doctor you follow has
+  one. See docs/specs/human.md before switching it on.
+- The same page can be opened to the site's admins alone
+  (`HUMAN_APPOINTMENTS=admins`), who choose there how often it is read, or turn
+  that off.
+
+### Fixed
+
+- "Manage subscription" on Billing opens Dodo's page in Chrome. It did nothing
+  there before.
+
 ## v0.1.45 (2026-12-29)
 
 ### Added

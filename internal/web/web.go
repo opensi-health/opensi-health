@@ -260,6 +260,8 @@ type Deps struct {
 	// is SITES_PRIVATE: teams can watch addresses of their own.
 	Sites                     *sites.Service
 	SitesPublic, SitesPrivate bool
+	// Appointments: the page at /human is on (HUMAN_APPOINTMENTS).
+	Appointments bool
 	// Root ends when the program does. Work that goes on after an answer
 	// runs under it.
 	Root context.Context //nolint:containedctx // handed over once, at the start
@@ -524,6 +526,9 @@ type Page struct {
 	// of them exists.
 	Track, Sites bool
 
+	// Appointments: people can follow a doctor here (/human).
+	Appointments bool
+
 	// Outage3D loads the 3D view's script and styles, City the picture and the
 	// chooser of the home page.
 	Outage3D, City bool
@@ -588,6 +593,8 @@ func (p *Page) DriftReady() bool { return p.S != nil && driftReady(p.S) }
 // are coming soon it is their waitlist, with this page's service.
 func (p *Page) AlertsHref() string {
 	switch {
+	case p.Appointments && p.Canonical == p.Base+appointmentsPath:
+		return "#alerts" // its own: whoever looks for a doctor is not after an API
 	case p.Can("alerts") && p.Service != "":
 		return "/alerts?service=" + p.Service
 	case p.Can("alerts"):
@@ -598,6 +605,9 @@ func (p *Page) AlertsHref() string {
 
 	return "/waitlist?feature=alerts"
 }
+
+// appointmentsPath is the page of internal/human. Nothing links to it.
+const appointmentsPath = "/human"
 
 // weeklyPath is the page that takes an address for the weekly email.
 const weeklyPath = "/weekly"
@@ -681,7 +691,7 @@ func (w *Web) page(title, desc, canonical string) *Page {
 		caps:        w.Caps, Issues: w.Issues != nil, MyServices: w.PrivateChecks != nil,
 		owned: w.Owned, sponsors: w.Sponsors,
 		PostHogKey: w.PostHogKey, PostHogHost: w.PostHogHost, PostHogAssets: w.PostHogAssets, PostHogUI: w.postHogUI,
-		Track: w.SitesOn(), Sites: w.SitesOn(),
+		Track: w.SitesOn(), Sites: w.SitesOn(), Appointments: w.Appointments,
 	}
 
 	worst := status.Operational
@@ -1053,6 +1063,10 @@ func (w *Web) notFound(ctx *gofr.Context) (any, error) {
 	return w.fail(ctx, httpx.NotFound("Look for a service, or go to the live status."))
 }
 
+// NotHere is what a page answers a visitor for whom there is no such page: the
+// same as an address where there is nothing.
+func (w *Web) NotHere(ctx *gofr.Context) (any, error) { return w.notFound(ctx) }
+
 // RegisterNotFound adds the catch-all. The router serves the first route that
 // matches, so this is called after every other route of the program is added.
 func (w *Web) RegisterNotFound(app *gofr.App) {
@@ -1120,6 +1134,8 @@ func (w *Web) Page(ctx *gofr.Context, name string, data map[string]any) (any, er
 		if p.indexed = data["Address"] == ""; !p.indexed {
 			p.PostHogKey, p.AhrefsKey, p.GoogleTagID, p.Consent = "", "", "", false
 		}
+	case name == "app_human":
+		noStats(p)
 	case name == "app_sponsor":
 		// A public page. Once the form was sent it holds an address.
 		if p.indexed = data["Error"] == nil && data["Test"] != true; !p.indexed {
@@ -1352,6 +1368,7 @@ var pageDescs = map[string]string{
 	"app_github":      "GitHub as a way to sign in to your OpenSI Health account.",
 	"app_consent":     "Let an app watch your own projects in your OpenSI Health account.",
 	"app_connected":   "An app and your OpenSI Health account.",
+	"app_human":       "Find appointment times at Superhealth Koramangala and get an email when a matching slot opens.",
 	"app_watch":       "Type the address of your website or API. We check it and email you when it stops answering. Free, and only you see it.",
 	"app_connect":     "Get told in Slack, Discord or a webhook when a Super Intelligence service has trouble. No account needed.",
 	"app_sponsor":     "Get a lit sign with your logo in the 3D city on the home page of OpenSI Health. There are three places. What it costs, the rules, and how to ask.",

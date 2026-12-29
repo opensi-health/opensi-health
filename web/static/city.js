@@ -177,6 +177,8 @@ window.openSICity = function (box, stage) {
      high it has to stand for that. A service there stands as high. */
   function desks() {
     var was = [held, tower], homes;
+    /* From the start each time: what was settled before would add to it. */
+    desk = null;
     raise(); homes = city.seats.map(function (s) { return [s.x, s.z]; }); stood = homes.join();
     if (homes.length < 9 || W < 2) return;
     settle([0, 1, 2].map(function (k) { return { u: '', k: k }; }));

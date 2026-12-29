@@ -47,6 +47,7 @@ func All() map[int64]migration.Migrate {
 		connectedAppsKey:  run(connectedApps...),
 		serviceUsesKey:    run(serviceUses...),
 		sitesKey:          run(sitesTables...),
+		humanKey:          run(humanTables...),
 		vendorKey:         run(vendorIncidents...),
 		freeProKey:        run(freeProTables...),
 		passwordsKey:      run(passwords...),

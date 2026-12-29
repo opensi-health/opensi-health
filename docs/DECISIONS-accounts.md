@@ -90,6 +90,7 @@ This file is the only place a plan is interpreted. Everything else calls
 | No webhook secret means every webhook is refused. | An unset secret must not mean "signed with the empty key". |
 | Events are applied in arrival order, with one exception: while a team's subscription is paying, a non-paying event about a *different* subscription (another provider or another external ID) is ignored in `Billing.apply`. | A team has one subscription row, so an abandoned first checkout expiring a day later must not end the plan the team pays for. **An out-of-order delivery for the same subscription can still leave an older status in place** until the next event. |
 | A team with a paying subscription cannot start a second checkout. There is no plan change, cancellation or customer portal in the app. | A second checkout would bill twice. Changes go through the provider's dashboard. |
+| Only the Billing page's policy names Dodo's customer portal, and only the one of the mode that is set up (`PortalHosts`). What leads to a checkout, for a plan or for a sponsor, is a link | Browsers hold a form to `form-action` through every redirect, and stop it without a word: "Manage subscription" did nothing in Chrome. They don't hold a link. The journeys' browser and `smoke/run.sh --billing` now stop where a real one does |
 | Only the team owner can check out. `GET /app/billing/checkout` creates the session and redirects, only to an `https` URL. Without a `provider` parameter, `Billing.Checkout` uses the first configured provider that sells the plan (Stripe before Razorpay). | The pricing page links to a plan and names no provider. |
 
 ## 6. API keys and metering
@@ -650,6 +651,7 @@ fails for a table that is added and not decided here.
 | `users` | Deleted. |
 | `teams` | Those they own: deleted. |
 | `team_members`, `sessions`, `alert_email_links`, `app_grants`, `owner_claims` | Deleted with the person (foreign key), and with a claim its corrections (`owner_requests`). `Owners.Load` then reads the claims again, so that the page of the service stops saying so. |
+| `human_watches`, `human_deliveries`, `human_passes` | Whom they follow at `/human`, the openings they were emailed about, and passes: deleted with the person (foreign key). |
 | `subscriptions`, `alert_rules`, `alert_channels`, `private_targets`, `api_keys` | Of teams they own: deleted with the team (foreign key). |
 | `alert_channels` of other teams | Email channels to their sign-in or alert address: deleted, unless another member of that team uses the address. Any other channel they added is the team's and stays. |
 | `alert_rules`, `private_targets`, `api_keys` of other teams | Stay: they are the team's. `alert_rules.user_id` then holds a number that leads to nobody. |

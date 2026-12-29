@@ -73,6 +73,8 @@ type Holdings struct {
 	Apps int
 	// Claims is how many services the person showed to be theirs.
 	Claims int
+	// Follows is how many doctors and specialties the person follows (/human).
+	Follows int
 }
 
 // inTx runs do in one transaction: an error takes back all of it.
@@ -519,7 +521,8 @@ func memberOf(ctx context.Context, db DB, h Holdings, userID uint64) (Holdings, 
 	_ = rows.Close()
 
 	return h, true, db.QueryRowContext(ctx, `SELECT (SELECT COUNT(*) FROM app_grants WHERE user_id = ?),
-		(SELECT COUNT(*) FROM owner_claims WHERE user_id = ?)`, userID, userID).Scan(&h.Apps, &h.Claims)
+		(SELECT COUNT(*) FROM owner_claims WHERE user_id = ?),
+		(SELECT COUNT(*) FROM human_watches WHERE user_id = ?)`, userID, userID, userID).Scan(&h.Apps, &h.Claims, &h.Follows)
 }
 
 // DeleteAccount deletes a person and everything that is theirs in one

@@ -1504,7 +1504,22 @@ func proAnswer(p *Page, plans []Plan) string {
 const (
 	legalUpdated   = "26 December 2026"
 	privacyUpdated = "26 December 2026"
+	// appointmentsPrivacy is when it first told of appointment alerts, which it
+	// does only where they are on.
+	appointmentsPrivacy = "30 December 2026"
 )
+
+// laterDay is the later of two such days.
+func laterDay(a, b string) string {
+	const day = "2 January 2006"
+
+	x, _ := time.Parse(day, a)
+	if y, _ := time.Parse(day, b); y.After(x) {
+		return b
+	}
+
+	return a
+}
 
 // pricingDesc is the pricing page's description, so it never says Pro
 // can be bought before it can.
@@ -2744,6 +2759,9 @@ func (w *Web) static_(name string) gofr.Handler {
 			switch d := p.D.(map[string]any); name {
 			case "privacy":
 				d["Updated"] = privacyUpdated
+				if p.Appointments {
+					d["Updated"] = laterDay(privacyUpdated, appointmentsPrivacy)
+				}
 			case "docs_api":
 				// The badge of the first API in the catalog is the example.
 				for _, v := range p.S.Services {

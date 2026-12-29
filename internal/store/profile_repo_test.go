@@ -58,7 +58,7 @@ func TestI63ARefusedDeleteRunsNoDelete(t *testing.T) {
 		WillReturnRows(sqlmock.NewRows([]string{"email", "alert"}).AddRow("ada@example.com", ""))
 	m.ExpectQuery(`FROM teams WHERE owner_id = \? ORDER BY id FOR UPDATE`).WithArgs(9).WillReturnRows(sqlmock.NewRows([]string{"id", "name"}))
 	m.ExpectQuery(`FROM team_members m JOIN teams t`).WithArgs(9, 9).WillReturnRows(sqlmock.NewRows([]string{"name"}))
-	m.ExpectQuery(`FROM app_grants WHERE user_id = \?\),\s+\(SELECT COUNT\(\*\) FROM owner_claims WHERE user_id = \?`).WithArgs(9, 9).WillReturnRows(sqlmock.NewRows([]string{"apps", "claims"}).AddRow(0, 0))
+	m.ExpectQuery(`FROM app_grants WHERE user_id = \?\),\s+\(SELECT COUNT\(\*\) FROM owner_claims WHERE user_id = \?\),\s+\(SELECT COUNT\(\*\) FROM human_watches WHERE user_id = \?`).WithArgs(9, 9, 9).WillReturnRows(sqlmock.NewRows([]string{"apps", "claims", "follows"}).AddRow(0, 0, 0))
 	m.ExpectRollback()
 
 	if _, ok, err := s.DeleteAccount(context.Background(), 9, func(Holdings) error { return no }); ok || !errors.Is(err, no) {
