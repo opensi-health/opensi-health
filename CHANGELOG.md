@@ -5,6 +5,26 @@ first. A new section here, merged to `main`, is a release: CI tags it
 `vX.Y.Z` and pushes the image to `ghcr.io/opensi-health/opensi-health` as
 `:vX.Y.Z` and `:latest`.
 
+## v0.1.47 (2026-12-30)
+
+### Added
+
+- An admin sets how many accounts can have free Pro at a time on the page itself.
+  `FREE_PRO_LIMIT` is the number until then, and a lower one ends nobody's Pro.
+- An admin ticks people on the waitlist for Pro, or all of them, and gives them
+  Pro for free together. One page first shows who gets it, who is left out and
+  why, how many places are left, the last day and the email. Those who joined
+  first get the places. Everybody has Pro at once, and the emails go out over
+  the day so that sign-in links and alerts keep theirs.
+
+### Fixed
+
+- The Free Pro page says what more places cost: alert emails, of which the site
+  sends 70 a day to everybody together.
+- The last 15 alert emails of a day are kept for accounts that pay: those with
+  Pro for free no longer use them. An alert that is not emailed for that reason
+  says so, and Slack, Discord, Google Chat and webhooks have no such limit.
+
 ## v0.1.46 (2026-12-29)
 
 ### Added

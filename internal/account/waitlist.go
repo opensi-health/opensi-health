@@ -756,6 +756,9 @@ type waitListView struct {
 	Nobody bool
 	// Only says who is left out because they were promised one email, or "".
 	Only string
+	// Can is how many of them can be ticked to be given Pro for free: those
+	// who don't have it. 0 where nobody can, and on every other list.
+	Can int
 }
 
 // adminLists are the features an operator can still act on: not open by
@@ -849,6 +852,19 @@ func (h *Handlers) AdminWaitlist(ctx *gofr.Context) (any, error) {
 
 		if l.Nobody, err = h.nobody(ctx, c.Key); err != nil {
 			return h.page(ctx, pageWaitlistAdmin, s, data, err)
+		}
+
+		if c.Key == FeaturePlanPro {
+			hopes, err := h.FreePros.repo.FreeProHopes(ctx, c.Key, nil, payingStatuses)
+			if err != nil {
+				return h.page(ctx, pageWaitlistAdmin, s, data, err)
+			}
+
+			for _, p := range hopes {
+				if !p.Has {
+					l.Can++
+				}
+			}
 		}
 
 		for _, r := range rows {

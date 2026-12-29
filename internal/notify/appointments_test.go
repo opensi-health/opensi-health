@@ -30,12 +30,12 @@ func TestAppointmentsLeaveAlertsTheirEmails(t *testing.T) {
 	}
 
 	free := 0
-	for r.d.takeEmail(ctx, forFree) {
+	for r.d.takeEmail(ctx, 0, forFree) {
 		free++
 	}
 
 	paid := 0
-	for r.d.takeEmail(ctx, forPaid) {
+	for r.d.takeEmail(ctx, 0, forPaid) {
 		paid++
 	}
 
@@ -91,7 +91,7 @@ func TestAppointmentsAndTheWeeklyEmailShareOneHalf(t *testing.T) {
 		t.Fatalf("they got %d of %d together", n, DailyEmailCap)
 	}
 
-	if !r.d.takeEmail(ctx, forWorse) {
+	if !r.d.takeEmail(ctx, 0, forWorse) {
 		t.Fatal("none is left for an outage that gets worse")
 	}
 }

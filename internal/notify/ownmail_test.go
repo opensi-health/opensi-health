@@ -23,15 +23,15 @@ func TestTheDaysEmailsAreShared(t *testing.T) {
 
 	r := newRig(t)
 
-	if n := count(func() bool { return r.d.takeEmail(ctx, forTest) }); n != DayTests {
+	if n := count(func() bool { return r.d.takeEmail(ctx, 0, forTest) }); n != DayTests {
 		t.Errorf("%d tests in a day", n)
 	}
 
-	if n := count(func() bool { return r.d.takeEmail(ctx, forFree) }); n != DailyEmailCap-PaidReserve-DayTests {
+	if n := count(func() bool { return r.d.takeEmail(ctx, 0, forFree) }); n != DailyEmailCap-PaidReserve-DayTests {
 		t.Errorf("%d emails to Free after the tests", n)
 	}
 
-	if n := count(func() bool { return r.d.takeEmail(ctx, forPaid) }); n != PaidReserve {
+	if n := count(func() bool { return r.d.takeEmail(ctx, 0, forPaid) }); n != PaidReserve {
 		t.Errorf("%d emails kept for paying teams", n)
 	}
 
@@ -45,7 +45,7 @@ func TestTheDaysEmailsAreShared(t *testing.T) {
 		t.Errorf("%d sign-ins on a day with no alert", n)
 	}
 
-	if n := count(func() bool { return r.d.takeEmail(ctx, forPaid) }); n != AlertsKept {
+	if n := count(func() bool { return r.d.takeEmail(ctx, 0, forPaid) }); n != AlertsKept {
 		t.Errorf("%d alerts after a day of sign-ins", n)
 	}
 
@@ -74,20 +74,20 @@ func TestANoticeHasTheAlertsShare(t *testing.T) {
 		t.Errorf("%d notices after a day of sign-ins, want %d", n, DayNotices)
 	}
 
-	if n := count(func() bool { return r.d.takeEmail(ctx, forPaid) }); n != AlertsKept-DayNotices {
+	if n := count(func() bool { return r.d.takeEmail(ctx, 0, forPaid) }); n != AlertsKept-DayNotices {
 		t.Errorf("%d alerts are left after them", n)
 	}
 
 	// Where alerts have left only the last of the day, a notice has none.
 	r = newRig(t)
 	count(func() bool { return r.d.TakeSignIn(ctx) })
-	count(func() bool { return r.d.takeEmail(ctx, forFree) })
+	count(func() bool { return r.d.takeEmail(ctx, 0, forFree) })
 
 	if _, ok := r.d.TakeNotice(ctx); ok {
 		t.Error("a notice took an email of those kept for paying teams")
 	}
 
-	if !r.d.takeEmail(ctx, forPaid) {
+	if !r.d.takeEmail(ctx, 0, forPaid) {
 		t.Error("nothing was left for a paying team")
 	}
 }

@@ -99,6 +99,8 @@ type Outbox struct {
 	Left           func(ctx context.Context, list bool) int
 	// ADay is how many emails to a waitlist go out in a day at most, or -1.
 	ADay func(ctx context.Context) int
+	// Gift sends an email about Pro that was given for free to several people.
+	Gift func(ctx context.Context, m store.WrittenMail) (outcome, error)
 
 	// running lets one Send of this process work at a time.
 	running sync.Mutex
@@ -166,6 +168,41 @@ func (o *Outbox) left(ctx context.Context, list bool) int {
 	}
 
 	return o.Left(ctx, list)
+}
+
+// mailPace is when n emails go: Now of them now and Later after After at
+// least. ADay is how many go in a day at most, where not all of them do.
+type mailPace struct {
+	Now, Later, ADay int
+	After            string
+}
+
+// pace is when n emails would go that are stored now.
+func (o *Outbox) pace(ctx context.Context, n int, list bool) mailPace {
+	p := mailPace{Now: n}
+	left, until := o.left(ctx, list), o.resumes(ctx, list)
+
+	if !until.IsZero() {
+		left = 0
+	}
+
+	if left < 0 || left >= n {
+		return p
+	}
+
+	if until.IsZero() {
+		until = nextDay(o.now())
+	}
+
+	p.Now, p.Later, p.After = left, n-left, until.UTC().Format(writeStamp)
+
+	if list && o.ADay != nil {
+		if a := o.ADay(ctx); a >= 0 && a < p.Later {
+			p.ADay = a
+		}
+	}
+
+	return p
 }
 
 // ---- the text ----
@@ -244,6 +281,12 @@ func opening(body string) string {
 // leaveLabel is the link every email of the waitlist ends with.
 const leaveLabel = "Take me off the waitlist"
 
+// writtenKey names one email for the mail service. It is the same at each try
+// of a round, whatever the email says by then.
+func writtenKey(m store.WrittenMail) string {
+	return "written-" + idText(m.Message) + "-" + idText(m.ID) + "-" + strconv.Itoa(m.Round)
+}
+
 // compose writes one email. The page that shows it before it goes calls this
 // too. issue is the message it answers, or nil.
 func (o *Outbox) compose(m store.WrittenMail, issue *store.Issue) Message {
@@ -257,7 +300,7 @@ func (o *Outbox) compose(m store.WrittenMail, issue *store.Issue) Message {
 
 	out := Message{To: m.Email, Subject: m.Subject, Preheader: e.Preheader, ReplyTo: o.contact}
 	if m.ID != 0 {
-		out.Key = "written-" + idText(m.Message) + "-" + idText(m.ID) + "-" + strconv.Itoa(m.Round)
+		out.Key = writtenKey(m)
 	}
 
 	switch {
@@ -433,6 +476,10 @@ func (o *Outbox) one(ctx context.Context, m store.WrittenMail) (outcome, error) 
 		take  = o.ToList
 	)
 
+	if m.Feature == store.WrittenGift {
+		return o.Gift(ctx, m)
+	}
+
 	// What came between the press and now.
 	switch {
 	case !m.Unsure.IsZero() && now.Sub(m.Unsure) >= store.WrittenKnown:
@@ -550,6 +597,14 @@ func (o *Outbox) settle(ctx context.Context, m store.WrittenMail, sendErr error,
 	}
 
 	return turnedAway, o.repo.WrittenFails(ctx, m.ID, store.WrittenTired, false)
+}
+
+// surelyNot reports whether the mail service said that an email did not go out.
+func surelyNot(err error) bool {
+	var refused *Refused
+
+	return errors.As(err, &refused) && refused.Status < http.StatusInternalServerError && refused.Status != http.StatusConflict &&
+		refusedName(refused) != "invalid_idempotent_request"
 }
 
 // went records an email that is out, and with an answer that its message is

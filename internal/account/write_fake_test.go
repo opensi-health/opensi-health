@@ -72,7 +72,7 @@ func (f *fakeRepo) AddWritten(_ context.Context, w store.Written, to []string, n
 
 	for _, email := range to {
 		f.written.mails = append(f.written.mails, &store.WrittenMail{
-			ID: f.id(), Message: w.ID, Email: email, State: store.WrittenWaiting, Round: 1, Next: now,
+			ID: f.id(), Message: w.ID, Email: email, State: store.WrittenWaiting, Round: 1, Next: now, Made: now,
 			Feature: w.Feature, IssueID: w.IssueID, Subject: w.Subject, Body: w.Body,
 		})
 	}
@@ -159,7 +159,7 @@ func (f *fakeRepo) TakeWritten(_ context.Context, id uint64, now time.Time) (boo
 			f.written.taken = map[uint64]time.Time{}
 		}
 
-		m.State, f.written.taken[id] = store.WrittenSending, now
+		m.State, m.Taken, f.written.taken[id] = store.WrittenSending, now, now
 	}, store.WrittenWaiting), nil
 }
 

@@ -83,22 +83,70 @@ func (d *Dispatcher) EmailsLeft(ctx context.Context, list bool) int {
 	return max(left, 0)
 }
 
-// takeEmail spends one of the day's emails on an alert, and reports false
-// when none is left.
-func (d *Dispatcher) takeEmail(ctx context.Context, use mailUse) bool {
-	_, ok := d.spend(ctx, use)
+// takeEmail spends one of the day's emails on an alert to a team, and reports
+// false when none is left for it.
+func (d *Dispatcher) takeEmail(ctx context.Context, teamID uint64, use mailUse) bool {
+	_, ok := d.spendFor(ctx, teamID, use)
 
 	return ok
 }
 
-// capWhy is why an email alert of a use found none: the day's are used up,
-// or those left are kept for incidents that open or end.
-func (d *Dispatcher) capWhy(ctx context.Context, use mailUse) string {
-	if use != forPaid && !d.emailsOut(ctx, forPaid) {
-		return store.CappedKept
+// spendFor is spend for an alert to a team. The last emails of the day are
+// for teams that pay, and one whose Pro was given for free doesn't. Which it
+// is gets read only once no others are left.
+func (d *Dispatcher) spendFor(ctx context.Context, teamID uint64, use mailUse) (func(), bool) {
+	if use != forPaid {
+		return d.spend(ctx, use)
 	}
 
-	return capReached
+	if back, ok := d.spend(ctx, forGiven); ok {
+		return back, true
+	}
+
+	if d.proIsFree(ctx, teamID) {
+		return d.spend(ctx, forFree)
+	}
+
+	return d.spend(ctx, forPaid)
+}
+
+// proIsFree reports whether a team has Pro without paying for it. When that
+// can't be read it pays: an alert is worth more than the rule.
+func (d *Dispatcher) proIsFree(ctx context.Context, teamID uint64) bool {
+	ctx, cancel := context.WithTimeout(ctx, callLimit)
+	defer cancel()
+
+	free, err := d.repo.ProIsFree(ctx, teamID, account.PayingStatuses())
+	if err != nil {
+		d.o.Logger.Errorf("notify: reading whether team %d pays: %v", teamID, err)
+	}
+
+	return free && err == nil
+}
+
+// capWhy is why an email alert of a use found none: the day's are used up,
+// or those left are kept for incidents that open or end, or for teams that
+// pay.
+func (d *Dispatcher) capWhy(ctx context.Context, use mailUse) string {
+	switch {
+	case d.emailsOut(ctx, forPaid):
+		return capReached
+	case use == forPaid:
+		return store.CappedPaid
+	}
+
+	return store.CappedKept
+}
+
+// alertsOut reports whether the day has no email left for an alert to a team
+// on a plan.
+func (d *Dispatcher) alertsOut(ctx context.Context, teamID uint64, plan account.Plan) bool {
+	back, ok := d.spendFor(ctx, teamID, useOf(plan))
+	if ok {
+		back()
+	}
+
+	return !ok
 }
 
 // emailsOut reports whether none of the day's emails is left.
@@ -126,6 +174,7 @@ const (
 	forWorse  // an update to a level worse than the channel last heard
 	forMilder // an update to a milder one
 	forAppointment
+	forGiven // an opening or an end, to a team that may have Pro for free
 )
 
 // leaves is how many of the day's last emails each use leaves to the others,
@@ -146,6 +195,7 @@ var leaves = [...]struct{ emails, part int }{
 	// the last emails of the day, and have a quarter of it, out of the weekly email's
 	// half (see room).
 	forAppointment: {PaidReserve, 4},
+	forGiven:       {PaidReserve, 4},
 }
 
 // useOf is the use of an alert to a team on a plan.
@@ -299,7 +349,7 @@ func (d *Dispatcher) spend(ctx context.Context, use mailUse) (func(), bool) {
 		if use < forTest && !b.logged {
 			b.logged = true
 			d.o.Logger.Errorf("notify: the daily cap of %d emails is reached for %s; they stop until 00:00 UTC, "+
-				"Slack, Discord, Google Chat and webhook alerts still go out", limit, map[mailUse]string{forPaid: "every alert", forFree: "alerts on Free and the weekly email"}[use])
+				"Slack, Discord, Google Chat and webhook alerts still go out", limit, map[mailUse]string{forPaid: "every alert", forFree: "alerts on Free, on a Pro given for free and the weekly email"}[use])
 		}
 
 		return nil, false
@@ -397,7 +447,7 @@ func (d *Dispatcher) SendDigests(ctx context.Context) (int, error) {
 
 		// No room for this plan says nothing of the others: the last emails
 		// of the day are for paying teams.
-		if !d.takeEmail(one, useOf(account.ParsePlan(group[0].Plan))) {
+		if !d.takeEmail(one, group[0].TeamID, useOf(account.ParsePlan(group[0].Plan))) {
 			continue
 		}
 

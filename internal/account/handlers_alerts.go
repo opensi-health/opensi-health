@@ -262,6 +262,10 @@ func sentResult(s *Session, a store.SentAlert, now time.Time) (text, pill string
 			return "Not sent: " + strings.ToLower(keptEmails[:1]) + strings.TrimSuffix(keptEmails[1:], "."), "pill-degraded"
 		}
 
+		if a.Error == store.CappedPaid {
+			return "Not sent: " + strings.ToLower(paidEmails[:1]) + paidEmails[1:] + " " + strings.TrimSuffix(otherWays, "."), "pill-degraded"
+		}
+
 		return "Not sent: over the day’s email limit", "pill-degraded"
 	case store.DeliveryLeft:
 		return "Not sent: this person left the team", "pill-degraded"
@@ -276,6 +280,13 @@ func sentResult(s *Session, a store.SentAlert, now time.Time) (text, pill string
 
 // keptEmails is why an update was not emailed while emails were left.
 const keptEmails = "The day’s last emails are kept for new and resolved incidents."
+
+// paidEmails is the same for an alert to a team that has Pro for free. What
+// follows the full stop is what it can do.
+const (
+	paidEmails = "The day’s last emails are kept for accounts that pay."
+	otherWays  = "Alerts to Slack, Discord, Google Chat and webhooks have no such limit."
+)
 
 // sentQuery is what the address of the history asks for.
 type sentQuery struct {

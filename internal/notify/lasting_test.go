@@ -562,7 +562,7 @@ func TestOwnServicesLeaveEmailsForTheOtherAlerts(t *testing.T) {
 	}
 
 	// What is left of the site's 70 takes a status alert and a weekly email.
-	if !r.d.takeEmail(context.Background(), forFree) {
+	if !r.d.takeEmail(context.Background(), 0, forFree) {
 		t.Error("no email left for a status alert")
 	}
 

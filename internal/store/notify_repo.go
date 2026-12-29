@@ -101,6 +101,9 @@ const (
 	// CappedKept is the error of a capped update that found only emails kept
 	// for incidents that open or end.
 	CappedKept = "the site's last alert emails for today are kept for new and resolved incidents"
+	// CappedPaid is the error of one to a team whose Pro was given for free,
+	// that found only emails kept for teams that pay.
+	CappedPaid = "the site's last alert emails for today are kept for accounts that pay"
 	// DeliveryLeft is an email alert not sent because its address belongs to
 	// someone who has left the team.
 	DeliveryLeft = "left"

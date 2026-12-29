@@ -1209,3 +1209,25 @@ html[data-theme="dark"]:has(> body.app) { background: #0c1416; }
 @media (max-width: 719px) { .app .op .tech { display: none; } }
 .app .two .dl.near { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-content: start; }
 .app .two .dl.near dd { padding-left: 0; text-align: right; }
+
+/* A number is a short field, with its button beside it. */
+.app .in.in-n { width: 112px; flex: none; }
+.app details.pane > summary .sub u { margin-left: 12px; color: var(--accent); }
+
+/* Admin, waitlist: the people who are ticked, and what is done with them. The
+   bar stays at the end of the screen, above the menu of a phone. */
+.app .wls:has(.pick-bar) { overflow: clip; }
+.app .wl-b .op-all { padding: 0; border-top: 0; }
+.app .op b label { display: inline-block; margin: -10px 0; padding: 10px 0; cursor: pointer; }
+.app .op .no-ck { flex: none; width: 18px; }
+.app .bulk.pick-bar { position: sticky; top: auto; bottom: 0; z-index: 4; margin: 0 -24px -20px; padding: 12px 24px; border-top: 1px solid var(--line); border-bottom: 0; border-radius: 0; background: var(--card); }
+.app .fp-who { display: flex; flex-direction: column; gap: 12px; }
+.app .fp-who > * { margin: 0; }
+.app .fp-mails { padding: 0; }
+.app .fp-mails > .op { border-top: 0; }
+.app #many textarea.in { min-height: 112px; }
+@media (max-width: 1023px) { .app .bulk.pick-bar { bottom: calc(63px + env(safe-area-inset-bottom)); } }
+@media (max-width: 719px) {
+  .app .bulk.pick-bar { margin: 0 -16px -20px; padding: 10px 16px; }
+  .app .pick-bar .bulk-acts { width: auto; margin-left: auto; }
+}

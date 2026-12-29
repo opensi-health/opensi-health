@@ -41,7 +41,7 @@
 </div>{{end}}{{end}}
 
 {{else if .One}}{{with .One}}
-<div class="ph"><div><span class="over">Admin</span><h1 class="break-words" dir="auto">{{.Subject}}</h1><p>{{if .IssueID}}<a href="/admin/issues?state=all">{{.What}}</a>{{else}}<a href="/admin/waitlist?feature={{.Feature}}">{{.What}}</a>{{end}}. Written {{.Day}}. Times are UTC. {{.Sent}} of {{.People}} sent{{if .Wait}}, {{.Wait}} waiting{{end}}{{if .Failed}}, {{.Failed}} not sent{{end}}.</p></div>
+<div class="ph"><div><span class="over">Admin</span><h1 class="break-words" dir="auto">{{.Subject}}</h1><p>{{if .IssueID}}<a href="/admin/issues?state=all">{{.What}}</a>{{else if .Gift}}<a href="/admin/free-pro">{{.What}}</a>{{else}}<a href="/admin/waitlist?feature={{.Feature}}">{{.What}}</a>{{end}}. Written {{.Day}}. Times are UTC. {{.Sent}} of {{.People}} sent{{if .Wait}}, {{.Wait}} waiting{{end}}{{if .Failed}}, {{.Failed}} not sent{{end}}.</p></div>
 <div class="acts"><a class="bt bt-s" href="{{$path}}">All emails</a></div></div>
 {{with $.Error}}<p class="err" role="alert">{{.}}</p>{{end}}{{with $.Problem}}{{if ne . $.Error}}<p class="err" role="alert">{{.}}</p>{{end}}{{end}}
 {{if or .Again .Halt}}<div class="pick-row">{{end}}{{if .Again}}<form method="post" action="{{$path}}"><input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="id" value="{{.ID}}"><button class="bt bt-p" type="submit" name="do" value="again">Send {{count .Again "failed email" "failed emails"}} again</button></form>{{end}}{{if .Halt}}<form method="post" action="{{$path}}"><input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="id" value="{{.ID}}"><button class="bt bt-s" type="submit" name="do" value="halt">Stop those that wait</button></form>{{end}}{{if or .Again .Halt}}</div>{{end}}
@@ -49,7 +49,7 @@
 <div class="tw"><table class="t st"><thead><tr><th scope="col">Address</th><th scope="col">State</th><th scope="col">Details</th></tr></thead><tbody>
 {{$one := .}}{{range .Rows}}<tr><td data-l="Address" class="mono">{{.Email}}</td><td data-l="State"><span class="pill pill-{{.Tone}}">{{dot .Tone}}{{.State}}</span></td><td data-l="Details" class="sub"><span class="wl-m"><span>{{or .Text "—"}}</span>{{if .Again}}<form method="post" action="{{$path}}"><input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="id" value="{{$one.ID}}"><input type="hidden" name="mail" value="{{.ID}}"><button class="bt bt-s bt-sm" type="submit" name="do" value="again" aria-label="Send again to {{.Email}}">Send again</button></form>{{end}}</span></td></tr>{{end}}
 </tbody></table></div></section>
-<section class="pane wr" aria-label="What was written"><span class="lbl">Message</span><div class="fp-mail"><pre dir="auto">{{.Body}}</pre></div></section>{{end}}
+<section class="pane wr" aria-label="What was written"><span class="lbl">{{if .Gift}}Your words, above the text about Pro{{else}}Message{{end}}</span><div class="fp-mail"><pre dir="auto">{{.Body}}</pre></div></section>{{end}}
 
 {{else}}
 <div class="ph"><div><span class="over">Admin</span><h1>Emails</h1><p>What you wrote to people from here, and whether it went out. Write to those on the <a href="/admin/waitlist">waitlist</a>, or answer a <a href="/admin/issues">message</a>. {{with .Contact}}Their answers go to {{.}}. {{end}}Times are UTC.</p></div></div>

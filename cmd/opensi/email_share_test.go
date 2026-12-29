@@ -51,7 +51,8 @@ func (s *shareStore) AlertEmailsSince(_ context.Context, t time.Time) (int, erro
 	return s.since(s.alerts, t) + s.since(s.weekly, t), nil
 }
 
-func (s *shareStore) HumanEmailsSince(context.Context, time.Time) (int, error) { return 0, nil }
+func (s *shareStore) ProIsFree(context.Context, uint64, []string) (bool, error) { return false, nil }
+func (s *shareStore) HumanEmailsSince(context.Context, time.Time) (int, error)  { return 0, nil }
 
 func (s *shareStore) ListEmailsSince(context.Context, time.Time) (int, error) { return 0, nil }
 

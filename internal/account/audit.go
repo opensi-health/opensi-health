@@ -85,6 +85,7 @@ const (
 	ActFreeProMoved   = "admin.free_pro_change"
 	ActFreeProEnded   = "admin.free_pro_end"
 	ActFreeProMailed  = "admin.free_pro_mail"
+	ActFreeProPlaces  = "admin.free_pro_places"
 	ActIssuesAnswer   = "admin.issues_answer"
 	ActWrote          = "admin.write"
 	ActWroteAgain     = "admin.write_again"
@@ -921,6 +922,7 @@ var wordings = map[string]wording{
 	ActOfferOn:        {"Turned on the offer %s", "Turned on an offer", "Tried to turn on an offer"},
 	ActOfferStopped:   {"Stopped the offer %s", "Stopped an offer", "Tried to stop an offer"},
 	ActOfferDeleted:   {"Deleted the draft of the offer %s", "Deleted the draft of an offer", "Tried to delete the draft of an offer"},
+	ActFreeProPlaces:  {"Changed how many can have Pro for free, %s", "Changed how many can have Pro for free", "Tried to change how many can have Pro for free"},
 	ActOfferFloor:     {"Changed the lowest price of Pro for a month and a year, %s", "Changed the lowest price of Pro", "Tried to change the lowest price of Pro"},
 	ActFreeProMailed:  {"Emailed %s about their free Pro", "Emailed somebody about their free Pro", "Tried to email somebody about their free Pro"},
 	ActIssuesClosed:   {"", "Closed reports from visitors", "Tried to close reports from visitors"},

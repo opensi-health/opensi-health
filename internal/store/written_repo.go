@@ -33,7 +33,14 @@ const (
 	WrittenOpen    = "open"    // the feature is open since, and its notice says so
 	WrittenHalted  = "stopped" // an operator stopped it
 	WrittenOne     = "one"     // was promised one email, when it is ready
+	WrittenOver    = "over"    // their free Pro ended before its email went
+	WrittenPays    = "pays"    // pays for Pro since, so its email would not be true
 )
+
+// WrittenGift stands in a text's Feature for the emails about Pro given for
+// free to several people at once. They go to those who were given it, on a
+// waitlist or not.
+const WrittenGift = "free_pro"
 
 // WrittenKnown is for how long an email that may have gone out goes again under
 // its key: the mail service knows a key for 24 hours.
@@ -51,8 +58,8 @@ type Written struct {
 	ID   uint64
 	Form string // the form it was sent with
 	At   time.Time
-	// Feature is the waitlist it went to, IssueID the message it answers. One
-	// of the two is set.
+	// Feature is the waitlist it went to, or WrittenGift, and IssueID the
+	// message it answers. One of the two is set.
 	Feature       string
 	IssueID       uint64
 	Subject, Body string
@@ -70,10 +77,12 @@ type WrittenMail struct {
 	Tries      int
 	Round      int
 	Next       time.Time
+	Taken      time.Time // when it was last taken for sending
 	Unsure     time.Time
 	Sent       time.Time
 
-	// Of its text.
+	// Of its text. Made is when it was stored.
+	Made          time.Time
 	Feature       string
 	IssueID       uint64
 	Subject, Body string
@@ -108,33 +117,7 @@ func (s *Store) AddWritten(ctx context.Context, w Written, to []string, now time
 			}
 		}
 
-		res, err := tx.ExecContext(ctx,
-			`INSERT INTO written_messages (form, created_at, feature, issue_id, subject, body) VALUES (?, ?, ?, NULLIF(?, 0), ?, ?)
-			 ON DUPLICATE KEY UPDATE id = LAST_INSERT_ID(id)`, w.Form, T(now), w.Feature, w.IssueID, w.Subject, w.Body)
-		if err != nil {
-			return err
-		}
-
-		last, err := res.LastInsertId()
-		if err != nil {
-			return err
-		}
-
-		id = uint64(last)
-
-		// One row is an insert; a duplicate changes none.
-		if n, err := res.RowsAffected(); err != nil || n != 1 {
-			return err
-		}
-
-		args := make([]any, 0, 3*len(to))
-		for _, email := range to {
-			args = append(args, id, email, T(now))
-		}
-
-		added = true
-		_, err = tx.ExecContext(ctx, `INSERT INTO written_mails (message_id, email, next_at) VALUES `+
-			strings.TrimSuffix(strings.Repeat("(?, ?, ?), ", len(to)), ", "), args...)
+		id, added, err = addWritten(ctx, tx, w, to, now)
 
 		return err
 	})
@@ -143,6 +126,36 @@ func (s *Store) AddWritten(ctx context.Context, w Written, to []string, now time
 	}
 
 	return id, added, nil
+}
+
+// addWritten is AddWritten inside a transaction.
+func addWritten(ctx context.Context, tx *sql.Tx, w Written, to []string, now time.Time) (id uint64, added bool, err error) {
+	res, err := tx.ExecContext(ctx,
+		`INSERT INTO written_messages (form, created_at, feature, issue_id, subject, body) VALUES (?, ?, ?, NULLIF(?, 0), ?, ?)
+		 ON DUPLICATE KEY UPDATE id = LAST_INSERT_ID(id)`, w.Form, T(now), w.Feature, w.IssueID, w.Subject, w.Body)
+	if err != nil {
+		return 0, false, err
+	}
+
+	last, err := res.LastInsertId()
+	if err != nil {
+		return 0, false, err
+	}
+
+	// One row is an insert; a duplicate changes none.
+	if n, err := res.RowsAffected(); err != nil || n != 1 {
+		return uint64(last), false, err
+	}
+
+	args := make([]any, 0, 3*len(to))
+	for _, email := range to {
+		args = append(args, last, email, T(now))
+	}
+
+	_, err = tx.ExecContext(ctx, `INSERT INTO written_mails (message_id, email, next_at) VALUES `+
+		strings.TrimSuffix(strings.Repeat("(?, ?, ?), ", len(to)), ", "), args...)
+
+	return uint64(last), err == nil, err
 }
 
 // mayAnswer locks the message an answer is for, and says why there can be
@@ -196,8 +209,8 @@ func (s *Store) WrittenMails(ctx context.Context, message uint64) ([]WrittenMail
 
 func (s *Store) writtenMails(ctx context.Context, rest string, args ...any) ([]WrittenMail, error) {
 	rows, err := s.DB.QueryContext(ctx,
-		`SELECT r.id, r.message_id, r.email, r.state, r.why, r.tries, r.round, r.next_at, r.unsure_at, r.sent_at,
-		        m.feature, COALESCE(m.issue_id, 0), m.subject, m.body,
+		`SELECT r.id, r.message_id, r.email, r.state, r.why, r.tries, r.round, r.next_at, r.taken_at, r.unsure_at, r.sent_at,
+		        m.created_at, m.feature, COALESCE(m.issue_id, 0), m.subject, m.body,
 		        COALESCE((SELECT MIN(w.id) FROM waitlist w WHERE w.email = r.email AND w.feature = m.feature), 0),
 		        EXISTS (SELECT 1 FROM free_pro f WHERE f.open_email = r.email),
 		        EXISTS (SELECT 1 FROM waitlist w WHERE w.email = r.email AND w.feature = m.feature AND w.news_ok = 1)
@@ -211,16 +224,17 @@ func (s *Store) writtenMails(ctx context.Context, rest string, args ...any) ([]W
 
 	for rows.Next() {
 		var (
-			m                  WrittenMail
-			next, unsure, sent Time
+			m                         WrittenMail
+			next, taken, unsure, sent Time
+			made                      Time
 		)
 
-		if err := rows.Scan(&m.ID, &m.Message, &m.Email, &m.State, &m.Why, &m.Tries, &m.Round, &next, &unsure, &sent,
-			&m.Feature, &m.IssueID, &m.Subject, &m.Body, &m.ListID, &m.Free, &m.News); err != nil {
+		if err := rows.Scan(&m.ID, &m.Message, &m.Email, &m.State, &m.Why, &m.Tries, &m.Round, &next, &taken, &unsure, &sent,
+			&made, &m.Feature, &m.IssueID, &m.Subject, &m.Body, &m.ListID, &m.Free, &m.News); err != nil {
 			return nil, err
 		}
 
-		m.Next, m.Unsure, m.Sent = next.Time, unsure.Time, sent.Time
+		m.Next, m.Taken, m.Unsure, m.Sent, m.Made = next.Time, taken.Time, unsure.Time, sent.Time, made.Time
 		out = append(out, m)
 	}
 
@@ -237,7 +251,7 @@ func (s *Store) TakeWritten(ctx context.Context, id uint64, now time.Time) (bool
 	var may int
 
 	ok, err := found(s.DB.QueryRowContext(ctx,
-		`SELECT 1 FROM written_mails r JOIN written_messages m ON m.id = r.message_id WHERE r.id = ? AND (m.issue_id IS NOT NULL OR
+		`SELECT 1 FROM written_mails r JOIN written_messages m ON m.id = r.message_id WHERE r.id = ? AND (m.issue_id IS NOT NULL OR m.feature = 'free_pro' OR
 		   EXISTS (SELECT 1 FROM waitlist w WHERE w.email = r.email AND w.feature = m.feature AND w.news_ok = 1))`, id).Scan(&may))
 	if err != nil || !ok {
 		return false, err

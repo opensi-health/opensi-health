@@ -24,6 +24,10 @@ const (
 // ErrFreeProTaken is returned for an address that has a free Pro already.
 var ErrFreeProTaken = errors.New("store: this address has a free Pro already")
 
+// ErrFreeProChanged is returned when several can't all be given: the places or
+// who has one changed since they were counted.
+var ErrFreeProChanged = errors.New("store: the free Pros changed since they were counted")
+
 // FreePro is a row of free_pro. A time that is NULL is zero.
 type FreePro struct {
 	ID        uint64
@@ -107,6 +111,190 @@ func (s *Store) GiveFreePro(ctx context.Context, email, note, words string, ends
 	last, err := res.LastInsertId()
 
 	return uint64(last), true, err
+}
+
+// FreeProPlaces is how many can be open at a time, as an operator set it. set
+// is false while none has.
+func (s *Store) FreeProPlaces(ctx context.Context) (places int, set bool, err error) {
+	set, err = found(s.DB.QueryRowContext(ctx, `SELECT places FROM free_pro_places WHERE id = 1`).Scan(&places))
+
+	return places, set, err
+}
+
+// SetFreeProPlaces sets it.
+func (s *Store) SetFreeProPlaces(ctx context.Context, places int, now time.Time) error {
+	_, err := s.DB.ExecContext(ctx, `INSERT INTO free_pro_places (id, places, changed_at) VALUES (1, ?, ?)
+		ON DUPLICATE KEY UPDATE places = ?, changed_at = ?`, places, T(now), places, T(now))
+
+	return err
+}
+
+// FreeProGift is Pro given for free to several people at once.
+type FreeProGift struct {
+	Emails      []string // in the order in which they get the places
+	Note, Words string
+	Ends        time.Time
+	// Letter is the text that their emails are stored under, one email each.
+	// Without a Form nobody is written to.
+	Letter Written
+}
+
+// GiveFreePros stores a free Pro for each address while fewer than limit are
+// open, and one waiting email for each. It is all or nothing: where a place is
+// missing or somebody has one already it is ErrFreeProChanged, and as after a
+// failure in between nothing is given. A letter whose form is stored was given
+// before: then its ID comes back and nothing is given.
+func (s *Store) GiveFreePros(ctx context.Context, g FreeProGift, now time.Time, limit int) (given []FreePro, letter uint64, err error) {
+	err = s.inTx(ctx, func(tx *sql.Tx) error {
+		// Locks what is open, so that two of these are counted one after the
+		// other. Everything below reads what is there now.
+		open, err := openFreePros(ctx, tx)
+		if err != nil {
+			return err
+		}
+
+		if g.Letter.Form != "" {
+			ok, err := found(tx.QueryRowContext(ctx, `SELECT id FROM written_messages WHERE form = ? FOR UPDATE`, g.Letter.Form).Scan(&letter))
+			if ok || err != nil {
+				return err
+			}
+		}
+
+		for _, email := range g.Emails {
+			if open[email] || len(open) >= limit {
+				return ErrFreeProChanged
+			}
+
+			res, err := tx.ExecContext(ctx, `INSERT INTO free_pro (email, open_email, note, words, created_at, ends_at) VALUES (?, ?, ?, ?, ?, ?)`,
+				email, email, g.Note, g.Words, T(now), T(g.Ends))
+			if err != nil {
+				// The key takes two spellings, with and without an accent, for
+				// one address. That is no reason to leave out the others.
+				var there uint64
+
+				if taken, _ := found(tx.QueryRowContext(ctx, `SELECT id FROM free_pro WHERE open_email = ?`, email).Scan(&there)); taken {
+					continue
+				}
+
+				return err
+			}
+
+			id, err := res.LastInsertId()
+			if err != nil {
+				return err
+			}
+
+			open[email] = true
+			given = append(given, FreePro{ID: uint64(id), Email: email, Note: g.Note, Words: g.Words, CreatedAt: now, EndsAt: g.Ends})
+		}
+
+		if g.Letter.Form == "" || len(given) == 0 {
+			return nil
+		}
+
+		to := make([]string, len(given))
+		for i, f := range given {
+			to[i] = f.Email
+		}
+
+		letter, _, err = addWritten(ctx, tx, g.Letter, to, now)
+
+		return err
+	})
+	if err != nil {
+		return nil, 0, err
+	}
+
+	return given, letter, nil
+}
+
+// openFreePros reads and locks the addresses that have a free Pro.
+func openFreePros(ctx context.Context, tx *sql.Tx) (map[string]bool, error) {
+	rows, err := tx.QueryContext(ctx, `SELECT open_email FROM free_pro WHERE open_email IS NOT NULL FOR UPDATE`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	out := map[string]bool{}
+
+	for rows.Next() {
+		var email string
+		if err := rows.Scan(&email); err != nil {
+			return nil, err
+		}
+
+		out[email] = true
+	}
+
+	return out, rows.Err()
+}
+
+// FreeProHope is somebody on a waitlist who could be given Pro for free, with
+// what speaks against it.
+type FreeProHope struct {
+	ID    uint64
+	Email string
+	Has   bool // has it already
+	Pays  bool // owns an account with a subscription
+}
+
+// FreeProHopes lists who is on a waitlist, those who joined first at the top:
+// everybody, or with ids those rows. Somebody who has two rows there is listed
+// once. paying are the subscription statuses that keep a paid plan.
+func (s *Store) FreeProHopes(ctx context.Context, feature string, ids []uint64, paying []string) ([]FreeProHope, error) {
+	args := make([]any, 0, len(paying)+1+len(ids))
+	for _, p := range paying {
+		args = append(args, p)
+	}
+
+	args = append(args, feature)
+	pick := waitlistLead
+
+	if ids != nil {
+		if len(ids) == 0 {
+			return nil, nil
+		}
+
+		in, named := oneOf(ids)
+		pick, args = `w.`+in, append(args, named...)
+	}
+
+	rows, err := s.DB.QueryContext(ctx,
+		`SELECT w.id, w.email, EXISTS (SELECT 1 FROM free_pro f WHERE f.open_email = w.email),
+		        EXISTS (SELECT 1 FROM users u JOIN team_members m ON m.user_id = u.id AND m.role = 'owner'
+		                JOIN subscriptions b ON b.team_id = m.team_id
+		                WHERE u.email = w.email AND b.status IN (`+placeholders(len(paying))+`))
+		 FROM waitlist w WHERE w.feature = ? AND `+pick+` ORDER BY w.id`, args...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	var (
+		out  []FreeProHope
+		seen = map[string]bool{}
+	)
+
+	for rows.Next() {
+		var h FreeProHope
+		if err := rows.Scan(&h.ID, &h.Email, &h.Has, &h.Pays); err != nil {
+			return nil, err
+		}
+
+		if !seen[h.Email] {
+			seen[h.Email] = true
+			out = append(out, h)
+		}
+	}
+
+	return out, rows.Err()
+}
+
+// KeepFreeProMail moves the claim on an email to a later try of the same one.
+func (s *Store) KeepFreeProMail(ctx context.Context, id uint64, claimed, now time.Time) (bool, error) {
+	return affected(s.DB.ExecContext(ctx,
+		`UPDATE free_pro SET mailed_at = ? WHERE id = ? AND open_email IS NOT NULL AND mailed_at = ? AND mail_until = ends_at`, T(now), id, T(claimed)))
 }
 
 // FreeProByID reads one.
@@ -392,6 +580,24 @@ func (s *Store) FreeProRaised(ctx context.Context, paying []string) (int, error)
 		   AND NOT EXISTS (SELECT 1 FROM subscriptions b WHERE b.team_id = t.id AND b.status IN (`+placeholders(len(paying))+`))`, args...).Scan(&n)
 
 	return n, err
+}
+
+// ProIsFree reports whether a team has Pro because it was given for free, and
+// pays for nothing. paying are the subscription statuses that keep a paid
+// plan.
+func (s *Store) ProIsFree(ctx context.Context, teamID uint64, paying []string) (bool, error) {
+	args := []any{teamID, teamID}
+	for _, p := range paying {
+		args = append(args, p)
+	}
+
+	var free bool
+
+	err := s.DB.QueryRowContext(ctx,
+		`SELECT EXISTS (SELECT 1 FROM free_pro f WHERE f.team_id = ? AND f.open_email IS NOT NULL AND f.raised = 1)
+		    AND NOT EXISTS (SELECT 1 FROM subscriptions b WHERE b.team_id = ? AND b.status IN (`+placeholders(len(paying))+`))`, args...).Scan(&free)
+
+	return free, err
 }
 
 // PruneFreePro forgets those that were over before a time.

@@ -749,12 +749,20 @@ table `free_pro`).
 | The email is shown whole and goes only on the operator's press | It is about one person. Somebody who has Pro for free is left out of the "Pro can now be bought" notice |
 | The page shows the email itself, in a frame with no scripts and no links | Its plain text is not what most people see. The frame is of our own origin, so that the page can make it as tall as the email; nothing in it can run (`Message.Page`) |
 | The operator's own words (`free_pro.words`) and the note only operators see (`note`) are two fields | One goes into the email and the other never does. The words are kept with the row, so that an email that did not go out is sent later as it was written |
-| 10 at once (`FREE_PRO_LIMIT`) | A free place costs email, not money, and some of a day's emails have to stay for everybody else |
+| 10 at once (`FREE_PRO_LIMIT`), or the number an admin sets on the page (`free_pro_places`) | A free place costs email, not money, and some of a day's emails have to stay for everybody else. Those accounts use the day's alert emails as paying ones do, except for the last 15, which stay for who pays (`notify.PaidReserve`; whether a team pays is read only once the others are used). So more places leave fewer for everybody, and none of them takes a paying account's. The page says so. A lower number ends nobody's Pro |
 | A row is deleted a year after it ended, and with the account | It holds an address and a note |
 
 ### Rollback
 
 Before a rollback that lasts past a free Pro's last day, set the teams that have Pro for free to Free by hand (`teams.plan`, for each `free_pro` row with `raised` and no `ended_at` whose team's plan is `pro` and has no subscription that is active, trialing, past_due or pending): an older version does not end it.
+
+### Several people at once
+
+| Decision | Why |
+| --- | --- |
+| Pro for many at once is all or nothing | `GiveFreePros` gives it to everybody the page showed in one transaction, each with an email that waits. If somebody on it got Pro or paid in between, or a place is missing, nobody gets it and the page is shown again |
+| A press gives what the page showed and nothing else | The form carries a hash of the people, the day, the words and the email's sender. Where they differ now, the page comes back with what is there now. A second press of the same form gives nothing and sends nothing |
+| Those emails wait with the written ones (`written_mails`, feature `free_pro`) | They share that queue's part of the day, so sign-in links and alerts keep theirs, and one that fails doesn't stop the others. Just before each is sent it is checked again: no email to somebody whose free Pro ended, who pays by then, or who was written to from the Free Pro page |
 
 ## Signing in with a password (2026-12-25)
 

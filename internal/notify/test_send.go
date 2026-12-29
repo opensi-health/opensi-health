@@ -90,7 +90,7 @@ func (d *Dispatcher) testChannel(ctx context.Context, c store.AlertChannel, plan
 		return ErrTestsUsedUp
 	}
 
-	if c.Kind == account.ChannelEmail && !d.takeEmail(ctx, forTest) {
+	if c.Kind == account.ChannelEmail && !d.takeEmail(ctx, c.TeamID, forTest) {
 		_ = d.repo.FinishDelivery(rec, id, store.DeliveryCapped, capReached, d.o.Now())
 
 		return errors.New(capReached)

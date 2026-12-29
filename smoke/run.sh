@@ -318,7 +318,7 @@ SERVER_ENV=(
 	"ENCRYPTION_KEY=$(openssl rand -hex 32)"
 	# The second address is for the test of the look: an address may ask for
 	# three sign-in links in a quarter of an hour.
-	"ADMIN_EMAILS=$ADMIN_EMAIL,lineup-$ADMIN_EMAIL"
+	"ADMIN_EMAILS=$ADMIN_EMAIL,lineup-$ADMIN_EMAIL,many1280-$ADMIN_EMAIL,many390-$ADMIN_EMAIL"
 	"GOFR_TELEMETRY=false"
 	# Each browser context sends its own value, so the per-IP limits (ten
 	# sign-in links per 15 minutes, three reports per service) count per

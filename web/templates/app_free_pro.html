@@ -1,9 +1,12 @@
 {{define "app_free_pro"}}{{$ := .}}{{$path := "/admin/free-pro"}}
-<div class="ph"><div><span class="over">Admin</span><h1>Free Pro</h1><p>Pro for people you pick, until a day you pick. No card, and it never turns into a charge. Days are UTC.</p></div>
+{{if .Many}}{{template "fp-many" .}}{{else}}<div class="ph"><div><span class="over">Admin</span><h1>Free Pro</h1><p>Pro for people you pick, until a day you pick. No card, and it never turns into a charge. Days are UTC.</p></div>
 {{if .Room}}<div class="acts"><a class="bt bt-p" href="{{$path}}?do=give">{{icon "plus"}}Give Pro free</a></div>{{end}}</div>
 {{with .Done}}<div class="toast" role="status">{{.}}</div>{{end}}
 {{if and .Error (not .Form) (not .Change)}}<p class="err" role="alert">{{.Error}}</p>{{end}}
 
+{{range .Mailing}}<section class="pane fp-mails" aria-label="Their emails"><div class="op"><div class="t"><b>{{if .Wait}}{{.Sent}} of {{count .People "email" "emails"}} sent{{else if .Failed}}{{.Sent}} of {{count .People "email" "emails"}} sent, {{.Failed}} not{{else}}{{if eq .People 1}}The email is sent{{else}}All {{.People}} emails are sent{{end}}{{end}}</b>
+<p>{{if .Wait}}{{if .After}}The next go after {{.After}} UTC{{else}}The next go within minutes{{end}}{{with .ADay}}, at most {{.}} a day, so that sign-ins and alerts keep theirs{{end}}. They have Pro already, with or without the email.{{else if .Failed}}Open the emails to see why, and to send them again.{{else}}Everybody you gave Pro to has been told.{{end}}</p></div><div class="go"><a class="bt bt-s bt-sm" href="/admin/write?id={{.ID}}">See the emails</a></div></div></section>
+{{end}}
 <div class="stats">
 <div class="pane stat" id="fp-places"><span class="k">Places used</span><span class="v">{{len .Rows}} <small>of {{.Limit}}</small></span></div>
 <div class="pane stat"><span class="k">Waiting for a first sign-in</span><span class="v">{{or .Waits 0}}</span></div>
@@ -21,7 +24,13 @@
 </section>
 {{else}}<section class="pane"><div class="blank"><span class="ic">{{icon "gift"}}</span><h3>Nobody has Pro for free</h3><p>Give it to somebody on the <a href="/admin/waitlist">waitlist</a>, or to any address.</p></div></section>{{end}}
 
-<p class="help" id="fp-why">{{if not .Room}}No place is left. End one, or allow more. {{end}}There are {{.Limit}} places because each account gets 2 or 3 alert emails a day, and {{.MailShare}} of the 100 emails the site can send a day are kept for them. FREE_PRO_LIMIT in the server’s settings changes the number.</p>
+<details class="pane" id="places"{{if or .PlacesErr (not .Room)}} open{{end}}><summary class="pane-h"><h2>Places</h2><span class="sub">{{.Limit}} at a time<u class="if-shut">Change</u></span></summary>
+<form class="pane-b" method="post" action="{{$path}}"><input type="hidden" name="csrf" value="{{$.CSRF}}">
+<div class="fld"><label for="fp-number">How many can have Pro for free at a time</label>
+<div class="chips"><input class="in in-n" id="fp-number" name="places" type="number" inputmode="numeric" min="0" max="{{.PlacesMax}}" step="1" required value="{{or .PlacesTyped .Limit}}" aria-describedby="fp-why{{if .PlacesErr}} fp-number-err{{end}}"{{if .PlacesErr}} aria-invalid="true"{{end}}><button class="bt bt-p" type="submit" name="do" value="places">Save</button></div>
+{{with .PlacesErr}}<span class="ferr" id="fp-number-err" role="alert">{{.}}</span>{{end}}</div>
+<p class="help" id="fp-why">{{if .Full}}{{.Full}} {{end}}The site sends at most {{.MailDay}} alert emails a day, and an account with free Pro gets 2 or 3 of them on a usual day. The last 15 are kept for those who pay. Alerts to Slack, Discord, Google Chat and webhooks aren’t limited by that. A lower number ends nobody’s Pro.</p>
+</form></details>
 
 {{if .Over}}
 <details class="pane" id="over"><summary class="pane-h"><h2>Ended</h2><span class="sub">{{len .Over}}</span></summary>
@@ -107,6 +116,34 @@
 </form>
 </div>
 {{end}}
-{{end}}
+{{end}}{{end}}
+
+{{define "fp-many"}}{{$ := .}}{{$path := "/admin/free-pro"}}{{with .Many}}{{$n := len .People}}{{$back := printf "/admin/waitlist?feature=%s" .List}}
+<div class="ph"><div><span class="over">Admin</span><h1>{{if $n}}Give Pro free to {{count $n "person" "people"}}?{{else}}Nobody can get Pro free now{{end}}</h1><p>{{if $n}}Nothing happens until you press the button at the end. There is no card, and it never turns into a charge.{{else}}Nothing was given.{{end}}</p></div></div>
+{{with $.Error}}<p class="err" role="alert">{{.}}</p>{{end}}{{if .Changed}}<p class="notice notice-warn" id="changed" role="status">Nothing was given yet: this page changed since you last saw it. Look at it again, then press the button.</p>{{end}}
+<form class="pane wr" id="many" method="post" action="{{$path}}">
+<input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="list" value="{{.List}}">{{if .All}}<input type="hidden" name="scope" value="all">{{else}}{{range .IDs}}<input type="hidden" name="id" value="{{.}}">{{end}}{{end}}<input type="hidden" name="form" value="{{.Token}}"><input type="hidden" name="seen" value="{{.Seen}}">
+<div class="fp-who" id="who">
+{{if $n}}<details class="wr-who"{{if le $n 5}} open{{end}}><summary>{{count $n "person gets" "people get"}} Pro</summary><ul class="names">{{range .People}}<li>{{.}}</li>{{end}}</ul></details>{{end}}
+{{with .Skipped}}<details class="wr-who"{{if or (not $n) (le (len .) 5)}} open{{end}}><summary>{{count (len .) "person is" "people are"}} left out</summary><ul class="names">{{range .}}<li>{{.Email}} {{.Why}}</li>{{end}}</ul></details>{{end}}
+{{if .Wait}}<p class="notice notice-warn" id="no-place"><span>{{if $n}}There is no place for {{if eq .Wait 1}}1 more person{{else}}{{.Wait}} more people{{end}}: they stay on the waitlist and get no email. Those who joined first get the places. {{else}}No place is left for {{if eq .Wait 1}}this person{{else}}these {{.Wait}} people{{end}}. They stay on the waitlist and get no email. {{end}}For more places, <a href="{{$path}}#places">change the number on the Free Pro page</a> first.</span></p>{{end}}
+{{if .Left}}<p class="help">{{count .Left "person" "people"}} you ticked left the waitlist since.</p>{{end}}
+<p class="help" id="places">Places: {{.Open}} free now{{if $n}}, {{.Rest}} after this{{end}}. {{if $n}}The site sends at most {{$.MailDay}} alert emails a day, and an account with free Pro gets 2 or 3 of them on a usual day. Alerts to Slack, Discord, Google Chat and webhooks aren’t limited by that.{{end}}</p>
+</div>
+{{if $n}}
+<div class="fld"><label for="fp-last">Free until</label>{{template "fp-spans" $.Spans}}<input class="in" id="fp-last" name="last" type="date" min="{{$.Min}}" max="{{$.Max}}" required value="{{.Last}}"><span class="help">The same day for everybody. Then they are on the Free plan, and nothing they set up is deleted.</span></div>
+{{if .NoMail}}<p class="help">No email goes out, so tell them yourself. {{.NoMail}}</p>{{else}}
+<label class="tgl" for="fp-send"><input type="checkbox" role="switch" id="fp-send" name="send" value="1"{{if .Send}} checked{{end}}><span>Tell them by email<small>One email each. Nobody sees the others.</small></span></label>
+<div class="fld"><label for="fp-words">Your words in the email <span class="faint">(optional)</span></label><textarea class="in" id="fp-words" name="words" rows="4" maxlength="{{$.WordsMax}}">
+{{.Words}}</textarea></div>{{end}}
+<details class="more"><summary>Private note</summary><div class="fld"><input class="in" id="fp-note" name="note" aria-label="Private note" maxlength="{{$.NoteMax}}" autocomplete="off" value="{{.Note}}"><span class="help">Only operators see it. It is never in the email.</span></div></details>
+<div class="acts"><button class="bt bt-s" type="submit" name="do" value="many-look">{{if .NoMail}}Check again{{else}}Update the email below{{end}}</button></div>
+{{if .Mail}}{{template "mail-preview" dict "ID" "many-mail" "M" .Mail "From" $.From}}
+{{if gt $n 1}}<p class="help">This is the first one. The others have their own name and address in it.</p>{{end}}
+<p class="{{if .Later}}notice notice-warn{{else}}help{{end}}" id="pace">{{if not .Later}}{{if eq $n 1}}The email goes{{else}}All {{$n}} emails go{{end}} out now.{{else}}{{if .Now}}{{count .Now "email goes" "emails go"}} out now, the other {{.Later}} after {{.After}} UTC{{else}}No email is left for today. {{if eq .Later 1}}It goes{{else}}They go{{end}} after {{.After}} UTC{{end}}{{if .ADay}}, at most {{.ADay}} a day{{end}}. The site can send a number of emails a day, and most are kept for sign-ins and alerts. Everybody has Pro at once, before their email too.{{end}}</p>
+{{else if not .NoMail}}<p class="help" id="pace">No email goes out. You can send one to each from the Free Pro page later.</p>{{end}}
+<div class="acts"><a class="bt bt-g" href="{{$back}}">Cancel</a><button class="bt bt-p" type="submit" name="do" value="many-give">{{if .Mail}}Give Pro and send {{count $n "email" "emails"}}{{else}}Give Pro to {{count $n "person" "people"}}{{end}}</button></div>
+{{else}}<div class="acts"><a class="bt bt-g" href="{{$back}}">Back to the waitlist</a></div>{{end}}
+</form>{{end}}{{end}}
 
 {{define "fp-spans"}}<div class="pick-row" data-spans="fp-last" hidden>{{range .}}<button class="bt bt-s bt-sm" type="button" data-day="{{.Last}}">{{.Name}}</button>{{end}}</div>{{end}}

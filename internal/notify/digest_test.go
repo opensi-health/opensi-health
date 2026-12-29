@@ -53,7 +53,7 @@ func TestTheDailyEmailCapStopsEmailNotWebhooks(t *testing.T) {
 	r.repo.emailsToday = 0
 	r.d.o.Now = func() time.Time { return t0.Add(24 * time.Hour) }
 
-	if !r.d.takeEmail(context.Background(), forPaid) {
+	if !r.d.takeEmail(context.Background(), 0, forPaid) {
 		t.Fatal("the next day's first email was refused")
 	}
 }
@@ -178,12 +178,12 @@ func TestTheWeeklyEmailsHalfOfTheCap(t *testing.T) {
 
 	// Alerts have the other six.
 	for i := 0; i < 6; i++ {
-		if !r.d.takeEmail(ctx, forPaid) {
+		if !r.d.takeEmail(ctx, 0, forPaid) {
 			t.Fatalf("alert %d was refused", i+1)
 		}
 	}
 
-	if r.d.takeEmail(ctx, forPaid) {
+	if r.d.takeEmail(ctx, 0, forPaid) {
 		t.Fatal("a twelfth email was allowed")
 	}
 
@@ -191,7 +191,7 @@ func TestTheWeeklyEmailsHalfOfTheCap(t *testing.T) {
 	now = now.Add(24 * time.Hour)
 
 	for i := 0; i < 9; i++ {
-		r.d.takeEmail(ctx, forPaid)
+		r.d.takeEmail(ctx, 0, forPaid)
 	}
 
 	// The last two of eleven are kept for paying teams.
@@ -277,7 +277,7 @@ func TestOwnServicesLeaveStatusAlertsAShareOnADayOfSignIns(t *testing.T) {
 		ownAlerts(r, team, "pro", 20)
 	}
 
-	if r.mail.count() != ownEmailsLeast || !r.d.takeEmail(ctx, forPaid) || !r.d.takeEmail(ctx, forFree) {
+	if r.mail.count() != ownEmailsLeast || !r.d.takeEmail(ctx, 0, forPaid) || !r.d.takeEmail(ctx, 0, forFree) {
 		t.Errorf("%d emails about own services of the %d the day has", r.mail.count(), ProviderDay-60)
 	}
 }
@@ -304,7 +304,7 @@ func TestN5CopiesOfMessagesLeaveTheReserve(t *testing.T) {
 		t.Error("an email given back is not there")
 	}
 
-	if !r.d.takeEmail(ctx, forPaid) {
+	if !r.d.takeEmail(ctx, 0, forPaid) {
 		t.Error("an alert to a paying team was refused")
 	}
 }
@@ -320,7 +320,7 @@ func TestN8WhatThePageSaysIsLeftIsWhatIsTaken(t *testing.T) {
 			r.d.o.EmailCap = tc.cap
 
 			for range tc.used {
-				r.d.takeEmail(ctx, forPaid)
+				r.d.takeEmail(ctx, 0, forPaid)
 			}
 
 			take := r.d.TakeLetter
@@ -396,7 +396,7 @@ func TestCodesLeaveHalfTheDayToFreeAlerts(t *testing.T) {
 		t.Error("an email given back is not there")
 	}
 
-	if !r.d.takeEmail(ctx, forFree) {
+	if !r.d.takeEmail(ctx, 0, forFree) {
 		t.Error("an alert on Free was refused")
 	}
 }

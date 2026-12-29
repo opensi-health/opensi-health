@@ -77,10 +77,7 @@ type writePreview struct {
 	writeView
 	People []string
 	Mail   Message
-	// Now is how many can go now, and Later how many wait, until After at
-	// least. ADay is how many go in a day at most, where not all of them do.
-	Now, Later, ADay int
-	After            string
+	mailPace
 	// Sure: the last question, before an email to more than one person.
 	Sure bool
 }
@@ -95,6 +92,8 @@ type writtenView struct {
 	Again int
 	// Halt: the emails that wait can be stopped.
 	Halt bool
+	// Gift: it is about Pro given for free, with these words in it.
+	Gift bool
 }
 
 type writtenRow struct {
@@ -444,27 +443,7 @@ func (h *Handlers) preview(ctx context.Context, v *writeView) (*writePreview, er
 
 	p.Mail = h.Outbox.compose(m, v.Asked)
 
-	p.Now = len(p.People)
-	left := h.Outbox.left(ctx, v.Asked == nil)
-
-	until := h.Outbox.resumes(ctx, v.Asked == nil)
-	if !until.IsZero() {
-		left = 0
-	}
-
-	if left >= 0 && left < p.Now {
-		if until.IsZero() {
-			until = nextDay(h.d.Now())
-		}
-
-		p.Now, p.Later, p.After = left, p.Now-left, until.UTC().Format(writeStamp)
-
-		if v.Asked == nil && h.Outbox.ADay != nil {
-			if n := h.Outbox.ADay(ctx); n >= 0 && n < p.Later {
-				p.ADay = n
-			}
-		}
-	}
+	p.mailPace = h.Outbox.pace(ctx, len(p.People), v.Asked == nil)
 
 	return p, nil
 }
@@ -596,7 +575,10 @@ func (h *Handlers) writtenPage(ctx *gofr.Context, s *Session, id uint64, failure
 func writtenOf(w store.Written) writtenView {
 	v := writtenView{Written: w, Day: w.At.UTC().Format(writeStamp), Others: max(w.People-1, 0), What: "Answer to message #" + idText(w.IssueID)}
 
-	if w.IssueID == 0 {
+	switch {
+	case w.Feature == store.WrittenGift:
+		v.What, v.Gift = "Pro given for free", true
+	case w.IssueID == 0:
 		f, _ := FeatureOf(w.Feature)
 		v.What = "Waitlist: " + f.Name
 	}
@@ -635,6 +617,10 @@ func (h *Handlers) writtenRow(m store.WrittenMail, until time.Time) writtenRow {
 			r.Text, r.Again = "They were promised one email, when it is ready.", false
 		case store.WrittenFree:
 			r.Text, r.Again = "They have Pro for free now.", false
+		case store.WrittenOver:
+			r.Text, r.Again = "Their free Pro ended before it went out.", false
+		case store.WrittenPays:
+			r.Text, r.Again = "They pay for Pro now, so it would not be true for them.", false
 		}
 	default:
 		r.State, r.Tone = "Waiting", "nodata"

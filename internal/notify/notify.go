@@ -79,6 +79,7 @@ type Repo interface {
 	SweepAlerts(ctx context.Context, undo, retry time.Time) error
 	AlertEmailsSince(ctx context.Context, since time.Time) (int, error)
 	HumanEmailsSince(ctx context.Context, since time.Time) (int, error)
+	ProIsFree(ctx context.Context, teamID uint64, paying []string) (bool, error)
 	WeeklyEmailsSince(ctx context.Context, since time.Time) (int, error)
 	ListEmailsSince(ctx context.Context, since time.Time) (int, error)
 	ServicePicks(ctx context.Context, id uint64) ([]uint64, error)
@@ -99,8 +100,8 @@ type Repo interface {
 const (
 	ProviderDay = 100
 	AlertsKept  = 40
-	// PaidReserve is the last of the day's alert emails, for teams on a paid
-	// plan, DayTests how many tests all teams share, and DayNotices how many of
+	// PaidReserve is the last of the day's alert emails, for teams that pay
+	// for their plan, DayTests how many tests all teams share, and DayNotices how many of
 	// that part may say that a way to sign in was changed.
 	PaidReserve = 15
 	DayTests    = 10
@@ -796,7 +797,7 @@ func (d *Dispatcher) dispatch(ctx context.Context, j job, msg Message, event str
 			return
 		}
 
-		if !d.takeEmail(ctx, j.use) {
+		if !d.takeEmail(ctx, j.match.TeamID, j.use) {
 			if err := d.repo.FinishDelivery(rec, id, store.DeliveryCapped, d.capWhy(ctx, j.use), d.o.Now()); err != nil {
 				d.o.Logger.Errorf("notify: recording delivery %d: %v", id, err)
 			}

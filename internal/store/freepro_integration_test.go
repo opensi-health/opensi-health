@@ -5,6 +5,7 @@ package store
 import (
 	"context"
 	"errors"
+	"fmt"
 	"sync"
 	"testing"
 	"time"
@@ -415,5 +416,187 @@ func TestDeletedAccountTakesItsFreeProOnRealMySQL(t *testing.T) {
 
 	if got := itText(t, db, `SELECT GROUP_CONCAT(email) FROM free_pro`); got != "bob@example.com" {
 		t.Errorf("left: %q", got)
+	}
+}
+
+// Several at once: all of them or nobody, one email each, and the same form
+// gives nothing a second time.
+func TestFreeProToManyOnRealMySQL(t *testing.T) {
+	st, db := itStore(t)
+	ctx := context.Background()
+	now := time.Date(2026, 12, 29, 12, 0, 0, 0, time.UTC)
+	ends := time.Date(2027, 3, 30, 0, 0, 0, 0, time.UTC)
+
+	for i, e := range []string{"ada@example.com", "bob@example.com", "cem@example.com", "dee@example.com", "émile@example.com"} {
+		if err := st.InsertWaitlist(ctx, e, "plan_pro", "/pricing", "", true, now.Add(time.Duration(i)*time.Second)); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	// Two services of one person are one person.
+	for _, svc := range []string{"openai", "anthropic"} {
+		if err := st.InsertWaitlist(ctx, "ada@example.com", "alerts", "/alerts", svc, true, now); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	exec := func(q string, args ...any) {
+		t.Helper()
+
+		if _, err := db.ExecContext(ctx, q, args...); err != nil {
+			t.Fatalf("%s: %v", q, err)
+		}
+	}
+
+	_, bobs := itPerson(t, st, "bob@example.com", now)
+	cem, cems := itPerson(t, st, "cem@example.com", now)
+
+	exec(`INSERT INTO team_members (team_id, user_id, role, created_at) VALUES (?, ?, 'member', ?)`, bobs, cem, now)
+
+	for i, team := range []uint64{bobs, cems} {
+		if err := st.UpsertSubscription(ctx, Subscription{
+			TeamID: team, Provider: "dodo", ExternalID: fmt.Sprintf("sub_%d", i), CustomerID: "cus", Plan: "pro", Status: []string{"active", "cancelled"}[i], UpdatedAt: now,
+		}); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	if _, ok, err := st.GiveFreePro(ctx, "dee@example.com", "", "", ends, now, 10); err != nil || !ok {
+		t.Fatalf("give: %v %v", ok, err)
+	}
+
+	list, err := st.FreeProHopes(ctx, "plan_pro", nil, itPaying)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	said := ""
+	for _, h := range list {
+		said += fmt.Sprintf("%s %v %v\n", h.Email, h.Has, h.Pays)
+	}
+
+	// Cem's own subscription is over, and that of a team he only belongs to
+	// is not his.
+	if want := "ada@example.com false false\nbob@example.com false true\ncem@example.com false false\ndee@example.com true false\némile@example.com false false\n"; said != want {
+		t.Fatalf("the list is\n%swant\n%s", said, want)
+	}
+
+	if some, err := st.FreeProHopes(ctx, "plan_pro", []uint64{list[2].ID, list[0].ID, 999999}, itPaying); err != nil || len(some) != 2 || some[0].Email != "ada@example.com" {
+		t.Fatalf("those named: %+v, %v", some, err)
+	}
+
+	if twice, err := st.FreeProHopes(ctx, "alerts", nil, itPaying); err != nil || len(twice) != 1 {
+		t.Fatalf("one person with two rows: %+v, %v", twice, err)
+	}
+
+	gift := FreeProGift{
+		Emails: []string{"ada@example.com", "cem@example.com", "émile@example.com", "emile@example.com"}, Note: "n", Words: "w", Ends: ends,
+		Letter: Written{Form: "form-1", Feature: WrittenGift, Subject: "Pro is yours", Body: "w\n\nAda"},
+	}
+
+	count := func(q string) (n int) {
+		t.Helper()
+
+		if err := db.QueryRowContext(ctx, q).Scan(&n); err != nil {
+			t.Fatal(err)
+		}
+
+		return n
+	}
+
+	// Dee has one place of the four there are, so one of these has none.
+	for name, bad := range map[string]FreeProGift{
+		"no place": gift, "has one": {Emails: []string{"ada@example.com", "dee@example.com"}, Ends: ends, Letter: gift.Letter},
+	} {
+		limit := 4
+		if name == "has one" {
+			limit = 9
+		}
+
+		if given, _, err := st.GiveFreePros(ctx, bad, now, limit); !errors.Is(err, ErrFreeProChanged) || given != nil {
+			t.Fatalf("%s: %v, %v", name, given, err)
+		}
+
+		if n := count(`SELECT COUNT(*) FROM free_pro`) + count(`SELECT COUNT(*) FROM written_mails`); n != 1 {
+			t.Fatalf("%s: %d rows are left behind", name, n)
+		}
+	}
+
+	// Two at once, with one form: one of them gives.
+	type result struct {
+		given  int
+		letter uint64
+		err    error
+	}
+
+	results := make(chan result, 2)
+
+	for range 2 {
+		go func() {
+			given, letter, err := st.GiveFreePros(ctx, gift, now, 9)
+			results <- result{len(given), letter, err}
+		}()
+	}
+
+	a, b := <-results, <-results
+
+	// The spelling with an accent and the one without are one address to the
+	// key: one of them gets it.
+	if a.err != nil || b.err != nil || a.given+b.given != 3 || a.given*b.given != 0 || a.letter == 0 || a.letter != b.letter {
+		t.Fatalf("two at once: %+v and %+v", a, b)
+	}
+
+	if n, m := count(`SELECT COUNT(*) FROM free_pro WHERE open_email IS NOT NULL`), count(`SELECT COUNT(*) FROM written_mails`); n != 4 || m != 3 {
+		t.Fatalf("%d are open and %d emails wait, want 4 and 3", n, m)
+	}
+
+	// The email can be taken though nobody of them has to be on a list, and
+	// its claim moves with each try.
+	exec(`DELETE FROM waitlist`)
+
+	due, err := st.WrittenDue(ctx, a.letter, now, 10)
+	if err != nil || len(due) != 3 || due[0].Feature != WrittenGift || !due[0].Taken.IsZero() {
+		t.Fatalf("due: %+v, %v", due, err)
+	}
+
+	if ok, err := st.TakeWritten(ctx, due[0].ID, now); err != nil || !ok {
+		t.Fatalf("take: %v %v", ok, err)
+	}
+
+	open, err := st.FreeProOpen(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	id := open[len(open)-2].ID
+	later := now.Add(10*time.Minute + 7*time.Millisecond)
+
+	// What an email is about is known by the moment both were stored.
+	if g := open[len(open)-2]; g.Email != due[0].Email || !g.CreatedAt.Equal(due[0].Made) {
+		t.Fatalf("%s of %v is not about %s of %v", due[0].Email, due[0].Made, g.Email, g.CreatedAt)
+	}
+
+	if ok, err := st.KeepFreeProMail(ctx, id, now, later); err != nil || ok {
+		t.Fatalf("a claim that nobody made was kept: %v", err)
+	}
+
+	if ok, err := st.ClaimFreeProMail(ctx, id, ends, now); err != nil || !ok {
+		t.Fatalf("claim: %v %v", ok, err)
+	}
+
+	if err := st.WrittenWaits(ctx, due[0].ID, 1, later, true); err != nil {
+		t.Fatal(err)
+	}
+
+	if due, err = st.WrittenDue(ctx, a.letter, later, 10); err != nil || !due[0].Taken.Equal(now) || due[0].Unsure.IsZero() {
+		t.Fatalf("after a try: %+v, %v", due[0], err)
+	}
+
+	if ok, err := st.KeepFreeProMail(ctx, id, due[0].Taken, later); err != nil || !ok {
+		t.Fatalf("keep: %v %v", ok, err)
+	}
+
+	if f, _, err := st.FreeProByID(ctx, id); err != nil || !f.MailedAt.Equal(later) || !f.MailUntil.Equal(ends) {
+		t.Fatalf("the claim is %+v, %v", f, err)
 	}
 }

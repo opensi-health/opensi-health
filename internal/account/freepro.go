@@ -26,22 +26,30 @@ import (
 
 const (
 	// DefaultFreeProLimit is FREE_PRO_LIMIT when it is not set: how many can
-	// be open at a time. What one costs is alert email. In the week from 18
+	// be open at a time, until an operator sets a number on the page. What one costs is alert email. In the week from 18
 	// December 2026 the services people watch most had between one and eight
 	// incidents each, about 1.2 a day over ten of them, and an incident is
 	// two emails: 2 or 3 a day for one account, 25 for ten. Alerts always
 	// keep 40 of the site's 100 a day, and 15 of those are for plans that
 	// are paid for, which leaves 25.
 	DefaultFreeProLimit = 10
-	// FreeProMails is those 25. The page says it, and a test in notify holds
-	// it to the numbers there.
-	FreeProMails = 25
+	// SiteMails is how many alert emails the site sends a day, to everybody,
+	// and PaidMails how many of them, the last, only teams that pay can get. A
+	// team with free Pro draws on the others as one that pays does, so more
+	// places use more of them. The page says both, and a test in notify holds
+	// them to the numbers there.
+	SiteMails = 70
+	PaidMails = 15
 
 	freeProMonths  = 3   // how far ahead the form's last day starts
 	freeProMaxDays = 366 // and the furthest it can be
 	freeProNoteMax = 300 // characters, as the column holds
 	freeProWordMax = 600 // the same for the words in the email
 	freeProList    = 50  // ended ones that the page shows
+
+	// freeProPlacesMax is the most places the page takes. It is there to
+	// catch a slip of the finger.
+	freeProPlacesMax = 1000
 
 	// freeProNotice is how long before the end the dashboard says so, and
 	// how long after it. It is the length of the trial, so that somebody who
@@ -59,6 +67,9 @@ const (
 // FreeProRepo is the storage of free Pros. *store.Store implements it.
 type FreeProRepo interface {
 	GiveFreePro(ctx context.Context, email, note, words string, ends, now time.Time, limit int) (id uint64, ok bool, err error)
+	GiveFreePros(ctx context.Context, g store.FreeProGift, now time.Time, limit int) (given []store.FreePro, letter uint64, err error)
+	FreeProHopes(ctx context.Context, feature string, ids []uint64, paying []string) ([]store.FreeProHope, error)
+	KeepFreeProMail(ctx context.Context, id uint64, claimed, now time.Time) (bool, error)
 	FreeProByID(ctx context.Context, id uint64) (store.FreePro, bool, error)
 	FreeProOpen(ctx context.Context) ([]store.FreePro, error)
 	FreeProEnded(ctx context.Context, limit int) ([]store.FreePro, error)
@@ -75,6 +86,8 @@ type FreeProRepo interface {
 	FreeProEmails(ctx context.Context, since time.Time) (int, error)
 	FreeProRaised(ctx context.Context, paying []string) (int, error)
 	PruneFreePro(ctx context.Context, before time.Time) (int64, error)
+	FreeProPlaces(ctx context.Context) (places int, set bool, err error)
+	SetFreeProPlaces(ctx context.Context, places int, now time.Time) error
 }
 
 // freeProStore is what FreePros reads and writes.
@@ -90,7 +103,7 @@ type freeProStore interface {
 type FreePros struct {
 	repo  freeProStore
 	audit *Audit
-	limit int
+	limit int // FREE_PRO_LIMIT, until an operator sets a number (see places)
 	now   func() time.Time
 	log   Logger
 }
@@ -103,13 +116,27 @@ var (
 	errFreeProGone  = httpx.Error{Code: http.StatusConflict, Message: "That one is over already."}
 )
 
-func errFreeProFull(limit int) error {
-	if limit == 0 {
-		return httpx.Error{Code: http.StatusConflict, Message: "FREE_PRO_LIMIT is 0 on this server, so none can be given."}
+// freeProFull says that no place is left, and what makes one.
+func freeProFull(open, places int) string {
+	switch over := open - places; {
+	case places == 0:
+		return "The number of places is 0, so none can be given."
+	case over > 0:
+		return fmt.Sprintf("%d have it, and there is room for %d. Another can be given once %d have ended.", open, places, over+1)
+	case places == 1:
+		return "The one place is taken. End it, or allow more."
 	}
 
-	return httpx.Error{Code: http.StatusConflict,
-		Message: fmt.Sprintf("All %d places are taken. End one, or raise FREE_PRO_LIMIT.", limit)}
+	return fmt.Sprintf("All %d places are taken. End one, or allow more.", places)
+}
+
+func errFreeProFull(ctx context.Context, f *FreePros, places int) error {
+	open := places
+	if list, err := f.repo.FreeProOpen(ctx); err == nil {
+		open = max(places, len(list))
+	}
+
+	return httpx.Error{Code: http.StatusConflict, Message: freeProFull(open, places) + " The number is at the end of the page."}
 }
 
 // freeProLimit reads FREE_PRO_LIMIT. A value that is no count is logged and
@@ -194,9 +221,45 @@ func (f *FreePros) ownTeam(ctx context.Context, userID uint64) (uint64, bool, er
 	return 0, false, nil
 }
 
+// places is how many can be open at a time: the number an operator set on the
+// page, and FREE_PRO_LIMIT while none has.
+func (f *FreePros) places(ctx context.Context) (int, error) {
+	n, set, err := f.repo.FreeProPlaces(ctx)
+	if err != nil || !set {
+		return f.limit, err
+	}
+
+	return n, nil
+}
+
+// setPlaces changes that number. Fewer than are open ends none of them: no
+// more are given until enough are over.
+func (f *FreePros) setPlaces(ctx context.Context, raw string) (was, to int, err error) {
+	if was, err = f.places(ctx); err != nil {
+		return was, was, err
+	}
+
+	to, err = strconv.Atoi(strings.TrimSpace(raw))
+	if err != nil || to < 0 || to > freeProPlacesMax {
+		return was, was, httpx.BadRequest(fmt.Sprintf("Type a whole number from 0 to %s.", grouped(freeProPlacesMax)))
+	}
+
+	// What it is already is not kept: FREE_PRO_LIMIT goes on counting.
+	if to == was {
+		return was, to, nil
+	}
+
+	return was, to, f.repo.SetFreeProPlaces(ctx, to, f.now())
+}
+
 // check says why an address can't be given Pro for free, or nil.
 func (f *FreePros) check(ctx context.Context, email string) error {
 	open, err := f.repo.FreeProOpen(ctx)
+	if err != nil {
+		return err
+	}
+
+	places, err := f.places(ctx)
 	if err != nil {
 		return err
 	}
@@ -207,8 +270,8 @@ func (f *FreePros) check(ctx context.Context, email string) error {
 		}
 	}
 
-	if len(open) >= f.limit {
-		return errFreeProFull(f.limit)
+	if len(open) >= places {
+		return errFreeProFull(ctx, f, places)
 	}
 
 	if pays, err := f.pays(ctx, email); err != nil || !pays {
@@ -242,7 +305,12 @@ func (f *FreePros) Give(ctx context.Context, email, note, words string, ends tim
 		return 0, err
 	}
 
-	id, ok, err := f.repo.GiveFreePro(ctx, email, note, words, ends, f.now(), f.limit)
+	places, err := f.places(ctx)
+	if err != nil {
+		return 0, err
+	}
+
+	id, ok, err := f.repo.GiveFreePro(ctx, email, note, words, ends, f.now(), places)
 
 	switch {
 	case errors.Is(err, store.ErrFreeProTaken):
@@ -250,7 +318,7 @@ func (f *FreePros) Give(ctx context.Context, email, note, words string, ends tim
 	case err != nil:
 		return 0, err
 	case !ok:
-		return 0, errFreeProFull(f.limit)
+		return 0, errFreeProFull(ctx, f, places)
 	}
 
 	// It is given whatever happens next: what does not start here is

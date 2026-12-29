@@ -53,6 +53,10 @@ type fakeRepo struct {
 	guests      map[uint64]bool
 
 	picks map[uint64][]uint64 // a service's channels
+
+	freePros map[uint64]bool // teams whose Pro was given for free
+	freeErr  error
+	asked    int // ProIsFree calls
 }
 
 func (f *fakeRepo) ServicePicks(_ context.Context, id uint64) ([]uint64, error) {
@@ -441,6 +445,17 @@ func (f *fakeRepo) ListEmailsSince(context.Context, time.Time) (int, error) { re
 
 // WeeklyEmailsSince: these tests send no weekly email.
 func (f *fakeRepo) WeeklyEmailsSince(context.Context, time.Time) (int, error) { return 0, nil }
+
+// ProIsFree answers from the teams of freePros, and counts how often it is
+// asked.
+func (f *fakeRepo) ProIsFree(_ context.Context, teamID uint64, _ []string) (bool, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+
+	f.asked++
+
+	return f.freePros[teamID], f.freeErr
+}
 
 func (f *fakeRepo) HumanEmailsSince(context.Context, time.Time) (int, error) {
 	return f.appointmentsToday, nil

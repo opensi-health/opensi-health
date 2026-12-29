@@ -113,7 +113,7 @@ func (d *Dispatcher) takeOwn(ctx context.Context, teamID uint64, plan account.Pl
 		return d.own.team[teamID], nil, false
 	}
 
-	back, ok := d.spend(ctx, useOf(plan))
+	back, ok := d.spendFor(ctx, teamID, useOf(plan))
 	if !ok {
 		return d.own.team[teamID], nil, false
 	}
@@ -152,7 +152,7 @@ func (d *Dispatcher) OwnMail(ctx context.Context, teamID uint64, plan account.Pl
 	d.ownToday(ctx, teamID)
 
 	return account.OwnMail{
-		Used: d.own.team[teamID], Limit: account.LimitsFor(plan).OwnEmails, Out: !d.ownRoom(ctx, teamID, plan) || d.emailsOut(ctx, useOf(plan)),
+		Used: d.own.team[teamID], Limit: account.LimitsFor(plan).OwnEmails, Out: !d.ownRoom(ctx, teamID, plan) || d.alertsOut(ctx, teamID, plan),
 	}
 }
 

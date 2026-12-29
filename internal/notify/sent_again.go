@@ -123,7 +123,7 @@ func (d *Dispatcher) Retry(ctx context.Context, teamID, id uint64) (digest bool,
 		use = useFor(d.lastHeard(ctx, teamID, f.ChannelID, f.IncidentID, id), levelHeard(msg.Subject))
 	}
 
-	if c.Kind == account.ChannelEmail && !d.takeEmail(ctx, use) {
+	if c.Kind == account.ChannelEmail && !d.takeEmail(ctx, teamID, use) {
 		return back(errors.New(d.capWhy(ctx, use)))
 	}
 

@@ -531,6 +531,7 @@ func NewHandlers(d Deps) *Handlers {
 	h.Waitlist.services, h.Waitlist.serviceList, h.Waitlist.unwatched = d.Services, d.ServiceList, d.Unwatched
 	h.Waitlist.secret = d.SessionSecret
 	h.Outbox = NewOutbox(d, caps)
+	h.Outbox.Gift = h.sendGift
 	h.Digest = NewDigest(d.Store, d.Mailer, h.Newsletter, caps, d.BaseURL, d.WeeklyAt, d.Digest, d.Now, d.Logger)
 
 	return h
@@ -1558,6 +1559,10 @@ func lastDelivery(s *Session, c store.AlertChannel) channelView {
 		v.Last, v.Pill, v.LastError = "Not sent", "pill-degraded", "The day’s email limit was reached."
 		if c.LastError == store.CappedKept {
 			v.LastError = keptEmails
+		}
+
+		if c.LastError == store.CappedPaid {
+			v.LastError = paidEmails + " " + otherWays
 		}
 	case store.DeliveryLeft:
 		// They are back in the team: the next alert goes out.

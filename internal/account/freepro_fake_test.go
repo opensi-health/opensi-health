@@ -46,6 +46,75 @@ func (f *fakeRepo) GiveFreePro(_ context.Context, email, note, words string, end
 	return id, true, nil
 }
 
+func (f *fakeRepo) GiveFreePros(ctx context.Context, g store.FreeProGift, now time.Time, limit int) (given []store.FreePro, letter uint64, err error) {
+	f.mu.Lock()
+
+	if f.giveFails != nil {
+		f.mu.Unlock()
+
+		return nil, 0, f.giveFails
+	}
+
+	for _, w := range f.written.texts {
+		if w.Form == g.Letter.Form && w.Form != "" {
+			f.mu.Unlock()
+
+			return nil, w.ID, nil
+		}
+	}
+
+	if len(f.freeOpen())+len(g.Emails) > limit || slices.ContainsFunc(g.Emails, f.hasFree) {
+		f.mu.Unlock()
+
+		return nil, 0, store.ErrFreeProChanged
+	}
+
+	for _, email := range g.Emails {
+		r := &store.FreePro{ID: f.id(), Email: email, Note: g.Note, Words: g.Words, CreatedAt: now, EndsAt: g.Ends}
+		f.free, given = append(f.free, r), append(given, *r)
+	}
+
+	f.mu.Unlock()
+
+	if g.Letter.Form != "" {
+		letter, _, err = f.AddWritten(ctx, g.Letter, g.Emails, now)
+	}
+
+	return given, letter, err
+}
+
+func (f *fakeRepo) FreeProHopes(_ context.Context, feature string, ids []uint64, paying []string) (out []store.FreeProHope, err error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+
+	for _, r := range f.launch.rows {
+		if r.Feature != feature || ids != nil && !slices.Contains(ids, r.ID) ||
+			slices.ContainsFunc(out, func(h store.FreeProHope) bool { return h.Email == r.Email }) {
+			continue
+		}
+
+		out = append(out, store.FreeProHope{ID: r.ID, Email: r.Email, Has: f.hasFree(r.Email), Pays: slices.Contains(f.pay, r.Email)})
+	}
+
+	slices.SortFunc(out, func(a, b store.FreeProHope) int { return int(a.ID) - int(b.ID) })
+
+	return out, nil
+}
+
+func (f *fakeRepo) KeepFreeProMail(_ context.Context, id uint64, claimed, now time.Time) (bool, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+
+	r := f.freeByID(id)
+	if r == nil || !r.EndedAt.IsZero() || !r.MailedAt.Equal(claimed) || !r.MailUntil.Equal(r.EndsAt) {
+		return false, nil
+	}
+
+	r.MailedAt = now
+
+	return true, nil
+}
+
 func (f *fakeRepo) freeByID(id uint64) *store.FreePro {
 	for _, r := range f.free {
 		if r.ID == id {
@@ -65,6 +134,28 @@ func (f *fakeRepo) FreeProByID(_ context.Context, id uint64) (store.FreePro, boo
 	}
 
 	return store.FreePro{}, false, nil
+}
+
+func (f *fakeRepo) FreeProPlaces(context.Context) (int, bool, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+
+	if f.places == nil || f.placesReadErr != nil {
+		return 0, false, f.placesReadErr
+	}
+
+	return *f.places, true, nil
+}
+
+func (f *fakeRepo) SetFreeProPlaces(_ context.Context, places int, _ time.Time) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+
+	if f.placesErr == nil {
+		f.places = &places
+	}
+
+	return f.placesErr
 }
 
 func (f *fakeRepo) FreeProOpen(context.Context) ([]store.FreePro, error) {

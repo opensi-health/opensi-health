@@ -53,7 +53,7 @@ func (p *tab) alert() string { return p.text(`main [role="alert"]`) }
 var sections = []struct{ prefix, heading string }{
 	{"/app/alerts", "Alerts"}, {"/app/channels", "Channels"}, {"/app/history", "Sent alerts"}, {"/app/checks", "Your own calls"},
 	{"/app/probes", "Your own calls"}, {"/app/keys", "API keys"}, {"/app/billing", "Billing"},
-	{"/app/settings", "Settings"}, {"/app/team", "Settings"}, {"/app", "Overview"},
+	{"/app/settings", "Settings"}, {"/app/team", "Settings"}, {"/admin/free-pro", "Free Pro"}, {"/app", "Overview"},
 }
 
 // heading is the <h1> of the dashboard page a path belongs to.

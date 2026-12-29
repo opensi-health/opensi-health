@@ -2,6 +2,7 @@ package account
 
 import (
 	"errors"
+	"fmt"
 	htmlpkg "html"
 	"net/url"
 	"strings"
@@ -752,5 +753,100 @@ func TestFreeProIsForgottenAYearAfterItsEnd(t *testing.T) {
 		if _, err := r.h.FreePros.Prune(t.Context()); err != nil || len(r.repo.free) != c.left {
 			t.Errorf("%d rows are left, %v; want %d", len(r.repo.free), err, c.left)
 		}
+	}
+}
+
+// An operator changes how many can have it on the page itself: no setting and
+// no restart. A lower number ends nobody's.
+func TestFreeProPlacesAreSetOnThePage(t *testing.T) {
+	r := newFreeRig(t)
+	log := &fakeAuditRepo{users: r.repo}
+	r.h.d.Audit = NewAudit(log, 0, r.clk.now, nil)
+
+	page := r.show("")
+	for _, want := range []string{"3 at a time", `value="3"`, fmt.Sprintf("at most %d alert emails a day", SiteMails), fmt.Sprintf("The last %d are kept for those who pay.", PaidMails), "Slack, Discord, Google Chat and webhooks aren’t limited by that"} {
+		if !strings.Contains(page, want) {
+			t.Errorf("the page does not say %q", want)
+		}
+	}
+
+	if strings.Contains(page, "FREE_PRO_LIMIT") || strings.Contains(page, `id="places" open`) {
+		t.Error("the page still sends the operator to the server's settings, or opens the part by itself")
+	}
+
+	for _, bad := range []string{"", "-1", "1001", "3.5", "many", "99999999999999999999"} {
+		page, err := r.press("do", "places", "places", bad)
+		if err != nil || !strings.Contains(page, "Type a whole number from 0 to 1,000.") || !strings.Contains(page, `id="places" open`) || r.repo.places != nil {
+			t.Errorf("%q: %v, stored %v", bad, err, r.repo.places)
+		}
+	}
+
+	if _, err := r.press("do", "places", "places", " 1 "); err != nil || r.repo.places == nil || *r.repo.places != 1 {
+		t.Fatalf("it was not kept: %v, %v", r.repo.places, err)
+	}
+
+	give := func(email string) string {
+		// A refusal comes with its status, and with the page.
+		page, _ := r.press("do", "give", "email", email, "last", "2026-12-31")
+
+		return page
+	}
+
+	give("ada@example.com")
+
+	if page := give("grace@example.com"); !strings.Contains(page, "The one place is taken") || len(r.repo.free) != 1 {
+		t.Errorf("a second one was given of one place, or the refusal is not said: %d", len(r.repo.free))
+	}
+
+	if page := r.show(""); !strings.Contains(page, "The one place is taken. End it, or allow more.") || !strings.Contains(page, `id="places" open`) {
+		t.Error("a full list does not offer to allow more")
+	}
+
+	if _, err := r.press("do", "places", "places", "0"); err != nil || !r.one().EndedAt.IsZero() {
+		t.Errorf("a lower number ended one that was open: %v", err)
+	}
+
+	if page := give("grace@example.com"); !strings.Contains(page, "The number of places is 0") {
+		t.Error("with no place it does not say so")
+	}
+
+	// A database that is away: no word of its own on the page, and the page
+	// still stands.
+	away := errors.New("Error 1290 10.0.0.5 read-only")
+	for _, lost := range []*error{&r.repo.placesErr, &r.repo.placesReadErr} {
+		*lost = away
+
+		page, err := r.press("do", "places", "places", "3")
+		if err == nil || !strings.Contains(page, "Something went wrong on our side") || !strings.Contains(page, `id="places"`) || strings.Contains(page, "10.0.0.5") {
+			t.Errorf("without a database: %v\n%.300s", err, page)
+		}
+
+		*lost = nil
+	}
+
+	if _, err := r.press("do", "places", "places", "50"); err != nil {
+		t.Fatal(err)
+	}
+
+	if give("grace@example.com"); len(r.repo.free) != 2 {
+		t.Error("with places again none was given")
+	}
+
+	// Once more to the same number changes nothing, and the log says so by
+	// saying nothing.
+	if _, err := r.press("do", "places", "places", "50"); err != nil {
+		t.Fatal(err)
+	}
+
+	var said []string
+
+	for _, row := range log.rows {
+		if row.Action == ActFreeProPlaces && row.Outcome == OutcomeOK {
+			said = append(said, describe(row))
+		}
+	}
+
+	if want := "Changed how many can have Pro for free, “3 to 1”.|Changed how many can have Pro for free, “1 to 0”.|Changed how many can have Pro for free, “0 to 50”."; strings.Join(said, "|") != want {
+		t.Errorf("the log says %s", strings.Join(said, "|"))
 	}
 }

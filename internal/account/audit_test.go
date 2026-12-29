@@ -553,7 +553,7 @@ func TestAuditLifecycle(t *testing.T) {
 	// operators write to people, which TestN6WriteToTheWaitlist and
 	// TestN7AnEmailIsNeitherLostNorSentTwice do.
 	elsewhere := []string{ActConfigReload, ActCauseHidden, ActIssuesClosed, ActIssuesOpened, ActIssuesRemoved, ActIssuesAnswer, ActSitesKept, ActSitesRemoved, ActOwnerProved, ActOwnerAsked, ActOwnerDropped, ActOwnerAnswered,
-		ActFreeProGiven, ActFreeProMoved, ActFreeProEnded, ActFreeProMailed, ActOfferSaved, ActOfferOn, ActOfferStopped, ActOfferDeleted, ActOfferFloor, ActWrote, ActWroteAgain, ActWroteHalt,
+		ActFreeProGiven, ActFreeProMoved, ActFreeProEnded, ActFreeProMailed, ActFreeProPlaces, ActOfferSaved, ActOfferOn, ActOfferStopped, ActOfferDeleted, ActOfferFloor, ActWrote, ActWroteAgain, ActWroteHalt,
 		ActSponsorApproved, ActSponsorRefused, ActSponsorStopped, ActSponsorPrices, ActSponsorSwitched, ActSponsorRefunded, ActSponsorPaidBack}
 
 	seen := map[string]bool{}

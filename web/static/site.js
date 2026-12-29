@@ -316,9 +316,15 @@ document.querySelectorAll('.combo').forEach(function (box) {
       show();
       window.scrollBy({ top: box.getBoundingClientRect().top - at, behavior: 'instant' });
     }
+    /* With data-whole the box takes everything there is, not only the rows
+       shown: one tick is "all of them". */
     page.addEventListener('change', function () {
       boxes.forEach(function (b) { b.checked = page.checked; });
       still(page);
+      if (page.checked && page.hasAttribute('data-whole') && total > boxes.length) {
+        scope.disabled = false;
+        show();
+      }
     });
     boxes.forEach(function (b) { b.addEventListener('change', function () { still(b); }); });
     /* Enter on a box sends nothing: the ticks stay. */

@@ -558,6 +558,9 @@ type change struct {
 // payment keeps it: the provider retries, and tells us if it gives up.
 func paying(status string) bool { return slices.Contains(payingStatuses, status) }
 
+// PayingStatuses are the subscription statuses that keep a paid plan.
+func PayingStatuses() []string { return slices.Clone(payingStatuses) }
+
 // payingStatuses are the subscription statuses that keep a paid plan.
 var payingStatuses = []string{"active", "trialing", "past_due", "pending"}
 
