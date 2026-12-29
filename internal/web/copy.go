@@ -2,6 +2,7 @@ package web
 
 import (
 	"fmt"
+	"html/template"
 	"slices"
 	"sort"
 	"strconv"
@@ -835,6 +836,58 @@ func underTitle(v *engine.Service, source string) []string {
 	}
 
 	return append(parts, source)
+}
+
+// pageSentence is the sentence under the answer of a service that only its
+// status page speaks for. With a reading of ours too, verdictOf says both. A
+// page that gave no status is said to, so that it never stands as a source.
+func pageSentence(v *engine.Service) string {
+	if v.HasO && v.Official == status.NoData && !Blind(v) {
+		return capital(noReading(v)) + "."
+	}
+
+	if !pageSays(v) {
+		return ""
+	}
+
+	clause := readingClause(v, v.Def.Name)
+
+	return strings.Replace(clause, pageName(v)+" status page", "The official "+v.Def.OfficialOwner()+" status page", 1) + "."
+}
+
+// sourced puts the link to a service's status page on the words that name it,
+// in the first of the lines that does, so that it takes no line of its own.
+// Where none does, the last line gets the words too: a status always leads to
+// its source.
+func sourced(v *engine.Service, lines []string) []template.HTML {
+	out := make([]template.HTML, len(lines))
+	for i, l := range lines {
+		out[i] = template.HTML(template.HTMLEscapeString(l)) //nolint:gosec // escaped here
+	}
+
+	page := v.Def.OfficialPage()
+	if page == "" || len(lines) == 0 {
+		return out
+	}
+
+	link := func(words string) string {
+		return `<a href="` + template.HTMLEscapeString(page) + `" rel="noopener nofollow">` + template.HTMLEscapeString(words) + "</a>"
+	}
+
+	for i, l := range lines {
+		for _, words := range []string{"official " + v.Def.OfficialOwner() + " status page", pageName(v) + " status page", "official status page", "status page"} {
+			if before, after, ok := strings.Cut(l, words); ok {
+				out[i] = template.HTML(template.HTMLEscapeString(before) + link(words) + template.HTMLEscapeString(after)) //nolint:gosec // escaped here
+
+				return out
+			}
+		}
+	}
+
+	last := len(out) - 1
+	out[last] += template.HTML(` <i>· </i>` + link("official status page")) //nolint:gosec // escaped in link
+
+	return out
 }
 
 // signalsOf counts what a status on this site can rest on: the providers whose

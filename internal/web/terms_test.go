@@ -431,7 +431,7 @@ func TestTheHomeHeroSaysTheTermInFull(t *testing.T) {
 		}
 	}
 
-	hero := section(body, `class="first night"`)
+	hero := section(body, `<section class="first"`)
 	if !strings.Contains(hero, `class="hero-title"`) {
 		t.Fatal("the home page has no first screen")
 	}

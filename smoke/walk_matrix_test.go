@@ -125,16 +125,17 @@ const walkVAuditJS = `JSON.stringify((function () {
 	all.forEach(function (e) {
 		if (![].some.call(e.childNodes, function (n) { return n.nodeType === 3 && n.textContent.trim().length > 1; })) return;
 		if (!vis(e) || e.closest(".sr, [disabled], [aria-hidden=true]") || e instanceof SVGElement) return;
-		// The sign-in pages' logo lies over the picture beside it on a narrow
-		// screen. The picture paints it, not an element around it: like text on
-		// any painted picture, it is not measured here.
-		var mark = e.closest(".auth > .brand"), night = mark && document.querySelector(".auth > .night");
-		if (night && getComputedStyle(night).backgroundImage !== "none") {
+		// The sign-in pages' logo lies over the dark panel beside it on a narrow
+		// screen. The panel paints what is behind it, not an element around it, so
+		// there it is measured against the panel's colour. A panel that is a
+		// picture is like any painted picture: not measured here.
+		var mark = e.closest(".auth > .brand"), night = mark && document.querySelector(".auth > .night"), on = false;
+		if (night) {
 			var a = e.getBoundingClientRect(), b = night.getBoundingClientRect();
-			if (a.left >= b.left && a.right <= b.right && a.top >= b.top && a.bottom <= b.bottom) return;
+			on = a.left >= b.left && a.right <= b.right && a.top >= b.top && a.bottom <= b.bottom;
 		}
 		var s = getComputedStyle(e), layers = [], n = e;
-		for (; n; n = n.parentElement) {
+		for (; n; n = on && n === mark ? night : n.parentElement) {
 			var ns = getComputedStyle(n);
 			if (ns.backgroundImage !== "none") return;
 			var bg = rgb(ns.backgroundColor);

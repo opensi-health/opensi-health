@@ -100,7 +100,7 @@ func TestEachCardHasOneReportControl(t *testing.T) {
 
 	// A pill that replaced a button must outlive the 30-second refresh of
 	// the block it sits in.
-	if got := strings.Count(page, " hx-preserve"); got != len(slugs) {
+	if got := strings.Count(page, " hx-preserve") - strings.Count(page, `id="all-of-`); got != len(slugs) {
 		t.Errorf("%d report controls are kept across the live refresh, want %d", got, len(slugs))
 	}
 

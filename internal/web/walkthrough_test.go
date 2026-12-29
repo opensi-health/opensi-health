@@ -171,6 +171,6 @@ func TestHeaderKeepsOneRowOnATablet(t *testing.T) {
 	bar = bar[:strings.Index(bar, "</nav>")]
 	mustHave(t, "phone bar", bar, `href="/tools"`, `href="/incidents"`, `href="/down-or-me"`, `href="/map"`, `href="/pricing"`, `href="/signin"`)
 
-	mustHave(t, "stylesheet", lookCSS(t), "@media (min-width: 1240px) { .nav .more .also { display: none; } } @media (max-width: 1239px) { .nav .opt { display: none; }",
-		"@media (max-width: 1059px) { .top .find { display: none; } }", ".top .nav, .top .signin { display: none; }")
+	mustHave(t, "stylesheet", lookCSS(t), "@media (min-width: 900px) { .nav .more .also { display: none; } }", ".nav .opt { display: none; }",
+		"@media (max-width: 1159px) { .top .find { display: none; } }", ".top .nav, .top .signin { display: none; }")
 }

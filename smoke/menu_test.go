@@ -114,7 +114,7 @@ func TestTalkToUsIsOnTheScreen(t *testing.T) {
 	const seen = `[...document.querySelectorAll(%q)].some(e => { const b = e.getBoundingClientRect();
 		return e.checkVisibility() && b.width > 0 && b.left >= 0 && b.right <= innerWidth && b.top >= 0 && b.bottom <= innerHeight; })`
 
-	for _, width := range []int64{1440, 1366, 1280, 1240, 1024, 390} {
+	for _, width := range []int64{1440, 1366, 1280, 1240, 1200, 1160, 1060, 1024, 390} {
 		where := fmt.Sprintf("Talk to us at %dpx", width)
 		top := "header.top"
 
@@ -136,14 +136,11 @@ func TestTalkToUsIsOnTheScreen(t *testing.T) {
 
 		p.shot(where)
 
-		if width < 1240 {
+		// The search box is in the row from 1160px. The link that SITES_PUBLIC
+		// adds is under More, so the row is as long with it as without.
+		if width < 1160 {
 			continue
 		}
-
-		// The row is at its longest with SITES_PUBLIC on: where it is off, the
-		// link it adds is put there as the server would.
-		p.str(`(document.querySelector('header.top nav > a[href="/add"]') || document.querySelector("header.top details.more")
-			.insertAdjacentHTML("beforebegin", '<a class="opt" href="/add">Add your app</a>'), "")`)
 
 		// One line, nothing pushed out of it, and the words of the search box whole.
 		if !p.is(`(row => [...row.children].every(c => c.offsetHeight <= row.offsetHeight && c.getBoundingClientRect().right <= row.getBoundingClientRect().right + .5)

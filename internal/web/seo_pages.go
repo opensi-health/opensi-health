@@ -837,7 +837,8 @@ func against(a, b time.Duration) string {
 
 // RangeChart is the first-token chart of one range.
 type RangeChart struct {
-	Label      string
+	Label      string // "Last 24 hours"
+	Short      string // "24 hours", where the choice is among a few
 	Chart      Chart
 	Hover      string
 	RangeStart string
@@ -850,7 +851,7 @@ func rangeCharts(series map[string][]engine.Pt, now time.Time) []RangeChart {
 
 	for _, r := range engine.Ranges {
 		if c := TTFTChart(series[r], now); c.Has && len(series[r]) >= 2 {
-			out = append(out, RangeChart{Label: rangeLabels[r], Chart: c, Hover: TTFTHover(series[r], now), RangeStart: rangeStart(series[r], now)})
+			out = append(out, RangeChart{Label: rangeLabels[r], Short: strings.TrimPrefix(rangeLabels[r], "Last "), Chart: c, Hover: TTFTHover(series[r], now), RangeStart: rangeStart(series[r], now)})
 		}
 	}
 

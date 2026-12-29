@@ -32,7 +32,7 @@
 <div class="line">
 <form class="find" method="get" action="/tools" role="search">
 {{icon "search"}}<label for="tools-q" class="sr">Find a service</label>
-<input id="tools-q" name="q" type="search" maxlength="80" placeholder="Find a service: Cursor, Pinecone, Notion…" autocomplete="off" data-find{{with $d.Query}} value="{{.}}"{{end}}>
+<input id="tools-q" name="q" type="search" maxlength="80" placeholder="Find a service" autocomplete="off" data-find{{with $d.Query}} value="{{.}}"{{end}}>
 <button type="submit" class="btn2">Find</button>
 </form>
 </div>

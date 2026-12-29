@@ -125,6 +125,9 @@ var (
 	zeroTime  = regexp.MustCompile(`(^|[^0-9,.])0 ms\b`)
 )
 
+// shownCharts names the charts of a page that show, by their id.
+const shownCharts = `[...document.querySelectorAll("main .chart[data-chart]")].filter(c => c.checkVisibility()).map(c => c.id).join(" ")`
+
 // TestFamilyPages opens one page of each generated family at desktop and at
 // phone width: the heading, the figures, the chart, the links between the
 // families, and a picture of each.
@@ -220,6 +223,13 @@ func TestFamilyPages(t *testing.T) {
 
 		for i := range charts {
 			sel := fmt.Sprintf("#family-chart-%d", i)
+
+			// One range shows at a time; the switch above it shows the others.
+			if charts > 1 {
+				p.click(fmt.Sprintf("%s range %d", where, i+1), fmt.Sprintf(`main .ranges .seg label:nth-child(%d)`, i+1))
+				p.until(fmt.Sprintf("%s: range %d shows, alone", where, i+1), shownCharts+` === `+q(sel[1:]))
+			}
+
 			d := p.chart(where, sel)
 			x, y := p.point(where, sel, 0.62, 0.5)
 
@@ -254,8 +264,10 @@ func TestFamilyPages(t *testing.T) {
 
 			p.goTo(from)
 
-			// A service with a quiet month is in the report's closed list.
+			// A service with a quiet month is in the report's closed list, and
+			// one with less trouble than most is under the table's first rows.
 			p.str(`(function () { var d = document.getElementById("quiet-providers"); if (d) d.open = true; return ""; })()`)
+			p.unfold(sel)
 
 			if !p.has(sel) {
 				failf(t, "%s: no such link (%s)", where, sel)
@@ -276,7 +288,7 @@ func TestFamilyPages(t *testing.T) {
 		hop(f.latency, "back to status", `main a.tab[href="`+status+`"]`, "")
 		hop(f.alternatives, "side by side", `main a[href^="/compare/"]`, " vs ")
 		hop(f.uptime, "the month's report", `main a[href^="/reports/"]`, monthName(strings.TrimPrefix(f.uptime, "/uptime/"+s.slug+"/")))
-		hop("/reports/"+strings.TrimPrefix(f.uptime, "/uptime/"+s.slug+"/"), "a service's month", `main a[href="`+f.uptime+`"]`, "uptime, ")
+		hop("/reports/"+strings.TrimPrefix(f.uptime, "/uptime/"+s.slug+"/"), "a service's month", `main tr:not(.quiet-row) a[href="`+f.uptime+`"], #quiet-providers a[href="`+f.uptime+`"]`, "uptime, ")
 
 		outSlug := strings.TrimPrefix(f.outages, "/outages/")
 
@@ -322,6 +334,14 @@ func TestFamilyPagesWithoutJavaScript(t *testing.T) {
 
 	if p.num(`document.querySelectorAll("main svg polyline").length`) == 0 {
 		failf(t, "%s without JavaScript: the charts are not drawn", f.latency)
+	}
+
+	// The switch between its ranges needs no script either.
+	p.run("mark charts", waitFor, script(`document.querySelectorAll("main .chart[data-chart]").forEach(function (c, i) { c.id = "family-chart-" + i; })`))
+
+	if p.num(`document.querySelectorAll("main .ranges .seg label").length`) > 1 {
+		p.click(f.latency+" without JavaScript: the second range", `main .ranges .seg label:nth-child(2)`)
+		p.until(f.latency+" without JavaScript: the second range shows, alone", shownCharts+` === "family-chart-1"`)
 	}
 
 	p.page("latency without JavaScript")

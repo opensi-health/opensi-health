@@ -28,13 +28,14 @@ document.addEventListener('htmx:beforeSwap', function (e) {
   var t = e.detail && e.detail.target;
   if (!t || !t.querySelectorAll) return;
   kept = { open: [], typed: {} };
-  t.querySelectorAll('details[id]').forEach(function (d) { if (d.open) kept.open.push(d.id); });
+  /* A fold has no id of its own: its section has one. */
+  t.querySelectorAll('details[id], .fold[id] > details').forEach(function (d) { if (d.open) kept.open.push(d.id ? '#' + d.id : '#' + d.parentElement.id + ' > details'); });
   t.querySelectorAll('input[id]').forEach(function (i) { if (i.type !== 'hidden' && i.value) kept.typed[i.id] = i.value; });
 });
 document.addEventListener('htmx:afterSwap', function () {
   document.querySelectorAll('[data-script]').forEach(function (e) { e.hidden = false; });
   if (!kept) return;
-  kept.open.forEach(function (id) { var d = document.getElementById(id); if (d && d.tagName === 'DETAILS') d.open = true; });
+  kept.open.forEach(function (at) { var d = document.querySelector(at); if (d && d.tagName === 'DETAILS') d.open = true; });
   Object.keys(kept.typed).forEach(function (id) { var i = document.getElementById(id); if (i && i.tagName === 'INPUT' && !i.value) i.value = kept.typed[id]; });
   kept = null;
 });

@@ -192,7 +192,7 @@ func TestTipsStayWhole(t *testing.T) {
 		for _, path := range []string{"/methodology", "/about", "/is-" + s.slug + "-down", "/status/" + s.slug, "/pricing"} {
 			p.goTo(path)
 
-			if got := p.str(`(f => { if (!f) return "no questions"; const a = f.parentElement.getBoundingClientRect(), b = f.getBoundingClientRect(); return Math.abs(a.left - b.left) < 1 && Math.abs(a.right - b.right) < 1 ? "" : [a.left, a.right, b.left, b.right].join(" "); })(document.querySelector(".faq"))`); got != "" {
+			if got := p.str(`(f => { if (!f) return "no questions"; const a = f.parentElement.getBoundingClientRect(), b = f.getBoundingClientRect(); const h = f.previousElementSibling.getBoundingClientRect(); /* the heading stands over the list, or beside it on a wide page: it starts at the edge either way */ const beside = h.right <= b.left && Math.abs(a.left - h.left) < 1; return (beside || Math.abs(a.left - b.left) < 1) && Math.abs(a.right - b.right) < 1 ? "" : [a.left, a.right, b.left, b.right].join(" "); })(document.querySelector(".faq"))`); got != "" {
 				failf(t, "%s at %s: the questions do not fill their section: %s", path, at.where, got)
 			}
 		}

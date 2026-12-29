@@ -130,7 +130,7 @@
     c.width = 1200; c.height = 630;
     var colour = { both: "#9B2626", one: "#F2AB86", small: "#FBE6DB", quiet: "#E6ECEA" };
     g.fillStyle = "#FFFFFF"; g.fillRect(0, 0, 1200, 630);
-    g.fillStyle = "#101C1F"; g.font = "500 50px Outfit, system-ui, sans-serif";
+    g.fillStyle = "#14171A"; g.font = "500 50px Outfit, system-ui, sans-serif";
     var y = 104, line = "";
     sentence(now, p).split(" ").forEach(function (w) {
       if (g.measureText(line + w).width > 1080) { g.fillText(line, 60, y); y += 60; line = ""; }

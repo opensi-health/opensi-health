@@ -36,7 +36,7 @@ func TestMoreHoldsTheRest(t *testing.T) {
 	for _, c := range []struct {
 		wide int64
 		want string
-	}{{1440, rest + talk}, {1024, "Pricing=/pricing|" + rest + talk}, {768, "Pricing=/pricing|" + rest + "|Source on GitHub=https://github.com/opensi-health/opensi-health" + talk}} {
+	}{{1440, rest + talk}, {1024, rest + talk}, {900, rest + talk}, {899, "Pricing=/pricing|" + rest + "|Source on GitHub=https://github.com/opensi-health/opensi-health" + talk}, {768, "Pricing=/pricing|" + rest + "|Source on GitHub=https://github.com/opensi-health/opensi-health" + talk}} {
 		p.wide(c.wide)
 		p.goTo("/about")
 		p.click("More", `header .more > summary`)

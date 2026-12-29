@@ -445,8 +445,19 @@ func (o *OfficialSpec) narrowed() bool {
 func (s *Service) OfficialLink() string {
 	const label = "Official status page"
 
+	if scope := s.OfficialScope(); scope != "" {
+		return label + " (" + scope + ")"
+	}
+
+	return label
+}
+
+// OfficialScope says where the official page is, whose else it is and what of
+// it we read, when it is not simply the service's own: "status.x.ai, shared
+// with xAI". It is empty for a page of the service alone that we read whole.
+func (s *Service) OfficialScope() string {
 	if s.Official == nil || (s.Official.Owner == "" && s.Official.Covers == "") {
-		return label
+		return ""
 	}
 
 	host := s.OfficialPage()
@@ -463,7 +474,7 @@ func (s *Service) OfficialLink() string {
 		parts = append(parts, "for "+s.Official.Covers)
 	}
 
-	return label + " (" + strings.Join(parts, ", ") + ")"
+	return strings.Join(parts, ", ")
 }
 
 func (s *Service) OfficialPage() string {

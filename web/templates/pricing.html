@@ -45,14 +45,13 @@
 {{if $year}}<div><div class="seg" role="group" aria-label="Billing period"><label for="period-month"><input type="radio" name="period" id="period-month" value="month"{{if not .Yearly}} checked{{end}}>Monthly</label><label for="period-year"><input type="radio" name="period" id="period-year" value="year"{{if .Yearly}} checked{{end}}>Yearly{{with $save}} <span class="save">{{.}}</span>{{end}}</label></div></div>{{end}}
 <div class="{{if gt (len .Plans) 1}}plans{{end}}">
 {{range .Plans}}{{$bt := "btn2"}}{{if .Featured}}{{$bt = "btn"}}{{end}}<div class="plan {{if .Featured}}night{{else}}card{{end}}">
-<h2>{{.Name}}</h2>
+<div class="plan-top"><h2>{{.Name}}</h2>{{with .Trial}}<span class="pill plain">{{.}}</span>{{end}}</div>
 {{if .Price}}<p class="price"{{if .YearPrice}} data-period="month"{{end}}>{{.Price}}<small>{{.Suffix}}</small></p>{{end}}
 {{if .YearPrice}}<p class="price" data-period="year">{{.YearPrice}}<small>{{.YearSuffix}}</small></p>{{end}}
 {{if .Offer}}<p class="fine"{{if .YearPrice}} data-period="month"{{end}}>{{.Offer}}</p>{{end}}{{if .YearOffer}}<p class="fine" data-period="year">{{.YearOffer}}</p>{{end}}
-{{with .Trial}}<p class="fine">{{.}}</p>{{end}}
-<ul>{{range .Features}}<li>{{icon "check"}}<span>{{.}}</span></li>{{end}}</ul>
 <a href="{{.Href}}"{{if .YearHref}} data-period="month"{{end}} class="{{$bt}} big">{{.CTA}}</a>
 {{if .YearHref}}<a href="{{.YearHref}}" data-period="year" class="{{$bt}} big">{{.CTA}}</a>{{end}}
+<ul>{{range .Features}}<li>{{icon "check"}}<span>{{.}}</span></li>{{end}}</ul>
 </div>
 {{end}}
 </div>

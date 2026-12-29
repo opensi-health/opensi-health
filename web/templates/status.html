@@ -3,14 +3,15 @@
 <div id="live"{{template "live" .}}>
 {{/* The first screen: the answer, since when, what to do about it, and the
      last 24 hours as a tower. */}}
-<section class="svc-first night{{if not $d.Tower}} plain{{end}}">
+<section class="svc-first{{if not $d.Tower}} plain{{end}}">
 <div class="svc-text">
 <div class="svc-name">{{template "look-crumbs" .Crumbs}}
 {{if not $d.Tower}}{{template "mark" dict "D" $v.Def "Size" "xl"}}{{end}}<h1>{{title (printf "%s status" $v.Def.Name) $v.Def.Name}}</h1></div>
 <div class="svc-say {{sk $v.Status}}">{{glyph $v.Status}}<p class="svc-answer">{{$d.Answer}}</p>
 {{with $v.Open}}{{$row := $d.Row}}<p class="why"><a href="/incidents/{{.ID}}">{{if .Recovering}}Incident just ending: {{end}}{{or $row.Title "See the incident"}}&nbsp;→</a>{{with $d.Since}} <span>{{.}}</span>{{end}}{{if eq $v.Status.Slug "degraded"}} <span class="pill deg">Degraded</span>{{end}}</p>{{else}}{{if eq $v.Status.Slug "degraded"}}<p class="why"><span class="pill deg">Degraded</span></p>{{end}}{{end}}
-{{with $d.Verdict}}{{if .Text}}<p id="verdict" class="why" role="status">{{.Text}}</p>{{end}}{{end}}
-{{with $d.Blind}}<p class="why">{{.}}</p>{{end}}
+{{/* The words that name the official page are the link to it. */}}
+{{with $d.Says}}<p id="verdict" class="why" role="status">{{.}}</p>{{end}}
+{{with $d.Why}}<p class="why">{{.}}</p>{{end}}
 {{if $v.Maintenance}}<p class="why">{{$d.Official}}</p>{{end}}
 {{if $v.Crowd.Spike}}<p class="why"><span class="pill deg">Users reporting problems</span></p>{{end}}</div>
 <div class="svc-acts">
@@ -21,9 +22,9 @@
 {{/* The crowd signal is built from this button, and this is the page a
      visitor who thinks a service is broken lands on. */}}
 {{if $d.CrowdOn}}{{template "report-form" dict "V" $v "ID" "report-status" "Label" "I’m having a problem" "Wrap" "svc-report" "Class" "btn2 big"}}{{end}}
+{{if readsErrors $v.Def.Slug}}<a href="/down-or-me" class="quiet">Got an error message?<span class="sr"> See if it’s them or you</span> →</a>{{end}}
 </div>
-<p class="svc-from">{{range $i, $u := $d.Under}}<span>{{if $i}}<i>· </i>{{end}}{{$u}}</span> {{end}}{{if not $v.LastCheck.IsZero}}<span><i>· </i>last check {{ago (readAt $v) .Now}}</span>{{end}}{{if $v.Sample}} <span>{{template "look-sample" $v.Sample}}</span>{{end}}{{if $d.CrowdOn}} <span><i>· </i>{{if $v.Crowd.LastHour}}user reports: {{lower $d.Crowd}}{{else}}no user reports in the last hour{{end}}</span>{{end}}</p>
-<p class="svc-from svc-means">{{if readsErrors $v.Def.Slug}}<a href="/down-or-me">Got an error message? See if it’s them or you →</a> {{end}}{{if $v.Def.OfficialPage}}<a href="{{$v.Def.OfficialPage}}" rel="noopener nofollow">{{$v.Def.OfficialLink}} →</a> {{end}}<a href="/methodology#statuses">What “{{$d.Answer}}” means →</a></p>
+<p class="svc-from">{{range $i, $u := $d.From}}<span>{{if $i}}<i>· </i>{{end}}{{$u}}</span> {{end}}{{if not $v.LastCheck.IsZero}}<span><i>· </i>last check {{ago (readAt $v) .Now}}</span>{{end}}{{if $v.Sample}} <span>{{template "look-sample" $v.Sample}}</span>{{end}}{{if $d.CrowdOn}} <span><i>· </i>{{if $v.Crowd.LastHour}}user reports: {{lower $d.Crowd}}{{else}}no user reports in the last hour{{end}}</span>{{end}}</p>
 </div>
 {{with $d.Tower}}{{template "look-tower" .}}{{end}}
 </section>
@@ -42,7 +43,7 @@
 {{if $v.HasUptime}}<div><dt>Uptime · 24 hours</dt><dd>{{pct $v.Uptime24h}}</dd></div>{{end}}
 {{if $v.Has90d}}<div><dt>Uptime · {{daySpan (figureDays $v.Days)}}</dt><dd>{{pct $v.Uptime90d}}</dd></div>{{end}}
 {{if $v.P95Hour}}<div><dt>p95 first token · 1 hour</dt><dd>{{ms $v.P95Hour}}</dd></div>{{end}}
-{{if $v.HasUptime}}<div><dt>Errors · 24 hours</dt><dd>{{pct $v.Errors24h}}{{if $v.Failures}}<small><a href="#failures">See the latest failed checks →</a></small>{{end}}</dd></div>{{end}}
+{{if $v.HasUptime}}<div><dt>Errors · 24 hours</dt><dd>{{pct $v.Errors24h}}{{if $v.Failures}}<small><a href="#failed-checks">See the latest failed checks →</a></small>{{end}}</dd></div>{{end}}
 </dl></section>{{end}}
 
 {{/* What each source says, when there is more than one. */}}
@@ -57,7 +58,9 @@
 </section>
 {{end}}
 {{with fewNote $v}}<p id="few" class="small">{{.}}.</p>{{end}}
-{{if and (reachOnly $v) (or $v.HasUptime $v.Has90d)}}<p id="reach" class="small"><span class="num">{{reachLine $v}}</span>. {{reachNote}}{{if $v.Failures}} <a href="#failures">See the latest failed checks →</a>{{end}}</p>{{end}}
+{{if and (reachOnly $v) (or $v.HasUptime $v.Has90d)}}<p id="reach" class="small"><span class="num">{{reachLine $v}}</span>. {{reachNote}}{{if $v.Failures}} <a href="#failed-checks">See the latest failed checks →</a>{{end}}</p>{{end}}
+{{/* Whose page we read and what the answer means, where the sources stand. */}}
+<p class="small svc-means">{{with $v.Def.OfficialScope}}<span>Its status page: {{.}}.</span> {{end}}<a href="/methodology#statuses">What “{{$d.Answer}}” means →</a></p>
 
 </div>
 </div>
@@ -83,21 +86,26 @@
 </section>
 
 {{if $d.Chart.Has}}
-<section id="ttft" class="stack">
+{{/* From here on it is what we measured, for whoever wants to know: each part
+     is one line until it is opened. */}}
+<section id="ttft" class="fold"><details{{if $d.Asked}} open{{end}}><summary><h2 id="latency">Latency and performance</h2>{{icon "down"}}</summary>
+<div class="stack md">
 <div class="between">
-<div class="stack sm"><h2 id="latency">Latency and performance</h2>
-<div class="key"><span>Time to first token</span><span><i class="p50"></i>p50</span><span><i class="p95"></i>p95</span></div></div>
+<div class="key"><span>Time to first token</span><span><i class="p50"></i>p50</span><span><i class="p95"></i>p95</span></div>
 {{if $d.RangeTabs}}{{template "look-seg" dict "Label" "Range" "Tabs" $d.RangeTabs "Target" "#ttft" "Anchor" "#ttft"}}{{end}}
 </div>
 <div>{{template "look-ttft" $d}}</div>
 {{if $l.Latency}}<a href="{{$l.Latency}}" class="go wraps">{{$v.Def.Name}} speed by model, with total response time →</a>{{end}}
-</section>
+</div></details></section>
 {{end}}
 
 {{if $v.Models}}
 {{$drift := false}}{{range $v.Models}}{{if .HasDrift}}{{$drift = true}}{{end}}{{end}}
-<section id="models" class="stack">
-<h2>Models we call</h2>
+{{/* A model with a problem or with no reading is never behind a shut line that
+     does not say so. */}}
+{{$bad := 0}}{{$unread := 0}}{{range $v.Models}}{{if bad .Status}}{{$bad = add $bad 1}}{{else if nodata .Status}}{{$unread = add $unread 1}}{{end}}{{end}}
+<section id="models" class="fold"><details{{if or $bad $unread}} open{{end}}><summary><h2>Models we call{{if $bad}} · {{$bad}} with a problem{{end}}{{if $unread}} · {{$unread}} with no reading right now{{end}}</h2>{{icon "down"}}</summary>
+<div class="stack md">
 <div class="card scroll-x">
 <table class="table fold">
 <thead><tr>
@@ -119,15 +127,16 @@
 </table>
 </div>
 {{if $v.OneModel}}<p class="fine">This is the only {{$v.Def.Name}} model {{$v.WeCall}}. Each call is one small request{{if le (len .S.Regions) 1}} from one server{{end}}, so it says that this model answered us, not how the other models are doing.</p>{{end}}
-</section>
+</div></details></section>
 {{end}}
 
 {{template "look-ad" .}}
 
 {{if $v.Failures}}
-<section id="failures" class="stack">
-<div class="stack sm"><h2>Failed checks, last 24 hours</h2>
-<p class="fine">{{if $d.Website}}The latest checks of its public website that failed (up to {{$d.FailShow}}), newest first. They are a note: a website check never decides the status.{{else}}The latest checks of ours that failed (up to {{$d.FailShow}}), newest first.{{if not (reachOnly $v)}} The error rate above counts every failed call and endpoint check of the last 24 hours.{{end}}{{if $v.Def.HTTP}} A failed check of its public website is listed here as a note: it is not in the {{if reachOnly $v}}share of checks answered above{{else}}error rate{{end}}.{{end}}{{end}}</p></div>
+<section id="failures" class="fold"><details><summary><h2>Failed checks, last 24 hours</h2>{{icon "down"}}</summary>
+{{/* The links point inside the fold: a browser opens it for them without scripts. */}}
+<div id="failed-checks" class="stack md">
+<p class="fine">{{if $d.Website}}The latest checks of its public website that failed (up to {{$d.FailShow}}), newest first. They are a note: a website check never decides the status.{{else}}The latest checks of ours that failed (up to {{$d.FailShow}}), newest first.{{if not (reachOnly $v)}} The error rate above counts every failed call and endpoint check of the last 24 hours.{{end}}{{if $v.Def.HTTP}} A failed check of its public website is listed here as a note: it is not in the {{if reachOnly $v}}share of checks answered above{{else}}error rate{{end}}.{{end}}{{end}}</p>
 <div class="card scroll-x">
 <table class="table fold">
 <thead><tr><th scope="col">When</th><th scope="col">What we checked</th><th scope="col">What happened</th></tr></thead>
@@ -143,15 +152,15 @@
 </table>
 </div>
 <p class="fine">A timeout or a failed connection can be on the path between us and the provider. When many unrelated services fail at the same moment we treat it as our own outage and leave it out.</p>
-</section>
+</div></details></section>
 {{end}}
 
 {{with $d.RunsOn}}{{template "look-runs-on" .}}{{end}}
 
 {{if $d.Related}}
-<section class="stack lg svc-related">
+<section class="stack lg">
 <h2>Related services</h2>
-<ul class="wall-of">{{range $d.Related}}<li><a href="/status/{{.Slug}}">{{template "mark" dict "D" . "Size" "xl"}}<b>{{.Name}}</b></a></li>{{end}}</ul>
+<ul class="wall-of">{{range $d.Related}}<li><a class="svc-tile" href="/status/{{.Slug}}">{{template "mark" dict "D" . "Size" "lg"}}<b>{{.Name}}</b></a></li>{{end}}</ul>
 </section>
 {{end}}
 

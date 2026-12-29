@@ -65,7 +65,7 @@ func TestMap3D(t *testing.T) {
 			// The canvas takes the view's own colours, not those of the lists, in
 			// the theme of the page: light first, as this browser is, then dark.
 			names := o3d + `.o3d.scene.theme.text + " " + ` + o3d + `.o3d.scene.theme.text2`
-			if got := p.str(names); got != "#17262a #4d5f5c" {
+			if got := p.str(names); got != "#17191c #5b6167" {
 				failf(t, "%s: in the light theme the names on the canvas are %s", at, got)
 			}
 
@@ -73,7 +73,7 @@ func TestMap3D(t *testing.T) {
 				Features: []*emulation.MediaFeature{{Name: "prefers-color-scheme", Value: "dark"}},
 			}))
 
-			if !p.soon(names+` === "#f1f8f5 #b9cbc6"`, 5*time.Second) {
+			if !p.soon(names+` === "#f7f8f8 #b6bbc0"`, 5*time.Second) {
 				failf(t, "%s: the names on the canvas are %s", at, p.str(names))
 			}
 

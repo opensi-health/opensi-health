@@ -89,6 +89,7 @@ func TestMobile(t *testing.T) {
 		where := fmt.Sprintf("%s %s at 390px", c.path, c.kind)
 
 		p.goTo(c.path)
+		p.unfold(c.sel)
 
 		d := p.chart(where, c.sel)
 

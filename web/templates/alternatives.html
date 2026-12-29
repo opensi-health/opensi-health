@@ -1,6 +1,6 @@
 {{define "content"}}
 {{$d := .D}}{{$v := $d.V}}{{$name := comparedName $v}}{{$l := $d.Links}}
-<div class="wrap stack page">
+<div class="wrap stack page near">
 <section class="stack">
 {{template "look-crumbs" .Crumbs}}
 <h1>{{title (printf "%s alternatives" $name) $name}}</h1>
@@ -8,11 +8,8 @@
 </section>
 
 <div id="live" class="stack page"{{template "live" .}}>
-<section class="card pad stack">
-<div class="between">
-<h2 class="line">{{template "mark" dict "D" $v.Def "Size" ""}}{{$name}}, for reference</h2>
-{{template "st" $v.Status}}
-</div>
+<section class="card pad between beside">
+<h2 class="line">{{template "mark" dict "D" $v.Def "Size" ""}}{{$name}}, for reference {{template "st" $v.Status}}</h2>
 <dl class="pairs">
 <dt>{{figureTitle $v}} · {{$d.Span}}</dt><dd>{{pct $d.Own}}</dd>
 {{if $v.P95Hour}}<dt>p95 first token · 1 hour</dt><dd>{{ms $v.P95Hour}}</dd>{{end}}
@@ -24,10 +21,9 @@
 <ol class="rows lined ranked">
 {{range $i, $r := $d.Rows}}<li data-alt="{{$r.V.Def.Slug}}">
 <span class="rank-no">{{add $i 1}}</span>{{template "mark" dict "D" $r.V.Def "Size" ""}}
-<span class="name"><a href="/status/{{$r.V.Def.Slug}}">{{comparedName $r.V}}</a>{{template "st" $r.V.Status}}</span>
+<span class="name"><a href="/status/{{$r.V.Def.Slug}}">{{comparedName $r.V}}</a>{{template "st" $r.V.Status}}{{if $r.Compare}}<a href="{{$r.Compare}}" class="go">Compare<span class="sr"> with {{comparedName $r.V}}</span> →</a>{{end}}</span>
 <span class="score"><span>{{pct $r.Uptime}}<small>{{figureWord $r.V}}</small></span>{{if $r.V.P95Hour}}<span>{{ms $r.V.P95Hour}}<small>p95 first token</small></span>{{end}}</span>
 {{with $r.Line}}<p class="small says">{{.}}</p>{{end}}
-{{if $r.Compare}}<div class="says"><a href="{{$r.Compare}}" class="go wraps">Compare with {{comparedName $r.V}} →</a></div>{{end}}
 </li>
 {{end}}</ol>
 <p class="fine">{{if reachOnly $v}}API reachability is the share of our checks that the API server answered{{else}}Uptime is the share of our own checks that succeeded{{end}} over the span shown; speed is the p95 time to first token over the last hour. A service we cannot measure, or whose terms forbid published comparisons, is not listed.</p>

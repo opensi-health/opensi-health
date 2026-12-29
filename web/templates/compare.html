@@ -45,6 +45,6 @@
      the figure's days are the same days (I40): it is never padded. */}}
 {{/* A day has the colour of every incident, those of the official page too:
      with no such page here (compared) there is no strip. */}}
-{{with and (not .NoStrip) (figureStrip $v.Days)}}<div class="stack sm{{if lt (len .) 14}} few{{end}}">{{template "strip" dict "Days" . "N" (len .) "What" (figureTitle $v)}}</div>{{end}}
+{{with and (not .NoStrip) (figureStrip $v.Days)}}<div class="stack sm{{if lt (len .) 14}} few{{end}}">{{template "strip" dict "Days" . "N" (len .) "What" (figureTitle $v) "ID" (print "days-" $v.Def.Slug)}}</div>{{end}}
 </div>
 {{end}}

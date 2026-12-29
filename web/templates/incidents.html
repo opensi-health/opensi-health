@@ -1,6 +1,6 @@
 {{define "content"}}
 {{$d := .D}}
-<div class="wrap stack page">
+<div class="wrap stack page near">
 <section class="stack sm">
 <h1>Incidents we recorded</h1>
 <p class="lead">{{$d.Lead}} {{template "look-sample" .S.Sample}}</p>
@@ -41,7 +41,7 @@
 {{end}}
 
 {{if $d.Leads}}
-<section id="leads" class="night pad stack">
+<section id="leads" class="card pad stack md">
 <div class="stack sm">
 <h2>When we noticed first</h2>
 <p class="fine">Minutes between our detection and the provider’s own status page.</p>

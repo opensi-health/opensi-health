@@ -39,6 +39,15 @@ window.openSICity = function (box, stage) {
   if (!gl && !flat) { box.setAttribute('data-off', ''); return; }
   if (flat) calm = true;
 
+  /* By day the city is a model in pale stone, on a dark page it is night. It
+     follows the page, also when the visitor changes the theme. */
+  var day = 0, dark = matchMedia('(prefers-color-scheme: dark)');
+  function light() {
+    var t = document.documentElement.getAttribute('data-theme');
+    return stage || box.closest('.night') || (t ? t === 'dark' : dark.matches) ? 0 : 1;
+  }
+  day = light();
+
   var BAD = { deg: 1, part: 2, maj: 3 };
   var RGB = { 1: [0.98, 0.70, 0.25], 2: [0.98, 0.50, 0.24], 3: [1.0, 0.36, 0.32] };
 
@@ -238,20 +247,38 @@ window.openSICity = function (box, stage) {
     'vec3 s=vec3(a.z,b.x*g,a.w);vec3 w=vec3(a.x,0.,a.y)+(p+vec3(0.,.5,0.))*s;' +
     'q=(p+vec3(0.,.5,0.))*s;o=s;N=n;B=b;far=length(w.xz)/r;gl_Position=m*vec4(w.x,w.y*up,w.z,1.);}';
   var BOXF = '#version 300 es\nprecision highp float;in vec3 q;in vec3 o;in vec3 N;flat in vec4 B;in float far;out vec4 c;' +
-    'uniform float t,dim;uniform vec3 eye;' +
+    'uniform float t,dim,day;uniform vec3 eye;' +
     'float h(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}' +
-    'void main(){float st=B.y;bool bad=st>.5&&st<3.5;' +
+    /* by day: a face is as light as the sun makes it, windows are grey glass, and
+       a building with a problem is tinted in its colour */
+    'vec4 sun(){float st=B.y;bool bad=st>.5&&st<3.5;vec3 amb=st>2.5?vec3(.86,.24,.24):st>1.5?vec3(.90,.42,.16):vec3(.86,.58,.05);' +
+    'vec2 e=.5*o.xz-abs(q.xz);float te=min(e.x,e.y),se=min(abs(N.x)>.5?e.y:e.x,o.y-q.y);' +
+    'if(st>4.5&&st<7.){float ex=N.y>.5?te:min(se,q.y);float a=dim*(.03+.85*(1.-smoothstep(.015,.05,ex)));return vec4(vec3(.06,.09,.10)*a,a);}' +
+    'if(st>7.5&&st<8.)return vec4(vec3(.62,.67,.68),1.)*dim;' +
+    'float f=N.y>.5?.985:N.z>.5?.93:N.x<-.5?.90:N.x>.5?.845:.88;vec3 k=vec3(f,f+.006,f+.008);' +
+    'if(st>8.){k=N.y>.5?vec3(.952,.960,.962):vec3(.86,.875,.88);if(N.y>.5)k-=vec3(.05)*smoothstep(.05,.0,te);return vec4(k*dim,dim);}' +
+    'if(st>7.&&st<7.5){k=k*.42-vec3(.02);k+=vec3(.25)*smoothstep(.045,.02,N.y>.5?te:se);}' +
+    'else if(st>3.5){float g=fract((q.x+q.z+q.y)*3.2);k=k*.93-vec3(.07)*smoothstep(.40,.5,g)*smoothstep(.60,.5,g);}' +
+    'else if(N.y>.5){float rim=smoothstep(.06,.02,te);if(bad)k=mix(k,amb,.55+.35*rim);else k-=vec3(.10)*rim;}' +
+    'else{if(bad)k=mix(k,amb,.16);k*=1.-.09*exp(-q.y*1.8);float W=abs(N.x)>.5?o.z:o.x;float u=(abs(N.x)>.5?q.z:q.x)/W+.5;float nx=max(3.,floor(W*7.));' +
+    'vec2 g=vec2(u*nx,q.y*5.6),r=fract(g),i=floor(g),fw=fwidth(g);float aa=max(fw.x,fw.y);' +
+    'float win=smoothstep(.2-aa,.2+aa,r.x)*smoothstep(.8+aa,.8-aa,r.x)*smoothstep(.26-aa,.26+aa,r.y)*smoothstep(.74+aa,.74-aa,r.y);win=mix(win,.29,smoothstep(.45,1.1,aa));' +
+    'if(q.y>o.y-.09||q.y<.05)win=0.;float id=h(i+B.z*91.7+N.xz*13.);vec3 glass=bad?amb:mix(vec3(.60,.67,.69),vec3(.78,.83,.84),id)*(f+.07);' +
+    'k=mix(k,glass,win*(bad?.35+.6*id:.92)*smoothstep(.35,1.1,t-far*.8));k-=vec3(.05)*smoothstep(.03,.01,se);}' +
+    'if(B.w>.5&&N.y>.5)k=mix(k,vec3(.06,.09,.10),.25);' +
+    'float al=dim*(1.-smoothstep(.72,1.25,far)*.55);return vec4(k*al,al);}' +
+    'void main(){if(day>.5){c=sun();return;}float st=B.y;bool bad=st>.5&&st<3.5;' +
     'vec3 amb=st>2.5?vec3(1.,.36,.32):st>1.5?vec3(.98,.5,.24):vec3(.98,.7,.25);vec3 k;' +
     'if(st>4.5&&st<7.){vec2 e=.5*o.xz-abs(q.xz);float ey=min(q.y,o.y-q.y);float ex=abs(N.y)>.5?min(e.x,e.y):min(abs(N.x)>.5?e.y:e.x,ey);' +
-    'float L=1.-smoothstep(.015,.05,ex);float s=smoothstep(.0,.06,abs(fract(q.y*2.2-t*.18)-.5)-.44);float a=dim*(.10+.9*L+.16*s*step(abs(N.y),.5));c=vec4(vec3(.62,.95,.80)*a,a*.55);return;}' +
-    'if(st>7.5&&st<8.){c=vec4(vec3(.35,.55,.5),1.)*dim;return;}' +
+    'float L=1.-smoothstep(.015,.05,ex);float s=smoothstep(.0,.06,abs(fract(q.y*2.2-t*.18)-.5)-.44);float a=dim*(.10+.9*L+.16*s*step(abs(N.y),.5));c=vec4(vec3(.93,.95,1.)*a,a*.55);return;}' +
+    'if(st>7.5&&st<8.){c=vec4(vec3(.42,.44,.48),1.)*dim;return;}' +
     /* the sponsor's tower: dark, with no window and no state, only its edges lit */
-    'if(st>7.&&st<7.5){vec2 e=.5*o.xz-abs(q.xz);float ex=N.y>.5?min(e.x,e.y):min(abs(N.x)>.5?e.y:e.x,o.y-q.y);k=vec3(.085,.12,.13)*(N.y>.5?1.5:N.z>.5?1.25:.8)+vec3(.30,.35,.36)*smoothstep(.045,.02,ex)+vec3(.10,.24,.20)*exp(-q.y*2.4)*.6;}' +
-    'else if(st>8.){k=N.y>.5?vec3(.085,.145,.155):vec3(.06,.105,.115);vec2 e=.5*o.xz-abs(q.xz);if(N.y>.5)k+=vec3(.10,.19,.17)*smoothstep(.07,.0,min(e.x,e.y));}' +
-    'else if(st>3.5){float g=fract((q.x+q.z+q.y)*3.2);vec2 e=.5*o.xz-abs(q.xz);k=vec3(.20,.235,.245)*(N.y>.5?1.25:N.z>.5?1.:.72)+vec3(.07)*smoothstep(.42,.5,g)*smoothstep(.58,.5,g);if(N.y>.5)k+=vec3(.12)*smoothstep(.07,.02,min(e.x,e.y));}' +
-    'else if(N.y>.5){vec2 e=.5*o.xz-abs(q.xz);float rim=smoothstep(.07,.02,min(e.x,e.y));k=vec3(.115,.185,.19)+vec3(.10,.17,.155)*rim;if(bad)k=mix(k,amb,.35+.5*rim);}' +
-    'else{float side=N.x>.5?.0:N.x<-.5?.45:N.z>.5?1.:.2;k=mix(vec3(.055,.10,.11),vec3(.10,.165,.17),side);' +
-    'k+=vec3(.10,.24,.20)*exp(-q.y*2.4);' +
+    'if(st>7.&&st<7.5){vec2 e=.5*o.xz-abs(q.xz);float ex=N.y>.5?min(e.x,e.y):min(abs(N.x)>.5?e.y:e.x,o.y-q.y);k=vec3(.095,.10,.11)*(N.y>.5?1.5:N.z>.5?1.25:.8)+vec3(.30,.35,.36)*smoothstep(.045,.02,ex)+vec3(.10,.11,.135)*exp(-q.y*2.4)*.6;}' +
+    'else if(st>8.){k=N.y>.5?vec3(.082,.086,.096):vec3(.058,.061,.069);vec2 e=.5*o.xz-abs(q.xz);if(N.y>.5)k+=vec3(.085,.09,.10)*smoothstep(.07,.0,min(e.x,e.y));}' +
+    'else if(st>3.5){float g=fract((q.x+q.z+q.y)*3.2);vec2 e=.5*o.xz-abs(q.xz);k=vec3(.215,.225,.24)*(N.y>.5?1.25:N.z>.5?1.:.72)+vec3(.07)*smoothstep(.42,.5,g)*smoothstep(.58,.5,g);if(N.y>.5)k+=vec3(.12)*smoothstep(.07,.02,min(e.x,e.y));}' +
+    'else if(N.y>.5){vec2 e=.5*o.xz-abs(q.xz);float rim=smoothstep(.07,.02,min(e.x,e.y));k=vec3(.150,.158,.172)+vec3(.115,.12,.13)*rim;if(bad)k=mix(k,amb,.35+.5*rim);}' +
+    'else{float side=N.x>.5?.0:N.x<-.5?.45:N.z>.5?1.:.2;k=mix(vec3(.070,.075,.085),vec3(.128,.135,.150),side);' +
+    'k+=vec3(.10,.11,.135)*exp(-q.y*2.4);' +
     'float W=abs(N.x)>.5?o.z:o.x;float u=(abs(N.x)>.5?q.z:q.x)/W+.5;float nx=max(3.,floor(W*7.));vec2 g=vec2(u*nx,q.y*5.6);vec2 f=fract(g),i=floor(g);' +
     'vec2 fw=fwidth(g);float aa=max(fw.x,fw.y);' +
     'float win=smoothstep(.2-aa,.2+aa,f.x)*smoothstep(.8+aa,.8-aa,f.x)*smoothstep(.26-aa,.26+aa,f.y)*smoothstep(.74+aa,.74-aa,f.y);' +
@@ -260,29 +287,34 @@ window.openSICity = function (box, stage) {
     'float id=h(i+B.z*91.7+N.xz*13.);float row=h(vec2(i.y,B.z*37.));float on=bad?step(.95,id):step(row>.8?.08:.34,id);' +
     'float tw=1.;if(id>.9&&!bad)tw=.55+.45*sin(t*.5+id*60.);if(bad)tw=.55+.45*sin(t*2.+id*40.);' +
     'on=mix(on,bad?.07:.64,smoothstep(.5,1.3,aa));' +
-    'vec3 warm=h(i.yx+B.z*7.)>.62?vec3(1.,.83,.55):vec3(.72,.97,.86);if(bad)warm=amb;' +
+    'vec3 warm=h(i.yx+B.z*7.)>.62?vec3(1.,.83,.55):vec3(.84,.89,1.);if(bad)warm=amb;' +
     'k+=warm*win*on*tw*(.75+.75*h(i+3.7))*smoothstep(.35,1.1,t-far*.8);' +
-    'if(bad)k+=amb*.16*exp(-q.y*1.4);if(B.w>.5)k+=vec3(.10,.16,.14);}' +
+    'if(bad)k+=amb*.16*exp(-q.y*1.4);if(B.w>.5)k+=vec3(.13);}' +
     'float al=dim*(1.-smoothstep(.72,1.25,far)*.55);c=vec4(k*al,al);}';
   /* Light in the air: a pool on the ground and a beam over each problem. */
   var AIRV = '#version 300 es\nprecision highp float;layout(location=0) in vec2 p;layout(location=1) in vec4 a;layout(location=2) in vec4 b;' +
     'uniform mat4 m;uniform vec3 rt;out vec2 u;out vec3 col;flat out float kind;void main(){u=p;col=b.rgb;kind=a.w;vec3 w;' +
     'if(a.w<.5||(a.w>2.5&&a.w<3.5))w=vec3(a.x+p.x*b.a,.05,a.y+p.y*b.a);else if(a.w>.5&&a.w<1.5)w=vec3(a.x,a.z,a.y)+rt*p.x*.5+vec3(0.,(p.y*.5+.5)*b.a,0.);' +
     'else w=vec3(a.x,a.z,a.y)+rt*p.x*b.a+vec3(0.,p.y*b.a*(a.w>3.5?.55:1.),0.);gl_Position=m*vec4(w,1.);}';
-  var AIRF = '#version 300 es\nprecision highp float;in vec2 u;in vec3 col;flat in float kind;uniform float pulse;out vec4 c;' +
+  var AIRF = '#version 300 es\nprecision highp float;in vec2 u;in vec3 col;flat in float kind;uniform float pulse,day;out vec4 c;' +
     'void main(){float a;if(kind<.5){a=pow(max(0.,1.-length(u)),2.)*.5*pulse;}' +
     'else if(kind<1.5){float y=u.y*.5+.5;a=pow(max(0.,1.-abs(u.x)),2.4)*pow(1.-y,1.6)*.85*pulse;}' +
-    'else if(kind<2.5)a=pow(max(0.,1.-length(u)),2.6)*.95*pulse;else a=pow(max(0.,1.-length(u)),1.6)*(kind<3.5?.75:.8);c=vec4(col*a,0.);}';
+    'else if(kind<2.5)a=pow(max(0.,1.-length(u)),2.6)*.95*pulse;else a=pow(max(0.,1.-length(u)),1.6)*(kind<3.5?.75:.8);' +
+    /* on a light ground the light of a problem is a tint, and all else a shadow */
+    'if(day>.5){bool p=col.r>.6;vec3 k=p?col*vec3(.94,.80,.62):vec3(.10,.14,.15);a*=p?(kind<.5?.9:.62):kind>2.5?.16:0.;c=vec4(k*a,a);return;}c=vec4(col*a,0.);}';
 
   /* A sign: the logo as it is, a ring in the colour of the state round it, and
      the light of the ring on the air. It always faces the eye. */
   var SIGNV = '#version 300 es\nprecision highp float;layout(location=0) in vec2 p;layout(location=1) in vec4 a;layout(location=2) in vec4 b;' +
     'uniform mat4 m;uniform vec3 rt,up;out vec2 q;flat out vec4 B;void main(){q=p*1.1;B=b;gl_Position=m*vec4(a.xyz+(rt*q.x+up*q.y)*a.w,1.);}';
-  var SIGNF = '#version 300 es\nprecision highp float;in vec2 q;flat in vec4 B;uniform sampler2D s;uniform float t;out vec4 c;' +
+  var SIGNF = '#version 300 es\nprecision highp float;in vec2 q;flat in vec4 B;uniform sampler2D s;uniform float t,day;out vec4 c;' +
     'void main(){vec2 k=abs(q)-.28;float d=length(max(k,0.))+min(max(k.x,k.y),0.)-.22;float w=fwidth(d);' +
     'float on=smoothstep(0.,.5,t-.9-B.x*.09);vec2 u=clamp(vec2(q.x,-q.y)+.5,.012,.988);' +
     'vec3 logo=texture(s,vec2((mod(B.x,5.)+u.x)/5.,(floor(B.x/5.)+u.y)/2.)).rgb;' +
-    'float in1=smoothstep(w,-w,d),ring=smoothstep(w,-w,d-.075);vec3 glow=B.rgb*0.;glow=B.yzw*exp(-max(d,0.)*7.)*.5*smoothstep(.6,.25,d)*(1.-ring);' +
+    'float in1=smoothstep(w,-w,d),ring=smoothstep(w,-w,d-.075);vec3 glow=B.rgb*0.;glow=B.yzw*exp(-max(d,0.)*7.)*(B.y-B.w>.2?.5:.24)*smoothstep(.6,.25,d)*(1.-ring);' +
+    /* by day a white frame with a soft shadow; the colour of a problem fills it */
+    'if(day>.5){float sh=exp(-max(d-.06,0.)*8.)*.20*smoothstep(.6,.2,d);if(B.y<0.)on*=B.z;vec3 fr=B.y<0.||B.z>.9||B.y<.5?vec3(1.):B.yzw*vec3(.94,.80,.62);' +
+    'float hair=smoothstep(.075-3.*w,.075-w,d)*ring*.14;vec3 k=mix(fr-hair,logo,in1);c=vec4(k*ring*on,(ring+sh*(1.-ring))*on);return;}' +
     /* the sponsor's: no ring, so no state, only light */
     'if(B.y<0.){on*=B.z;c=vec4((logo*in1+vec3(.62,.70,.72)*exp(-max(d,0.)*9.)*.55*smoothstep(.6,.2,d)*(1.-in1))*on,in1*on);return;}' +
     'vec3 k3=mix(B.yzw,logo,in1);c=vec4((k3*ring+glow)*on,ring*on);}';
@@ -478,20 +510,20 @@ window.openSICity = function (box, stage) {
   var tested = null;
   function fill() {
     var a = [], l = [], g = [];
-    city.slabs.forEach(function (s) { a.push(s.x, s.z, s.w, s.e, 0.05, 9, 0, 0); l.push(s.x, s.z, 0, 3, 0.13, 0.30, 0.25, Math.max(s.w, s.e) * 0.95); });
-    l.push(0, 0, 2.2, 4, 0.10, 0.24, 0.21, city.r * 1.25);
+    city.slabs.forEach(function (s) { a.push(s.x, s.z, s.w, s.e, 0.05, 9, 0, 0); l.push(s.x, s.z, 0, 3, 0.15, 0.16, 0.19, Math.max(s.w, s.e) * 0.95); });
+    l.push(0, 0, 2.2, 4, 0.12, 0.13, 0.155, city.r * 1.25);
     city.all.forEach(function (s) {
       function legs() { [-0.26, 0.26].forEach(function (k) { a.push(s.x + Math.cos(ANGLE) * k * s.sign, s.z - Math.sin(ANGLE) * k * s.sign, 0.06, 0.06, s.h + s.gap + 0.1, 7.9, 0, 0); }); }
       if (s.sponsor) {
         a.push(s.x, s.z, s.w, s.e, s.h, 7.2, 0, 0);
         if (!s.here) return;
         legs();
-        g.push(s.x, s.h + s.gap + s.sign / 2, s.z, s.sign, s.seat, -1, fade, 0); l.push(s.x, s.z, 0, 3, 0.16, 0.20, 0.20, 1.6);
+        g.push(s.x, s.h + s.gap + s.sign / 2, s.z, s.sign, s.seat, -1, fade, 0); l.push(s.x, s.z, 0, 3, 0.17, 0.18, 0.20, 1.6);
         return;
       }
       a.push(s.x, s.z, s.w, s.e, s.h, s.st, s.k, s === over || s.mine ? 1 : 0);
       if (s.sign && s.here) {
-        var o = RGB[s.st] || (s.st ? [0.45, 0.52, 0.51] : [0.62, 0.95, 0.80]), y = s.h + s.gap + s.sign / 2;
+        var o = RGB[s.st] || (s.st ? [0.45, 0.52, 0.51] : [0.93, 0.95, 0.97]), y = s.h + s.gap + s.sign / 2;
         legs();
         g.push(s.x, y, s.z, s.sign, s.seat, o[0], o[1], o[2]);
       } else if (s.h > 2.4 && s.st !== 5) { a.push(s.x, s.z, s.w * 0.62, s.e * 0.62, s.h + 0.42 + s.k * 0.5, s.st, s.k + 0.31, s === over ? 1 : 0); if (!sheet && s.k > 0.35) a.push(s.x, s.z, 0.05, 0.05, s.h + 1.5 + s.k, s.st === 0 ? 7.9 : s.st, 0, 0); }
@@ -707,20 +739,21 @@ window.openSICity = function (box, stage) {
     gl.viewport(0, 0, cv.width, cv.height);
     gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
     gl.enable(gl.DEPTH_TEST); gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
-    gl.useProgram(boxes.p); gl.uniformMatrix4fv(boxes.u.m, false, M); gl.uniform1f(boxes.u.t, t); gl.uniform1f(boxes.u.r, city.r);
+    gl.useProgram(boxes.p); gl.uniformMatrix4fv(boxes.u.m, false, M); gl.uniform1f(boxes.u.t, t); gl.uniform1f(boxes.u.r, city.r); gl.uniform1f(boxes.u.day, day);
     gl.bindVertexArray(vBox);
     /* first upside down and faint: the wet ground */
-    gl.uniform1f(boxes.u.up, -1); gl.uniform1f(boxes.u.dim, 0.26); gl.drawArraysInstanced(gl.TRIANGLES, 0, 30, nBox);
+    gl.uniform1f(boxes.u.up, -1); gl.uniform1f(boxes.u.dim, day ? 0.05 : 0.2); gl.drawArraysInstanced(gl.TRIANGLES, 0, 30, nBox);
     gl.clear(gl.DEPTH_BUFFER_BIT);
     gl.uniform1f(boxes.u.up, 1); gl.uniform1f(boxes.u.dim, 1); gl.drawArraysInstanced(gl.TRIANGLES, 0, 30, nBox);
     if (nAir) {
       gl.useProgram(air.p); gl.uniformMatrix4fv(air.u.m, false, M); gl.uniform3fv(air.u.rt, right);
       gl.uniform1f(air.u.pulse, Math.min(1, Math.max(0, t - 0.7) * 1.4) * (0.82 + 0.18 * Math.sin(t * 2.1)));
-      gl.depthMask(false); gl.blendFunc(gl.ONE, gl.ONE); gl.bindVertexArray(vAir);
+      gl.uniform1f(air.u.day, day);
+      gl.depthMask(false); gl.blendFunc(gl.ONE, day ? gl.ONE_MINUS_SRC_ALPHA : gl.ONE); gl.bindVertexArray(vAir);
       gl.drawArraysInstanced(gl.TRIANGLES, 0, 6, nAir); gl.depthMask(true);
     }
     if (nSign) {
-      gl.useProgram(sign.p); gl.uniformMatrix4fv(sign.u.m, false, M); gl.uniform3fv(sign.u.rt, right); gl.uniform3fv(sign.u.up, upward); gl.uniform1f(sign.u.t, t);
+      gl.useProgram(sign.p); gl.uniformMatrix4fv(sign.u.m, false, M); gl.uniform3fv(sign.u.rt, right); gl.uniform3fv(sign.u.up, upward); gl.uniform1f(sign.u.t, t); gl.uniform1f(sign.u.day, day);
       gl.depthMask(false); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); gl.bindVertexArray(vSign);
       gl.drawArraysInstanced(gl.TRIANGLES, 0, 6, nSign); gl.depthMask(true);
     }
@@ -732,9 +765,11 @@ window.openSICity = function (box, stage) {
 
   /* The same city without a graphics card: each building's three sides, the
      far ones first, in the colours the shaders have. */
-  var AMB = { 1: '250,179,64', 2: '250,128,61', 3: '255,92,82' };
+  var AMB = { 1: '250,179,64', 2: '250,128,61', 3: '255,92,82' }, INK = [
+    { east: '#131518', south: '#212429', top: '#2e3237', warm: '#ffd993', cool: '#d3dcf0', slab: '#17191c', rim: 'rgba(255,255,255,.14)', off: ['#26292d', '#373b40', '#484d53'], paid: ['#15171a', '#22252a', '#393e44'], hair: 'rgba(255,255,255,.4)', post: 'rgba(150,156,164,.6)', on: '#f7f8f8', mine: '255,255,255' },
+    { east: '#d7dadd', south: '#eceeef', top: '#fbfcfc', warm: '#aab2b8', cool: '#c3cacf', slab: '#f2f4f5', rim: 'rgba(20,23,26,.12)', off: ['#c9cdd1', '#dcdfe2', '#e9ebed'], paid: ['#4a4f55', '#60666d', '#7b828a'], hair: 'rgba(20,23,26,.4)', post: 'rgba(120,126,132,.7)', on: '#14171a', mine: '20,23,26' }];
   function paint() {
-    var g = flat, k = cv.width / W;
+    var g = flat, k = cv.width / W, ink = INK[day];
     g.setTransform(k, 0, 0, k, 0, 0); g.clearRect(0, 0, W, H);
     function side(p, fill, line) {
       g.beginPath(); p.forEach(function (q, i) { g[i ? 'lineTo' : 'moveTo'](q[0], q[1]); }); g.closePath();
@@ -745,10 +780,10 @@ window.openSICity = function (box, stage) {
       var w = s.w * m / 2, e = s.e * m / 2, bad = AMB[s.st], c = function (x, y, z) { return at(s.x + x * w, y, s.z + z * e); };
       var top = [c(-1, y1, -1), c(1, y1, -1), c(1, y1, 1), c(-1, y1, 1)];
       var east = [c(1, y0, 1), c(1, y0, -1), c(1, y1, -1), c(1, y1, 1)], south = [c(-1, y0, 1), c(1, y0, 1), c(1, y1, 1), c(-1, y1, 1)];
-      if (s.st === 5) { g.lineWidth = 1.5; [east, south, top].forEach(function (p) { side(p, 'rgba(159,242,208,.1)', 'rgba(159,242,208,.9)'); }); return; }
-      if (s.sponsor) { side(east, '#141f22'); side(south, '#1f2c2f', 'rgba(150,172,170,.55)'); side(top, '#36474a', 'rgba(150,172,170,.55)'); return; }
-      if (s.st === 4) { side(east, '#25302f'); side(south, '#36413f'); side(top, '#46524f'); return; }
-      side(east, '#101d20'); side(south, '#1b2c2f'); side(top, bad ? 'rgb(' + bad + ')' : '#2c4243');
+      if (s.st === 5) { g.lineWidth = 1.5; [east, south, top].forEach(function (p) { side(p, 'rgba(' + ink.mine + ',.06)', 'rgba(' + ink.mine + ',.85)'); }); return; }
+      if (s.sponsor) { side(east, ink.paid[0]); side(south, ink.paid[1], ink.hair); side(top, ink.paid[2], ink.hair); return; }
+      if (s.st === 4) { side(east, ink.off[0]); side(south, ink.off[1]); side(top, ink.off[2]); return; }
+      side(east, ink.east); side(south, ink.south); side(top, bad ? 'rgb(' + bad + ')' : ink.top);
       [[east, s.e, 3], [south, s.w, 7]].forEach(function (f) {
         var p = f[0], nx = Math.max(3, Math.floor(f[1] * m * 6)), ny = Math.max(1, Math.floor((y1 - y0) * 4.6)), warm = [], cool = [];
         for (var i = 0; i < nx; i++) for (var j = 0; j < ny; j++) {
@@ -759,32 +794,32 @@ window.openSICity = function (box, stage) {
           (r > 0.78 ? warm : cool).push([bx + (tx - bx) * v, by + (ty - by) * v]);
         }
         var ww = Math.max(0.8, Math.abs(p[1][0] - p[0][0]) / nx * 0.55), hh = Math.max(0.9, Math.abs(p[3][1] - p[0][1]) / ny * 0.5);
-        g.fillStyle = bad ? 'rgb(' + bad + ')' : '#ffd993'; warm.forEach(function (q) { g.fillRect(q[0] - ww / 2, q[1] - hh / 2, ww, hh); });
-        g.fillStyle = bad ? 'rgb(' + bad + ')' : '#a6e6cd'; cool.forEach(function (q) { g.fillRect(q[0] - ww / 2, q[1] - hh / 2, ww, hh); });
+        g.fillStyle = bad ? 'rgb(' + bad + ')' : ink.warm; warm.forEach(function (q) { g.fillRect(q[0] - ww / 2, q[1] - hh / 2, ww, hh); });
+        g.fillStyle = bad ? 'rgb(' + bad + ')' : ink.cool; cool.forEach(function (q) { g.fillRect(q[0] - ww / 2, q[1] - hh / 2, ww, hh); });
       });
-      if (s === over) { g.lineWidth = 1.5; [east, south, top].forEach(function (p) { side(p, '', '#f1f8f5'); }); }
+      if (s === over) { g.lineWidth = 1.5; [east, south, top].forEach(function (p) { side(p, '', ink.on); }); }
     }
     /* The sponsor's, with soft light round it. */
     function hoard(s) {
       var q = spread(s), w = q[2];
-      g.fillStyle = 'rgba(120,150,146,.6)'; g.fillRect(q[0] + w * 0.22, q[1] + w, 2, w * 0.24); g.fillRect(q[0] + w * 0.75, q[1] + w, 2, w * 0.24);
-      g.save(); g.shadowColor = 'rgba(200,220,224,.55)'; g.shadowBlur = w * 0.35; g.fillStyle = '#fff'; g.beginPath(); g.roundRect(q[0], q[1], w, w, w * 0.22); g.fill(); g.restore();
+      g.fillStyle = ink.post; g.fillRect(q[0] + w * 0.22, q[1] + w, 2, w * 0.24); g.fillRect(q[0] + w * 0.75, q[1] + w, 2, w * 0.24);
+      g.save(); g.shadowColor = day ? 'rgba(20,23,26,.25)' : 'rgba(215,220,228,.55)'; g.shadowBlur = w * 0.35; g.fillStyle = '#fff'; g.beginPath(); g.roundRect(q[0], q[1], w, w, w * 0.22); g.fill(); g.restore();
       g.save(); g.beginPath(); g.roundRect(q[0], q[1], w, w, w * 0.22); g.clip(); logo(s, q); g.restore();
     }
     function lamp(s) {
-      var q = spread(s), w = q[2], c = AMB[s.st] || (s.st ? '115,133,130' : '159,242,208'), d = w * 0.075;
-      g.fillStyle = 'rgba(' + c + ',.5)'; g.fillRect(q[0] + w * 0.22, q[1] + w, 2, w * 0.24); g.fillRect(q[0] + w * 0.75, q[1] + w, 2, w * 0.24);
-      g.save(); g.shadowColor = 'rgba(' + c + ',.6)'; g.shadowBlur = w * 0.4; g.fillStyle = 'rgb(' + c + ')'; g.beginPath(); g.roundRect(q[0] - d, q[1] - d, w + 2 * d, w + 2 * d, w * 0.28); g.fill(); g.restore();
+      var q = spread(s), w = q[2], c = AMB[s.st] || (s.st ? '130,137,144' : day ? '255,255,255' : '236,240,245'), d = w * 0.075;
+      g.fillStyle = ink.post; g.fillRect(q[0] + w * 0.22, q[1] + w, 2, w * 0.24); g.fillRect(q[0] + w * 0.75, q[1] + w, 2, w * 0.24);
+      g.save(); g.shadowColor = day && !AMB[s.st] ? 'rgba(20,23,26,.22)' : 'rgba(' + c + (AMB[s.st] ? ',.6)' : ',.28)'); g.shadowBlur = w * 0.4; g.fillStyle = 'rgb(' + c + ')'; g.beginPath(); g.roundRect(q[0] - d, q[1] - d, w + 2 * d, w + 2 * d, w * 0.28); g.fill(); g.restore();
       g.save(); g.beginPath(); g.roundRect(q[0], q[1], w, w, w * 0.22); g.clip(); logo(s, q); g.restore();
     }
     function logo(s, q) { g.drawImage(sheet, s.seat % 5 * CELL, Math.floor(s.seat / 5) * CELL, CELL, CELL, q[0], q[1], q[2], q[2]); }
     g.lineWidth = 1;
-    city.slabs.forEach(function (s) { side([[-1, -1], [1, -1], [1, 1], [-1, 1]].map(function (c) { return at(s.x + c[0] * s.w / 2, 0, s.z + c[1] * s.e / 2); }), '#17282b', 'rgba(84,150,134,.55)'); });
+    city.slabs.forEach(function (s) { side([[-1, -1], [1, -1], [1, 1], [-1, 1]].map(function (c) { return at(s.x + c[0] * s.w / 2, 0, s.z + c[1] * s.e / 2); }), ink.slab, ink.rim); });
     city.all.slice().sort(function (a, b) { return at(b.x, 0, b.z)[2] - at(a.x, 0, a.z)[2]; }).forEach(function (s) {
       body(s, 0, s.h, 1);
       if (!(s.sign && s.here) && !s.sponsor && s.h > 2.4 && s.st !== 5) body(s, s.h, s.h + 0.42 + s.k * 0.5, 0.62);
     });
-    g.globalCompositeOperation = 'lighter';
+    g.globalCompositeOperation = day ? 'source-over' : 'lighter';
     city.all.forEach(function (s) {
       var c = AMB[s.st] || (s.mine && s.st === 0 ? '107,242,189' : 0);
       if (!c) return;
@@ -970,6 +1005,9 @@ window.openSICity = function (box, stage) {
   document.addEventListener('opensi:mine', mine);
   document.addEventListener('visibilitychange', function () { from = 0; if (!document.hidden) wake(); });
   document.addEventListener('htmx:afterSwap', function () { read(); wake(); });
+  function theme() { var is = light(); if (is !== day) { day = is; fill(); wake(); } }
+  dark.addEventListener('change', theme);
+  new MutationObserver(theme).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
   /* A service named in the line of now lights its building. */
   document.addEventListener('pointerover', function (e) {
     var a = e.target.closest && e.target.closest('.now [data-service]');

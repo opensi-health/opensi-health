@@ -17,9 +17,6 @@
 <div class="ways">
 {{if readsErrors $d.Slug}}<a href="/down-or-me">Have the message? See if it is them, a limit or you →</a>
 {{end}}<a href="/status/{{$v.Def.Slug}}">Full {{$v.Def.Name}} status and history →</a>
-<a href="/is-{{$v.Def.Slug}}-down">Is {{theName $d.Short}} down right now? →</a>
-{{if $l.Outages}}<a href="{{$l.Outages}}">{{$name}} outage history →</a>{{end}}
-{{if $v.Def.OfficialPage}}<a href="{{$v.Def.OfficialPage}}" rel="noopener nofollow">{{$v.Def.OfficialLink}} →</a>{{end}}
 </div>
 </section>
 </div>
@@ -44,6 +41,15 @@
 <section id="questions" class="stack">
 <h2>Questions about {{$name}} errors</h2>
 {{template "look-faq" $d.FAQ}}
+</section>
+
+<section class="stack">
+<h2>More on {{theName $name}}</h2>
+<div class="ways">
+<a href="/is-{{$v.Def.Slug}}-down">Is {{theName $d.Short}} down right now? →</a>
+{{if $l.Outages}}<a href="{{$l.Outages}}">{{$name}} outage history →</a>{{end}}
+{{if $v.Def.OfficialPage}}<a href="{{$v.Def.OfficialPage}}" rel="noopener nofollow">{{$v.Def.OfficialLink}} →</a>{{end}}
+</div>
 </section>
 </div>
 {{end}}

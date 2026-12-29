@@ -81,7 +81,7 @@ func TestTheFirstScreenSaysWhatTheSiteDoes(t *testing.T) {
 		at = i
 	}
 
-	if strings.Contains(visible(section(body, `class="first night"`)), "stands for") {
+	if strings.Contains(visible(section(body, `<section class="first"`)), "stands for") {
 		t.Errorf("the first screen still says what OpenSI stands for")
 	}
 
@@ -136,7 +136,7 @@ func TestTheFirstScreenHasOnePrimaryAction(t *testing.T) {
 	w, _ := site(t)
 	w.PrivateChecks = func() float64 { return 0 }
 	home := with(t, w, capsAll, w.home, nil)
-	first := section(home, `class="first night"`)
+	first := section(home, `<section class="first"`)
 
 	filled := regexp.MustCompile(`<(?:button|a)\b[^>]*class="btn(?: [^"]*)?"[^>]*>[^<]*`)
 
@@ -152,7 +152,7 @@ func TestTheFirstScreenHasOnePrimaryAction(t *testing.T) {
 
 	// The header has no second one beside it, only the way to sign in.
 	head := headOf(t, home)
-	mustHave(t, "the header", head, `<a class="btn2" href="/signin">Sign in</a>`)
+	mustHave(t, "the header", head, `<a class="btn3 signin" href="/signin">Sign in</a>`, `<a class="btn2" data-alerts href="/alerts">Get alerts</a>`)
 
 	if got := filled.FindAllString(head, -1); len(got) != 0 {
 		t.Errorf("the header of the home page has the filled buttons %q", got)
@@ -710,7 +710,7 @@ func TestALongNameWraps(t *testing.T) {
 	}
 
 	// The stylesheet cuts none: no rule for one keeps it to a line.
-	for _, box := range []string{`\.tile`, `\.wall-of`} {
+	for _, box := range []string{`\.tile`, `\.svc-tile`} {
 		rules := regexp.MustCompile(`[^{}]*`+box+`[a-z. ]* b ?\{([^}]*)\}`).FindAllStringSubmatch(lookCSS(t), -1)
 		if len(rules) == 0 {
 			t.Fatalf("the stylesheet has no rule for the name in a %s", box)

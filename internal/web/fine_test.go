@@ -126,10 +126,10 @@ func TestTheFirstScreenSaysWhatIsFine(t *testing.T) {
 func TestTheWayToTheErrorPage(t *testing.T) {
 	w, _ := site(t)
 
-	mustHave(t, "/", page(t, w, "/"), `<a href="/down-or-me">Or paste your error message</a>`)
+	mustHave(t, "/", page(t, w, "/"), `href="/down-or-me">Paste your error message →</a>`)
 
 	for _, path := range []string{"/status/anthropic", "/status/openai", "/is-claude-down", "/is-chatgpt-down"} {
-		mustHave(t, path, page(t, w, path), `<a href="/down-or-me"`, "Got an error message? See if it’s them or you →")
+		mustHave(t, path, page(t, w, path), `<a href="/down-or-me"`, "Got an error message?<span class=\"sr\"> See if it’s them or you</span> →")
 	}
 
 	for _, path := range []string{"/status/replit", "/is-replit-down"} {

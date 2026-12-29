@@ -148,7 +148,7 @@ func TestUXLiveRefreshKeepsTyping(t *testing.T) {
 	atBoth(t, func(t *testing.T, p *tab, vp string) {
 		p.see("/", p.goTo("/"), 200, "")
 
-		boxes := map[string]string{"provider-search": "anthr"}
+		boxes := map[string]string{strings.TrimPrefix(p.homeSearch(), "#"): "anthr"}
 		if sitesOn {
 			boxes["watch-url"] = "myapp.example"
 		}
@@ -215,17 +215,31 @@ func TestUXHomeLayout(t *testing.T) {
 			failf(t, "/ at %d: the Sample data pill is stretched", w)
 		}
 
+		// A tile whose sign is not the tick has its state in words that are seen:
+		// they are looked for, never supplied. TestAHomeTileSaysThatItWasNotRead
+		// makes such a tile, which these fixtures may not have.
+		if got := p.str(`(function(){ return [...document.querySelectorAll(".wall-of li")].filter(e => e.offsetParent && e.querySelector("svg.g:not(.ok)"))
+			.filter(e => { var s = e.querySelector("small"); return !s || !s.textContent.trim() || !s.getClientRects().length; })
+			.map(e => e.querySelector("b").textContent).join(", "); })()`); got != "" {
+			failf(t, "/ at %d: these tiles have a sign and no words for it: %s", w, got)
+		}
+
 		// No tile's words reach outside their tile, and no tile outside the
 		// margins of the heading over the list. Which services stand there differs with
 		// the hour, so every tile of a phone gets a long name and long words.
 		if got := p.str(`(function(){ var h = document.querySelector(".home-services-head").getBoundingClientRect(), out = [];
-			[...document.querySelectorAll(".wall-of li")].filter(e => e.offsetParent).forEach(function (li, i) {
+			var tiles = [...document.querySelectorAll(".wall-of li")].filter(e => e.offsetParent);
+			if (!tiles.length) return "no tile is shown";
+			tiles.forEach(function (li, i) {
+				var name = li.querySelector("b"), state = li.querySelector("small");
 				if (document.documentElement.clientWidth < 760) {
-					li.querySelector("b").textContent = ["GitHub Copilot", "Perplexity Search"][i % 2];
-					li.querySelector(".st").lastChild.textContent = ["Not measured yet", "Partial outage"][i % 2];
+					// A tile that is well has no words for its state: it gets some, to be measured.
+					if (!state && li.querySelector("svg.g.ok")) state = name.parentElement.appendChild(document.createElement("small"));
+					name.textContent = ["GitHub Copilot", "Perplexity Search"][i % 2];
+					if (state) state.textContent = ["Not measured yet", "Partial outage"][i % 2];
 				}
 				var box = li.getBoundingClientRect(), g = document.createRange();
-				li.querySelectorAll("b, .st").forEach(function (e) { g.selectNodeContents(e); var r = g.getBoundingClientRect();
+				[name, state].filter(Boolean).forEach(function (e) { g.selectNodeContents(e); var r = g.getBoundingClientRect();
 					if (r.left < box.left - 1 || r.right > box.right + 1 || r.left < h.left - 1 || r.right > h.right + 1) out.push(e.textContent); });
 			});
 			return out.join(", "); })()`); got != "" {
@@ -239,8 +253,13 @@ func TestUXHomeLayout(t *testing.T) {
 			}
 		}
 
-		if w == 768 && !p.is(`(function(){ var c = document.getElementById("city"), n = c.querySelector(".city-note"), v = c.querySelector("canvas"); return !c.getClientRects().length || n.getBoundingClientRect().top >= v.getBoundingClientRect().bottom; })()`) {
-			failf(t, "/ at %d: the caption lies over the picture", w)
+		// Where the caption shows, beside the words of the first screen, it stays
+		// inside the picture and off those words.
+		if w == 1440 && !p.is(`(function(){ var c = document.getElementById("city"); if (!c.getClientRects().length) return true;
+			var n = c.querySelector(".city-note"); if (!n.getClientRects().length) return false;
+			var b = n.getBoundingClientRect(), box = c.getBoundingClientRect(), t = document.querySelector(".first-text").getBoundingClientRect();
+			return b.left >= box.left - 1 && b.right <= box.right + 1 && b.bottom <= box.bottom + 1 && (b.left >= t.right || b.top >= t.bottom || b.bottom <= t.top); })()`) {
+			failf(t, "/ at %d: the caption is missing, leaves the picture or covers the words", w)
 		}
 
 		// The quiet link beside the line of now, which stands there only while
@@ -300,9 +319,10 @@ func TestUXSearchForgivesAndExplains(t *testing.T) {
 			t.Helper()
 
 			p.see("/", p.goTo("/"), 200, "")
-			p.fill("/ search box", "#provider-search", words)
+			box := p.homeSearch()
+			p.fill("/ search box", box, words)
 
-			return p.enter("/ search "+words, "#provider-search")
+			return p.enter("/ search "+words, box)
 		}
 
 		// One letter dropped from the name of a service the page lists.
@@ -390,8 +410,10 @@ func TestUXStatusLinksToItsMeaning(t *testing.T) {
 			fatalf(t, "%s at %s: the link to the meaning of the status reads %q", path, vp, got)
 		}
 
-		if got := p.bottom(link); got > p.num(`innerHeight`) {
-			failf(t, "%s at %s: the link ends at %vpx, below the first screen", path, vp, got)
+		// It stands with the sources, under the figures: under the buttons
+		// there is one quiet link and no stack of them.
+		if n := p.num(`document.querySelectorAll(".svc-text a.quiet, .svc-text .svc-means a").length`); n > 1 {
+			failf(t, "%s at %s: %v links stand under the buttons, want one", path, vp, n)
 		}
 
 		if h := p.num(`document.querySelector(` + q(link) + `).getBoundingClientRect().height`); h < 44 {
@@ -456,9 +478,10 @@ func TestUXTableLinksAreTouchTargets(t *testing.T) {
 				fatalf(t, "%s at %s: HTTP %d", path, vp, st)
 			}
 
-			// On a phone the report's rows with no incident are in a list to open.
+			// The report's rows with no incident are in a list to open, and a
+			// service's models in a part of its page that is one line until then.
 			bad := p.str(`(function(){ var out = [], n = 0;
-				document.querySelectorAll("details.quiet-fold").forEach(function (d) { d.open = true; });
+				document.querySelectorAll("details.quiet-fold, .fold > details").forEach(function (d) { d.open = true; });
 				[...document.querySelectorAll(".quiet-fold li a")].forEach(function (a) {
 					var h = a.getBoundingClientRect().height;
 					if (a.getClientRects().length && h < 44) out.push(a.textContent.trim() + " is " + Math.round(h) + "px tall in the folded list"); });

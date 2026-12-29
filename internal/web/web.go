@@ -1050,6 +1050,7 @@ func (w *Web) fail(ctx *gofr.Context, err error) (any, error) {
 	// Path is the page the alerts form of a 404 says it was on.
 	p.D = map[string]any{"Code": code, "Message": msg, "Path": path}
 
+	p.OwnSearch = true // a page that is not here has the search in its middle
 	body, rerr := w.html("error", p)
 	if rerr != nil {
 		return nil, err

@@ -499,6 +499,43 @@ func (p *tab) click(what, sel string) {
 	p.run(what+": click "+sel, waitFor, chromedp.Click(chromedp.CSS(sel)))
 }
 
+// unfold brings sel into view where the page keeps it folded, as a visitor
+// does: with a press on the heading of a part that is one line until somebody
+// wants it (.fold), or on "Show all" under a long list whose first rows stand
+// there (.cut). Where sel shows already, or is not there, nothing is pressed.
+func (p *tab) unfold(sel string) {
+	p.t.Helper()
+
+	const mark = `[data-smoke-unfold]`
+
+	for _, press := range []string{
+		`e.closest(".fold > details:not([open])")?.querySelector(":scope > summary")`,
+		`!e.checkVisibility() && e.closest(".cut")?.querySelector(":scope > .all")`,
+	} {
+		if !p.is(`(e => { const c = ` + press + `; if (!c) return false; c.setAttribute("data-smoke-unfold", ""); return true; })(document.querySelector(` + q(sel) + `))`) {
+			continue
+		}
+
+		p.click("show "+sel, mark)
+		p.str(`(document.querySelector(` + q(mark) + `)?.removeAttribute("data-smoke-unfold"), "")`)
+		p.until(sel+" shows once its part is opened", `document.querySelector(`+q(sel)+`).checkVisibility()`)
+	}
+}
+
+// homeSearch is the home page's search box at this width: from 1160px the
+// header has it, below that it stands above the list of services. A visitor
+// sees one of the two, never both and never none.
+func (p *tab) homeSearch() string {
+	p.t.Helper()
+
+	shown := p.str(`["#top-q", "#provider-search"].filter(s => document.querySelector(s)?.checkVisibility()).join(" ")`)
+	if shown != "#top-q" && shown != "#provider-search" {
+		fatalf(p.t, "%s: the search boxes that show are %q, want one", p.location(), shown)
+	}
+
+	return shown
+}
+
 func (p *tab) fill(what, sel, value string) {
 	p.t.Helper()
 	p.run(what+": fill "+sel, waitFor, chromedp.WaitVisible(chromedp.CSS(sel)), chromedp.SetValue(chromedp.CSS(sel), value))

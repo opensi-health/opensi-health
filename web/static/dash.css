@@ -8,15 +8,15 @@
    internal/web/tokens_test.go checks it. The dark theme at the end is the
    only other set. */
 .app {
-  --ring: rgba(27, 99, 80, .2); --maj-ring: rgba(134, 32, 32, .16); --bd-danger: #e9c4c4; --deg-line: #ebd6ae; --scrim: rgba(16, 28, 31, .4);
-  --side: #f4f7f6; --bg: #ffffff; --card: #ffffff; --line: #e2e9e7; --line2: #80918c; --edge: #c5d1cd; --ink: #101c1f; --ink2: #2c3d3a; --sub: #52635f; --faint: #52635f;
-  --accent: #1b6350; --accent-d: #0f4537; --on-accent: #ffffff; --tint: #e3f2ec; --ground: #f4f7f6; --hover: #f4f7f6; --thead: #ffffff; --sel: #e3f2ec; --av2: #edf1f0;
-  --pbg: #101c1f; --pfg: #ffffff; --phover: #26383c; --deg-bg: #fdf0d2; --deg: #704806; --maj-bg: #fbe1e1; --maj: #862020;
-  --s-ok: #1f9d6b; --s-ok-bg: #e2f4eb; --s-ok-fg: #13583d; --s-deg: #c07c05; --s-deg-bg: #fdf0d2; --s-deg-fg: #704806; --s-part: #dd6424; --s-part-bg: #fde6d8; --s-part-fg: #84350c;
-  --s-maj: #cc3535; --s-maj-bg: #fbe1e1; --s-maj-fg: #862020; --s-none: #82918d; --s-none-bg: #edf1f0; --s-none-fg: #52635f;
+  --ring: rgba(27, 99, 80, .2); --maj-ring: rgba(134, 32, 32, .16); --bd-danger: #e9c4c4; --deg-line: #ebd6ae; --scrim: rgba(20, 23, 26, .4);
+  --side: #f5f6f7; --bg: #ffffff; --card: #ffffff; --line: #e6e8ea; --line2: #868c92; --edge: #cdd1d5; --ink: #14171a; --ink2: #383d42; --sub: #5b6167; --faint: #5b6167;
+  --accent: #14171a; --accent-d: #5b6167; --on-accent: #ffffff; --tint: #eceef0; --ground: #f5f6f7; --hover: #f5f6f7; --thead: #ffffff; --sel: #eceef0; --av2: #eff1f2;
+  --pbg: #14171a; --pfg: #ffffff; --phover: #34393f; --deg-bg: #fdf0d2; --deg: #704806; --maj-bg: #fbe1e1; --maj: #862020;
+  --s-ok: #1f9d6b; --s-ok-bg: #e4f4ec; --s-ok-fg: #13583d; --s-deg: #c07c05; --s-deg-bg: #fdf0d2; --s-deg-fg: #704806; --s-part: #dd6424; --s-part-bg: #fde6d8; --s-part-fg: #84350c;
+  --s-maj: #cc3535; --s-maj-bg: #fbe1e1; --s-maj-fg: #862020; --s-none: #868c92; --s-none-bg: #eff1f2; --s-none-fg: #5b6167;
   --f-cloud: #dcebf3; --f-cloud-fg: #1d4c67; --f-model: #d9efe6; --f-model-fg: #18503f; --f-app: #ebf1d3; --f-app-fg: #47541a;
-  --code-bg: #17262A; --code-fg: #CFE3DC; --code-bt: #2F4E47; --code-text: #E8F0ED;
-  --pop: 0 16px 40px rgba(16, 28, 31, .14), 0 2px 6px rgba(16, 28, 31, .06);
+  --code-bg: #17191c; --code-fg: #dfe2e5; --code-bt: #2F4E47; --code-text: #eff1f2;
+  --pop: 0 16px 40px rgba(20, 23, 26, .14), 0 2px 6px rgba(20, 23, 26, .06);
   --r: 10px; --rc: 16px;
   color-scheme: light;
   --head: "Outfit", system-ui, sans-serif; --body: "DM Sans", system-ui, sans-serif; --mono: "JetBrains Mono", ui-monospace, monospace;
@@ -754,8 +754,8 @@ details.pane[open] > summary { border-bottom: 1px solid var(--line); }
 .app .plan ul { gap: 10px; }
 .app .plan.cur { box-shadow: 0 0 0 2px var(--accent); }
 .app .plan.pro {
-  --card: #17262a; --ground: #22393d; --on-accent: #101c1f; --line2: #6d827d; --edge: #3a4d51; --ink: #f1f8f5; --ink2: #d5e2de; --sub: #b0c3be;
-  --accent: #9fd8c0; --tint: rgba(159, 216, 192, .16); --accent-d: #d3f2e6; --pbg: #9fd8c0; --pfg: #101c1f; --phover: #c3eddd; --n-low: #101c1f;
+  --card: #17191c; --ground: #202327; --on-accent: #14171a; --line2: #747a81; --edge: #41464c; --ink: #f7f8f8; --ink2: #d3d6d9; --sub: #a9aeb4;
+  --accent: #f7f8f8; --tint: rgba(255, 255, 255, .16); --accent-d: #cfd2d5; --pbg: #f7f8f8; --pfg: #14171a; --phover: #b9bdc1; --n-low: #14171a;
   color: var(--ink); border-color: transparent; background: radial-gradient(120% 90% at 78% 0%, var(--ground) 0%, var(--card) 46%, var(--n-low) 100%);
 }
 .app .plan.pro.cur { box-shadow: none; }
@@ -978,26 +978,26 @@ details.pane[open] > summary { border-bottom: 1px solid var(--line); }
    Only the colours change. */
 @media (prefers-color-scheme: dark) {
   html:not([data-theme="light"]) .app { --ring: rgba(143, 214, 189, .3); --maj-ring: rgba(255, 176, 170, .24); --bd-danger: #5c2c2c; --deg-line: #4e3d18; --scrim: rgba(0, 0, 0, .55);
-  --side: #131f22; --bg: #0c1416; --card: #111b1e; --line: #213034; --line2: #6d827d; --edge: #3a4d51; --ink: #edf4f2; --ink2: #cbd8d5; --sub: #9db0ab; --faint: #9db0ab;
-  --accent: #8fd6bd; --accent-d: #c3eddd; --on-accent: #101c1f; --tint: #16332a; --ground: #131f22; --hover: #172528; --thead: #111b1e; --sel: #16332a; --av2: #1d2a2d;
-  --pbg: #edf4f2; --pfg: #101c1f; --phover: #cbd8d5; --deg-bg: #3a2c0e; --deg: #f5cd80; --maj-bg: #451d1d; --maj: #ffb0aa;
+  --side: #17191c; --bg: #0e0f11; --card: #151719; --line: #26292d; --line2: #747a81; --edge: #41464c; --ink: #f3f4f5; --ink2: #cfd2d5; --sub: #9ea3a9; --faint: #9ea3a9;
+  --accent: #f3f4f5; --accent-d: #b9bdc1; --on-accent: #14171a; --tint: #23262a; --ground: #17191c; --hover: #1c1f22; --thead: #151719; --sel: #23262a; --av2: #202327;
+  --pbg: #f3f4f5; --pfg: #14171a; --phover: #cfd2d5; --deg-bg: #3a2c0e; --deg: #f5cd80; --maj-bg: #451d1d; --maj: #ffb0aa;
   --s-ok: #4fc592; --s-ok-bg: #14342a; --s-ok-fg: #93e0be; --s-deg: #efb64c; --s-deg-bg: #3a2c0e; --s-deg-fg: #f5cd80; --s-part: #f0884a; --s-part-bg: #412313; --s-part-fg: #f9b48c;
-  --s-maj: #ff6f65; --s-maj-bg: #451d1d; --s-maj-fg: #ffb0aa; --s-none: #7c8f8a; --s-none-bg: #1d2a2d; --s-none-fg: #a9bab6;
+  --s-maj: #ff6f65; --s-maj-bg: #451d1d; --s-maj-fg: #ffb0aa; --s-none: #7d848b; --s-none-bg: #202327; --s-none-fg: #a9aeb4;
   --f-cloud: #1c3441; --f-cloud-fg: #a3d0e6; --f-model: #17382e; --f-model-fg: #a5dfcb; --f-app: #30371a; --f-app-fg: #d5e1a2;
-  --code-bg: #0A1113; --code-fg: #CFE3DC; --code-bt: #24403A; --code-text: #E8F0ED;
+  --code-bg: #0A1113; --code-fg: #dfe2e5; --code-bt: #2c3035; --code-text: #eff1f2;
   --pop: 0 16px 40px rgba(0, 0, 0, .5), 0 2px 6px rgba(0, 0, 0, .3); color-scheme: dark; }
-  html:not([data-theme="light"]):has(> body.app) { background: #0c1416; }
+  html:not([data-theme="light"]):has(> body.app) { background: #0e0f11; }
 }
 html[data-theme="dark"] .app { --ring: rgba(143, 214, 189, .3); --maj-ring: rgba(255, 176, 170, .24); --bd-danger: #5c2c2c; --deg-line: #4e3d18; --scrim: rgba(0, 0, 0, .55);
-  --side: #131f22; --bg: #0c1416; --card: #111b1e; --line: #213034; --line2: #6d827d; --edge: #3a4d51; --ink: #edf4f2; --ink2: #cbd8d5; --sub: #9db0ab; --faint: #9db0ab;
-  --accent: #8fd6bd; --accent-d: #c3eddd; --on-accent: #101c1f; --tint: #16332a; --ground: #131f22; --hover: #172528; --thead: #111b1e; --sel: #16332a; --av2: #1d2a2d;
-  --pbg: #edf4f2; --pfg: #101c1f; --phover: #cbd8d5; --deg-bg: #3a2c0e; --deg: #f5cd80; --maj-bg: #451d1d; --maj: #ffb0aa;
+  --side: #17191c; --bg: #0e0f11; --card: #151719; --line: #26292d; --line2: #747a81; --edge: #41464c; --ink: #f3f4f5; --ink2: #cfd2d5; --sub: #9ea3a9; --faint: #9ea3a9;
+  --accent: #f3f4f5; --accent-d: #b9bdc1; --on-accent: #14171a; --tint: #23262a; --ground: #17191c; --hover: #1c1f22; --thead: #151719; --sel: #23262a; --av2: #202327;
+  --pbg: #f3f4f5; --pfg: #14171a; --phover: #cfd2d5; --deg-bg: #3a2c0e; --deg: #f5cd80; --maj-bg: #451d1d; --maj: #ffb0aa;
   --s-ok: #4fc592; --s-ok-bg: #14342a; --s-ok-fg: #93e0be; --s-deg: #efb64c; --s-deg-bg: #3a2c0e; --s-deg-fg: #f5cd80; --s-part: #f0884a; --s-part-bg: #412313; --s-part-fg: #f9b48c;
-  --s-maj: #ff6f65; --s-maj-bg: #451d1d; --s-maj-fg: #ffb0aa; --s-none: #7c8f8a; --s-none-bg: #1d2a2d; --s-none-fg: #a9bab6;
+  --s-maj: #ff6f65; --s-maj-bg: #451d1d; --s-maj-fg: #ffb0aa; --s-none: #7d848b; --s-none-bg: #202327; --s-none-fg: #a9aeb4;
   --f-cloud: #1c3441; --f-cloud-fg: #a3d0e6; --f-model: #17382e; --f-model-fg: #a5dfcb; --f-app: #30371a; --f-app-fg: #d5e1a2;
-  --code-bg: #0A1113; --code-fg: #CFE3DC; --code-bt: #24403A; --code-text: #E8F0ED;
+  --code-bg: #0A1113; --code-fg: #dfe2e5; --code-bt: #2c3035; --code-text: #eff1f2;
   --pop: 0 16px 40px rgba(0, 0, 0, .5), 0 2px 6px rgba(0, 0, 0, .3); color-scheme: dark; }
-html[data-theme="dark"]:has(> body.app) { background: #0c1416; }
+html[data-theme="dark"]:has(> body.app) { background: #0e0f11; }
 
 /* The way past the menu, shown when the keyboard reaches it. */
 .app .skip { position: fixed; left: 16px; top: -80px; z-index: 90; padding: 10px 16px; border-radius: 10px; background: var(--pbg); color: var(--pfg); font-weight: 600; text-decoration: none; }

@@ -62,9 +62,10 @@ func TestHeaderAndFooterNavigation(t *testing.T) {
 
 	resize(p, 1280)
 
-	if got, want := p.str(`[...document.querySelectorAll('nav[aria-label^="Footer"] a')].map(a => a.textContent.trim()).join("|")`),
-		"Services|Incidents|Error help|Problem days|Monthly report|Who uses whom|Fastest API|Compare two|Model changes|Connect your AI|API|Guides|Weekly email|RSS|Pricing|How we measure|About|Contribute|Talk to us|Report an issue|Source on GitHub|Built with GoFr|Privacy|Terms|"+
-			"Is ChatGPT down?|Is Claude down?|Is Gemini down?|Is GitHub Copilot down?|Is Cursor down?"; got != want {
+	// The footer's lists, and the small print on its last line.
+	if got, want := p.str(`[...document.querySelectorAll('nav[aria-label^="Footer"] a, footer .foot-end a')].map(a => a.textContent.trim()).join("|")`),
+		"Services|Incidents|Error help|Problem days|Monthly report|Who uses whom|Fastest API|Compare two|Model changes|Connect your AI|API|Guides|Weekly email|RSS|Pricing|About|How we measure|Contribute|Source on GitHub|Talk to us|Report an issue|"+
+			"Is ChatGPT down?|Is Claude down?|Is Gemini down?|Is GitHub Copilot down?|Is Cursor down?|Privacy|Terms|Built with GoFr"; got != want {
 		failf(t, "footer: the menu is %q, want %q", got, want)
 	}
 
@@ -123,7 +124,7 @@ func TestHeaderAndFooterNavigation(t *testing.T) {
 
 	for _, l := range footer {
 		where := "footer link " + l.label
-		p.see(where, p.clickThrough(where, `nav[aria-label^="Footer"] a[href="`+l.href+`"]`), 200, l.heading)
+		p.see(where, p.clickThrough(where, `footer :is(nav[aria-label^="Footer"], .foot-end) a[href="`+l.href+`"]`), 200, l.heading)
 		p.shot(where)
 
 		if loc := p.location(); loc != l.href {
@@ -263,8 +264,10 @@ func TestHomeSearch(t *testing.T) {
 		fatalf(t, "/: the page lists no service to search for")
 	}
 
-	p.fill("/ search", "#provider-search", name)
-	p.see("/ search for "+name, p.enter("/ search", "#provider-search"), 200, name)
+	box := p.homeSearch()
+
+	p.fill("/ search", box, name)
+	p.see("/ search for "+name, p.enter("/ search", box), 200, name)
 	p.shot("home search lands on the service")
 
 	if loc := p.location(); !strings.HasPrefix(loc, "/status/") {
@@ -273,16 +276,16 @@ func TestHomeSearch(t *testing.T) {
 
 	// Lower case, and an app's name for its provider's.
 	p.goTo("/")
-	p.fill("/ search", "#provider-search", "claude")
-	p.enter("/ search", "#provider-search")
+	p.fill("/ search", box, "claude")
+	p.enter("/ search", box)
 
 	if loc := p.location(); !strings.HasPrefix(loc, "/status/") {
 		failf(t, "/ search for \"claude\": landed on %s with heading %q, want a status page", loc, p.h1())
 	}
 
 	p.goTo("/")
-	p.fill("/ search", "#provider-search", "no such service zz")
-	p.see("/ search for an unknown name", p.enter("/ search", "#provider-search"), 200, "Every Super Intelligence service")
+	p.fill("/ search", box, "no such service zz")
+	p.see("/ search for an unknown name", p.enter("/ search", box), 200, "Every Super Intelligence service")
 
 	if loc := p.location(); !strings.HasPrefix(loc, "/tools?q=") {
 		failf(t, "/ search for an unknown name: landed on %s, want the directory", loc)
@@ -572,8 +575,16 @@ func TestSegmentedTabs(t *testing.T) {
 			href := p.str(`document.querySelector(` + q(nth) + `).getAttribute("hx-get")`)
 			before := p.str(changes)
 
+			// On a status page the tabs are in a part that is folded at first.
+			p.unfold(nth)
+
 			swap(t, p, where, nth, href,
 				`document.querySelector(`+q(sel+`[aria-current="true"]`)+`).textContent.trim() === `+q(labels[i]))
+
+			// What was opened to choose in stays open for the choice.
+			if !p.soon(`document.querySelector(`+q(nth)+`).checkVisibility()`, 2*time.Second) {
+				failf(t, "%s: the part with the tabs folded itself when one was chosen", where)
+			}
 
 			if !p.has(target) {
 				failf(t, "%s: the target %s is gone", where, target)
@@ -756,6 +767,8 @@ func TestChartHover(t *testing.T) {
 			continue
 		}
 
+		p.unfold(c.sel)
+
 		d := p.chart(where, c.sel)
 
 		if p.has(c.sel + ` .chart-tip`) {
@@ -801,6 +814,8 @@ func TestChartHover(t *testing.T) {
 	p.goTo("/status/" + s.slug)
 
 	sel := `#ttft .chart[data-chart]`
+	p.unfold(sel)
+
 	x, y := p.point("tall chart", sel, 0.5, 0.5)
 	p.mouseTo("tall chart", x, y)
 	p.hovered("/status/"+s.slug+" tall chart", sel, p.chart("tall chart", sel), 0.5)

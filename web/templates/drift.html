@@ -16,7 +16,7 @@
 <p class="lead">On a {{$d.Cadence}} schedule we run the same {{$d.Tasks}} graded tasks against each model. Graders are deterministic: exact answers, formats and arithmetic, never another model’s opinion. {{template "look-sample" .S.Sample}}</p>
 </section>
 
-<section class="stack">
+<section class="stack cut">
 <h2>Leaderboard</h2>
 <p class="small">A score that moves {{$d.Threshold}} points or more from the average of its earlier runs is flagged{{if .Can "plan_pro"}}, and Pro alerts tell you{{end}}.</p>
 {{if $d.Rows}}
@@ -34,6 +34,7 @@
 </tr>
 {{end}}
 </tbody></table>
+{{template "show-all" dict "ID" "drift" "Count" (len $d.Rows)}}
 <p class="small">Score out of 100 · change against the average of the earlier runs in the last 14 days</p>
 {{else if not $d.On}}
 <p>Drift evaluation is switched off on this instance.</p>

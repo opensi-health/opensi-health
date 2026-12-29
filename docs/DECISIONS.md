@@ -429,3 +429,14 @@ reading, so it can read a minute long.
 | Azure's table has the three causes of a 429 that Microsoft's page gives; the other codes keep their standard meaning, folded under it | Microsoft's page covers the 429 alone |
 | `/how-uptime-is-counted` says how two companies count, in one page, without ranking them. The methodology and the monthly report link to it | Two uptime figures side by side are often not the same measure |
 | `/status/{slug}.md` is the status page as text: the answer, the time it was read, the newest ten incidents. It names the page as its canonical, and is there only for a page that a search engine is offered | A program needs no layout; a page with nothing of its own needs no copy |
+
+## One look on every public page (2026-12-29)
+
+| Decision | Why |
+|---|---|
+| One page width (1200px) and one left edge for the header, the page and the footer. A text page keeps short lines but starts at the same edge; nothing but a dialog is centred | Pages with widths of their own look unaligned beside each other |
+| Space comes in steps: 4, 8, 12, 16, 20, 24, 32, 40, 48, 56, 64, 80 and 96px, and `--gap` between the parts of a page. Corners are 8, 12, 20 or round; buttons are 44 or 52px high. A new part takes one of these | Small differences read as mistakes. When a page needs room, something leaves it |
+| No coloured panels. Ink, greys and white; green, amber, orange and red only say how a service is | A status colour has to mean a status |
+| The city has a daylight palette for the light theme (`sun` in `city.js`) and stands on the page without a panel | A dark stage in a white page looked like a picture from another site |
+| What someone came for stands on the first screen at 1440x900 and 1280x720, and the answer itself at 390px wide. The rest folds (`.fold`), is cut after 15 rows, 8 on a phone (`.cut`), or stands below | People look once and leave |
+| A fold, a cut list and the ranges of a chart work without scripts: `details`, and checkboxes and radio buttons read by `:has()`. A range in the address opens the part that its chart is in | The pages have to work before and without scripts |

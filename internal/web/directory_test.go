@@ -88,7 +88,7 @@ func TestTheDirectoryIsGroupedByCategory(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	for _, rule := range []string{".group:has(.view > :nth-child(13)) .all { display: inline-flex;", ".dir:not(.hit) .group:not(:has(.all :checked)) .view > li:nth-child(n+13) { display: none; }"} {
+	for _, rule := range []string{".group:has(.view > :nth-child(13)) .all { display: inline-flex;", ".dir:not(.hit) .group:not(#down-now, :has(.all :checked)) .view > li:nth-child(n+13):not(:has(.g:not(.ok))) { display: none; }"} {
 		if !strings.Contains(string(css), rule) {
 			t.Errorf("the stylesheet does not fold a long section: no %q", rule)
 		}

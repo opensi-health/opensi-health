@@ -25,7 +25,7 @@
 {{end}}
 
 {{$up := false}}{{range $r.Rows}}{{if .HasUptime}}{{$up = true}}{{end}}{{end}}
-<section class="stack">
+<section class="stack cut">
 <div class="between"><h2>Reliability by service</h2>{{with $d.File}}<a href="{{.}}" class="go">Every incident as a CSV file →</a>{{end}}</div>
 {{/* Every provider we watch is a row, so the columns are always the same:
      a quiet month reads 0 and None, not a missing row. A phone shows each row
@@ -45,6 +45,7 @@
 </tr>
 {{end}}
 </tbody></table></div>
+{{template "show-all" dict "ID" "rows" "Count" (sub (len $r.Rows) (len $r.Quiet))}}
 {{/* The rows with no incident are folded into short lines; the table hides
      them, so no row is read twice. */}}
 {{with $r.Quiet}}

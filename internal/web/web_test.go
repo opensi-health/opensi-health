@@ -892,3 +892,24 @@ func TestAccountPagesAreDescribed(t *testing.T) {
 		t.Error("the sign-in page does not link the Terms and the Privacy policy")
 	}
 }
+
+// A range someone chose without scripts opens the part that its chart is in.
+func TestAChosenRangeOpensItsPart(t *testing.T) {
+	t.Parallel()
+
+	w, _ := site(t)
+
+	const shut = `<section id="ttft" class="fold"><details><summary>`
+
+	get := func(rng string) string {
+		return do(t, w.status, in{path: map[string]string{"slug": "openai"}, query: map[string]string{"range": rng}}).body
+	}
+
+	if !strings.Contains(get(""), shut) {
+		t.Error("the latency part is open before anyone asks for it")
+	}
+
+	if body := get("7d"); strings.Contains(body, shut) || !strings.Contains(body, `<section id="ttft" class="fold"><details open>`) {
+		t.Error("the latency part stays shut after a range is chosen")
+	}
+}

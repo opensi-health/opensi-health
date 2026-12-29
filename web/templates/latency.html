@@ -1,32 +1,29 @@
 {{define "content"}}
 {{$d := .D}}{{$v := $d.V}}{{$l := $d.Links}}
-<div class="wrap stack page">
+{{/* The answer in one look: the name and its state, three figures, then the
+     models beside one chart. On a phone the chart comes before the models. */}}
+<div class="wrap one">
 {{template "look-crumbs" .Crumbs}}
-
-<div id="live" class="stack page"{{template "live" .}}>
-<div class="stack lg">
-<section class="stack">
-<div class="title">{{template "mark" dict "D" $v.Def "Size" "xl"}}<div class="stack sm"><h1>{{title $d.Heading $v.Def.Name}}</h1>
-<div class="line">{{template "st-pill" $v.Status}}</div></div></div>
-<p class="lead">How fast {{$v.Def.CallsName}} answers, from real calls: time to first token and total response time for every model we probe. This is the speed as our probe sees it{{if $v.MeasuredVia}}, measured through {{$v.MeasuredVia}}{{end}}. {{template "look-sample" $v.Sample}}</p>
+<div id="live" class="flat"{{template "live" .}}>
+<section class="one-head">
+<div class="title">{{template "mark" dict "D" $v.Def "Size" "xl"}}<h1>{{title $d.Heading $v.Def.Name}}</h1>{{template "st-pill" $v.Status}}</div>
+<p><span class="wide-only">The speed of {{$v.Def.CallsName}}’s answers. </span><span>From our own real calls. </span>{{with $v.MeasuredVia}}<span>Measured through {{.}}. </span>{{end}}{{template "look-sample" $v.Sample}}</p>
 </section>
 
-<section aria-label="Key numbers"><dl class="facts">
-{{if $v.P95Hour}}<div><dt>p95 first token · 1 hour</dt><dd>{{ms $v.P95Hour}}</dd></div>{{end}}
+<section aria-label="Key numbers" class="one-facts"><dl class="facts">
+{{if $v.P95Hour}}<div><dt>p95 first token · 1 hour</dt><dd>{{ms $v.P95Hour}}{{if $d.Median}}<small><span class="wide-only">{{$v.Def.CallsName}} is </span>{{$d.Against}} the median</small>{{end}}</dd></div>{{end}}
 <div><dt>Fastest model · p95 first token · 24 hours</dt><dd>{{ms $d.Fastest.P95}}<small>{{$d.Fastest.Name}}</small></dd></div>
-{{if $d.Median}}<div><dt>Median of the {{$d.MedianN}} {{catPlural $v.Def.Category}} we measure</dt><dd>{{ms $d.Median}}<small>{{$v.Def.CallsName}} is {{$d.Against}} the median</small></dd></div>{{end}}
+{{if $d.Median}}<div><dt>Median of the {{$d.MedianN}} {{catPlural $v.Def.Category}} we measure</dt><dd>{{ms $d.Median}}<small>p95 first token · 1 hour</small></dd></div>{{end}}
 </dl></section>
-</div>
 
-<section class="stack">
-<div class="stack sm"><h2>Performance by model, last 24 hours</h2>
-<p class="fine">p50 is the typical call; p95 is the slow one in twenty.</p></div>
-<div class="card scroll-x">
+<section class="one-table card scroll-x" aria-labelledby="by-model">
+<h2 id="by-model" class="sr">Performance by model, last 24 hours</h2>
 <table class="table fold">
 <thead><tr>
-<th scope="col">Model</th>
-<th scope="col" class="r">Time to first token · p50</th><th scope="col" class="r">p95</th>
-<th scope="col" class="r">Total response time · p50</th><th scope="col" class="r">p95</th>
+<th scope="col" rowspan="2">Last 24 hours</th>
+<th scope="colgroup" colspan="2" class="r">Time to first token</th><th scope="colgroup" colspan="2" class="r">Total response time</th>
+</tr><tr>
+<th scope="col" class="r">p50</th><th scope="col" class="r">p95</th><th scope="col" class="r">p50</th><th scope="col" class="r">p95</th>
 </tr></thead>
 <tbody>
 {{range $d.Rows}}
@@ -40,18 +37,21 @@
 {{end}}
 </tbody>
 </table>
-</div>
-<p class="fine">Time to first token is the wait for the first word of a short streamed answer. Total response time is until that answer is complete. Both are measured from our probe, so your own latency also depends on where you call from and how long your answers are.</p>
 </section>
 </div>
 
-{{range $d.Charts}}
-<section class="stack">
-<div class="stack sm"><h2>{{.Label}}</h2>
-<div class="key"><span>Time to first token</span><span><i class="p50"></i>p50</span><span><i class="p95"></i>p95</span></div></div>
-<div>{{template "look-ttft" .}}</div>
-</section>
-{{end}}
+{{with $d.Charts}}<section class="one-chart card ranges" aria-labelledby="over-time">
+<div class="between"><h2 id="over-time">First token over time</h2>
+{{if gt (len .) 1}}<div class="seg" role="group" aria-label="Range" id="ttft-range" hx-preserve="true">{{range $i, $c := .}}<label><input type="radio" name="range" value="{{$i}}"{{if not $i}} checked{{end}}><span class="sr">Last </span>{{.Short}}</label>{{end}}</div>{{else}}<span class="small">{{(index . 0).Label}}</span>{{end}}</div>
+{{range $i, $c := .}}<div data-range="{{$i}}">{{template "look-ttft" .}}</div>
+{{end}}<div class="key"><span><i class="p50"></i>p50, the typical call</span><span><i class="p95"></i>p95, the slow one in twenty</span></div>
+</section>{{end}}
+</div>
+
+<div class="wrap stack page">
+<section class="fold"><details><summary><h2>How we measure this</h2>{{icon "down"}}</summary>
+<div class="stack"><p>Time to first token is the wait for the first word of a short streamed answer. Total response time is until its last word. Both are measured from our probe, so your own latency also depends on where you call from and how long your answers are.</p>
+<p><a href="/methodology" class="quiet">How we measure every service →</a></p></div></details></section>
 
 <section class="stack">
 <h2>More on {{$v.Def.CallsName}}</h2>
@@ -60,7 +60,6 @@
 {{if $l.Outages}}<a href="{{$l.Outages}}" class="tab">{{$v.Def.CallsName}} outage history</a>{{end}}
 {{if $l.Alternatives}}<a href="{{$l.Alternatives}}" class="tab">{{$v.Def.CallsName}} alternatives</a>{{end}}
 {{if $l.Fastest}}<a href="{{$l.Fastest}}" class="tab">{{$l.FastestLabel}}</a>{{end}}
-<a href="/methodology" class="go">How we measure →</a>
 </div>
 </section>
 </div>

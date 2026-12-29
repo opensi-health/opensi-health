@@ -41,6 +41,7 @@ func lookFuncs() template.FuncMap {
 		"dot":       dot,
 		"pad":       padDays,
 		"stripSVG":  stripSVG,
+		"sub":       func(a, b int) int { return a - b },
 		"daysLabel": daysLabel,
 	}
 }

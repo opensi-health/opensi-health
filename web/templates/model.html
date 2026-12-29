@@ -25,7 +25,7 @@
 {{with or (figureStrip $m.Days) (knownDays $m.Days)}}
 <section class="stack">
 <div class="between"><h2>Status by day · {{daySpan (len .)}}</h2>{{template "look-key"}}</div>
-<div class="stack{{if lt (len .) 14}} few-days{{end}}">{{template "strip" dict "Days" . "N" (len .) "What" "Status"}}</div>
+<div class="stack{{if lt (len .) 14}} few-days{{end}}">{{template "strip" dict "Days" . "N" (len .) "What" "Status" "ID" "model-days"}}</div>
 </section>
 {{end}}
 

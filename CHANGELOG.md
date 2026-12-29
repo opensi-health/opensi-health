@@ -5,6 +5,27 @@ first. A new section here, merged to `main`, is a release: CI tags it
 `vX.Y.Z` and pushes the image to `ghcr.io/opensi-health/opensi-health` as
 `:vX.Y.Z` and `:latest`.
 
+## v0.1.49 (2026-12-30)
+
+### Changed
+
+- Every public page has one look: one page width with one left edge, one set of
+  buttons, fields, cards and lists, and the same steps of space between them.
+  The dark green panels are gone. On the home page the city stands on the page
+  itself, pale by day and lit in the dark theme.
+- A page that shows figures gives its answer on the first screen. The speed page
+  of a service has its figures, its models and one chart for 24 hours, 7 days or
+  30 days side by side; the choice works without scripts too.
+- A long list shows its first rows and a button for the rest, and the finer
+  figures of a service's page open when they are asked for.
+  What has a problem or no reading is shown, or its closed heading says so.
+- A service's page has one quiet link under its buttons. The words that name the
+  official status page lead to it, in every state, and what the answer means is
+  explained beside the sources further down.
+- The dark theme is calmer: softer light round the logos of the city, clearer
+  cards and a quieter shade over an outage in its chart.
+- On a phone the pages are drawn for the phone first: larger text, one column,
+  buttons of 44 pixels or more.
 ## v0.1.48 (2026-12-30)
 
 ### Added

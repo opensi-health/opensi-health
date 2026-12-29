@@ -84,9 +84,11 @@ func walkVTasks() []walkVTask {
 		}},
 		{"search", func(t *testing.T, p *tab, v walkVVariant, n int) {
 			p.goTo("/")
-			p.click("home search", "#provider-search")
-			p.fill("home search", "#provider-search", "cloud")
-			p.enter("home search", "#provider-search")
+
+			box := p.homeSearch()
+			p.click("home search", box)
+			p.fill("home search", box, "cloud")
+			p.enter("home search", box)
 			walkVSee(t, p, v, "task search results",
 				`location.pathname === "/tools" && location.search === "?q=cloud" && [...document.querySelectorAll("#matches a")].some(a => a.textContent.includes("Cloudflare"))`)
 			p.goTo("/tools")
@@ -138,6 +140,7 @@ func walkVTasks() []walkVTask {
 				sel := `[aria-label="` + pg.label + `"].seg a:not([aria-current])`
 
 				was := p.location()
+				p.unfold(sel)
 				p.click(pg.path+" "+pg.label+" tab", sel)
 				walkVSee(t, p, v, "task tab "+pg.label+" on "+pg.path, `location.href !== `+q(baseURL+was))
 			}
@@ -324,7 +327,7 @@ func walkVTasks() []walkVTask {
 		{"disclosures", func(t *testing.T, p *tab, v walkVVariant, n int) {
 			s := discover(t)
 
-			shut := `[...document.querySelectorAll("details:not(.mobile-nav) > summary")].filter(e => e.checkVisibility() && !e.parentElement.open)`
+			shut := `[...document.querySelectorAll("details:not(.mobile-nav, .more) > summary")].filter(e => e.checkVisibility() && !e.parentElement.open)`
 
 			// The home page has no fold of its own; a status page has its days
 			// as a list.
@@ -358,6 +361,8 @@ func walkVTasks() []walkVTask {
 			p.goTo("/status/" + s.slug)
 
 			sel := "#ttft .chart[data-chart]"
+			p.unfold(sel)
+
 			x, y := p.point("chart", sel, 0.95, 0.5)
 			p.mouseTo("point at the chart", x, y)
 			p.until("chart value shown", `document.querySelector("#ttft .chart").classList.contains("chart-on")`)

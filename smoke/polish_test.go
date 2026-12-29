@@ -325,17 +325,22 @@ func TestNarrowestPhoneSpacing(t *testing.T) {
 	}
 }
 
-// The bar's search box keeps its width beside "Add your app".
+// The bar's search box keeps its width beside all the row holds, and the link
+// that public pages add takes none of it: that one is under More.
 func TestBarSearchNotCut(t *testing.T) {
 	p := open(t)
 	p.goTo("/tools/")
 	p.goTo("/incidents")
 
+	if p.has(`.top .nav > a[href="/add"]`) {
+		failf(t, "Add your app stands in the row, want it under More")
+	}
+
 	// The link is there only with the switch for public pages on; put it where
 	// the server would.
 	p.run("add the link", waitFor, script(`if (!document.querySelector('.top .nav a[href="/add"]')) {
-		var a = document.createElement('a'); a.href = '/add'; a.className = 'opt'; a.textContent = 'Add your app';
-		var n = document.querySelector('.top .nav'); n.insertBefore(a, n.querySelector('.more')); }`))
+		var a = document.createElement('a'); a.href = '/add'; a.textContent = 'Add your app';
+		document.querySelector('.top .nav .menu').prepend(a); }`))
 
 	if w := p.num(`document.querySelector('#top-q').getBoundingClientRect().width`); w < 198 {
 		failf(t, "the search box in the bar is %vpx wide at 1280", w)

@@ -31,6 +31,18 @@
     box.style.minHeight = box.getBoundingClientRect().height + 'px';
   });
 
+  /* A link to a part that is folded opens it, and so does a choice made in it. */
+  function openFold(id) {
+    var el = id && document.getElementById(id), all = el && el.closest('.cut') && el.closest('.cut').querySelector('.all input');
+    if (all && !all.checked && el !== all) { all.checked = true; el.scrollIntoView(); }
+    var d = el && (el.querySelector(':scope > details') || el.closest('details'));
+    if (d && el.closest('.fold') && !d.open) { d.open = true; el.scrollIntoView(); }
+  }
+  function named() { openFold(decodeURIComponent(location.hash.slice(1))); }
+  window.addEventListener('hashchange', named); named();
+  document.addEventListener('click', function (e) { var a = e.target.closest('a[href^="#"]'); if (a) openFold(a.getAttribute('href').slice(1)); });
+  document.addEventListener('htmx:afterSwap', function (e) { var d = e.detail && e.detail.elt && document.querySelector('#ttft.fold > details'); if (d && e.detail.target && e.detail.target.id === 'ttft') d.open = true; });
+
   /* Theme: the device's, or the one picked here. theme.js sets it before the page draws. */
   function show() {
     var t = root.getAttribute('data-theme') || 'auto';
@@ -108,6 +120,26 @@
     });
     if (q.value !== q.defaultValue) filter();
   }
+
+  /* "Show all" goes once it is pressed. Pressed by keyboard, the reader is put
+     on the first row it brought. */
+  var keyed = false;
+  document.addEventListener('keydown', function () { keyed = true; }, true);
+  document.addEventListener('pointerdown', function () { keyed = false; }, true);
+  document.addEventListener('change', function (e) {
+    var all = e.target, box = keyed && all.checked && all.matches('.all input') && all.closest('.group, .cut');
+    if (!box) return;
+    var rows = Array.prototype.slice.call(box.querySelectorAll(':is(.view, .rows, .faq, tbody) > *'));
+    var shown = function (r) { return r.getClientRects().length > 0; };
+    all.checked = false;
+    var before = rows.filter(shown);
+    all.checked = true;
+    var first = rows.filter(function (r) { return shown(r) && before.indexOf(r) < 0; })[0];
+    if (!first) return;
+    var to = first.querySelector('a, summary, button');
+    if (!to) { to = first; to.tabIndex = -1; }
+    to.focus();
+  });
 
   /* A link to something inside a folded box opens the box. */
   function unfold() {

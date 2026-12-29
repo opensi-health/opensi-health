@@ -3,7 +3,7 @@
 {{/* Everything the 30-second refresh replaces is in #live. The picture and
      what a visitor typed stay (hx-preserve). */}}
 <div id="live" class="home"{{template "live" .}}>
-<section class="first night">
+<section class="first">
 <div class="first-text">
 <div class="first-head">
 <h1 class="hero-title">{{tie $d.Headline}}</h1>
@@ -67,8 +67,8 @@
 <input id="watch-code" name="code" autocomplete="one-time-code" autocapitalize="characters" spellcheck="false" maxlength="12" required placeholder="Code from the email"><button type="submit" class="btn">Go</button></form></div>
 </section>{{end}}
 
-{{define "answer-up"}}<svg class="g" viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="8.5" fill="var(--ok)"/><path d="m6.3 10.3 2.5 2.5 5-5.3" fill="none" stroke="#101c1f" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></svg>{{end}}
-{{define "answer-down"}}<svg class="g" viewBox="0 0 20 20" aria-hidden="true"><rect x="1.5" y="1.5" width="17" height="17" rx="5" fill="var(--maj)"/><path d="m7 7 6 6m0-6-6 6" fill="none" stroke="#101c1f" stroke-width="1.9" stroke-linecap="round"/></svg>{{end}}
+{{define "answer-up"}}<svg class="g" viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="8.5" fill="var(--ok)"/><path d="m6.3 10.3 2.5 2.5 5-5.3" fill="none" stroke="#14171a" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></svg>{{end}}
+{{define "answer-down"}}<svg class="g" viewBox="0 0 20 20" aria-hidden="true"><rect x="1.5" y="1.5" width="17" height="17" rx="5" fill="var(--maj)"/><path d="m7 7 6 6m0-6-6 6" fill="none" stroke="#14171a" stroke-width="1.9" stroke-linecap="round"/></svg>{{end}}
 
 {{/* The AI apps, one press each. After it, one quiet line stands here. */}}
 {{define "ai-row"}}<div class="ai-row" data-ai><p>{{.Lead}}</p>{{range .Apps}}{{if .Front}}<a href="{{.Link}}" class="ai" data-app="{{.Name}}"{{if .Web}} target="_blank" rel="noopener"{{end}}>{{with logo .Name}}<img class="app-mark" src="{{.}}" width="26" height="26" alt="" decoding="async">{{end}}{{.Name}}</a>{{end}}{{end}}<a href="/ai" class="ai more-ai" data-chooser aria-label="Another AI app" data-tip="Another AI app"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h.01M12 12h.01M19 12h.01"/></svg></a></div>
@@ -81,11 +81,11 @@
 <h2 id="what-title">Know when something breaks</h2>
 <ul>
 <li><div class="shot">{{with $d.Shown}}<p class="shot-line">{{template "mark" dict "D" .V.Def "Size" ""}}<span><b>{{.Name}}</b><span class="st {{sk .Status}}">{{glyph .Status}}{{.Detail}}</span></span></p>{{end}}</div>
-<h3>Is it them or you?</h3><p>See if an AI service you use has a problem. <a href="/down-or-me">Or paste your error message</a></p></li>
+<h3>Is it them or you?</h3><p>See if an AI service you use has a problem.</p><a class="go" href="/down-or-me">Paste your error message →</a></li>
 {{if or .OwnApp .Track}}<li><div class="shot"><svg class="shot-app" viewBox="0 0 220 190" aria-hidden="true"><path class="ground" d="M110 188 18 146l92-42 92 42z"/><path class="glass" d="M110 172 54 146V42l56-26 56 26v104z"/><path class="edge" d="M54 42v104l56 26 56-26V42l-56-26zM54 42l56 26 56-26M110 68v104"/><path class="floor" d="m54 68 56 26 56-26M54 94l56 26 56-26M54 120l56 26 56-26"/></svg></div>
-{{if .OwnApp}}<h3>Watch your own app</h3><p>We check its address every 5 minutes.</p>{{else}}<h3>A page for your own app</h3><p>It says whether your app answers our check.</p>{{end}}{{if .Track}}<p><a href="/add">Give it a public page and a badge</a></p>{{end}}</li>
-{{end}}{{if .Can "alerts"}}<li class="of-alerts"><div class="shot">{{with $d.Alert}}<div class="shot-alert {{sk .Status}}"><b>{{.Name}}: {{.State}}</b><p>{{.Name}} {{.Has}}.{{with .Title}} {{.}}.{{end}}</p></div>{{end}}</div>
-<h3>Alerts where you work</h3><p>{{$d.Channels}}</p><p><a href="/alerts">Set up alerts</a></p></li>
+{{if .OwnApp}}<h3>Watch your own app</h3><p>We check its address every 5 minutes.</p>{{else}}<h3>A page for your own app</h3><p>It says whether your app answers our check.</p>{{end}}{{if .Track}}<a class="go" href="/add">Give it a public page and a badge →</a>{{end}}</li>
+{{end}}{{if .Can "alerts"}}<li><div class="shot">{{with $d.Alert}}<div class="shot-alert {{sk .Status}}"><b>{{.Name}}: {{.State}}</b><p>{{.Name}} {{.Has}}.{{with .Title}} {{.}}.{{end}}</p></div>{{end}}</div>
+<h3>Alerts where you work</h3><p>{{$d.Channels}}</p><a class="go" href="/alerts">Set up alerts →</a></li>
 {{end}}</ul>
 <div class="basis"><p>Each company’s own page shows only that company. {{$d.Basis}} <a href="/methodology">How we measure</a></p><p>We’re independent, not affiliated with any provider.</p></div>
 </section>{{end}}
@@ -110,7 +110,7 @@
 <div class="home-services-head"><h2 id="watched-title">{{num .All}} services we watch</h2>
 <form class="find" method="get" action="/tools" role="search">{{icon "search"}}<label class="sr" for="provider-search">Find a service</label><input id="provider-search" name="q" type="search" maxlength="80" placeholder="Find a service" autocomplete="off" data-find><kbd aria-hidden="true">/</kbd></form></div>
 <ul class="wall-of">
-{{range .Board.Watched}}<li><a href="/status/{{.V.Def.Slug}}" data-service="{{.V.Def.Slug}}">{{template "mark" dict "D" .V.Def "Size" "xl"}}<b>{{.V.Def.Name}}</b><span class="st {{sk .Status}}">{{glyph .Status}}{{.Detail}}</span></a></li>{{end}}
+{{range .Board.Watched}}<li><a href="/status/{{.V.Def.Slug}}" data-service="{{.V.Def.Slug}}" class="svc-tile">{{template "mark" dict "D" .V.Def "Size" "lg"}}<span class="t"><b>{{.V.Def.Name}}</b>{{if or (bad .Status) (nodata .Status)}}<small class="{{sk .Status}}">{{.Detail}}</small>{{else}}<span class="sr">{{.Detail}}</span>{{end}}</span>{{glyph .Status}}</a></li>{{end}}
 </ul>
 <a href="/tools" class="go">All services →</a>
 </section>{{end}}{{end}}

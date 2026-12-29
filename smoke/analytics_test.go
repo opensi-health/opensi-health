@@ -515,6 +515,8 @@ func TestAnalyticsOn(t *testing.T) {
 	to := p.str(`document.querySelector(` + q(tab) + `).getAttribute("hx-get")`)
 	born := p.born()
 
+	// The chart and its ranges are folded until somebody wants them.
+	p.unfold(tab)
 	p.click(status, tab)
 	p.until(status+": the tab's URL is pushed", `location.pathname + location.search === `+q(to))
 	c.event(t, "a page view of "+to+" after the swap", func(e browserEvent) bool { return e.Event == "$pageview" && strings.HasPrefix(e.URL, baseURL+to) })

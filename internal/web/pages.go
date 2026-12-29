@@ -643,6 +643,7 @@ func (w *Web) status(ctx *gofr.Context) (any, error) {
 
 // statusOf fills the page of a service from the snapshot p holds.
 func (w *Web) statusOf(p *Page, v *engine.Service, rng string) {
+	asked := rng != "" // a range someone chose, so the part with the chart is open
 	rng, tabs := w.rangeTabs(rng, "/status/"+v.Def.Slug, v.Series)
 	m, o, c := signalText(v, p.Now)
 
@@ -656,7 +657,7 @@ func (w *Web) statusOf(p *Page, v *engine.Service, rng string) {
 	}
 
 	p.D = map[string]any{
-		"V": v, "Range": rng, "RangeTabs": tabs, "Chart": TTFTChart(v.Series[rng], p.Now), "Hover": TTFTHover(v.Series[rng], p.Now),
+		"V": v, "Range": rng, "Asked": asked, "RangeTabs": tabs, "Chart": TTFTChart(v.Series[rng], p.Now), "Hover": TTFTHover(v.Series[rng], p.Now),
 		"RangeStart": rangeStart(v.Series[rng], p.Now),
 		"Measured":   m, "Official": strings.TrimSuffix(o, "."), "Crowd": c,
 		"Website":  websiteNote(v),
@@ -682,6 +683,17 @@ func (w *Web) statusOf(p *Page, v *engine.Service, rng string) {
 	if v.Open != nil {
 		p.D.(map[string]any)["Row"], p.D.(map[string]any)["Since"] = downRowOf(tileOf(v, p.Now, ""), p.Now), sinceOf(v, p.Now)
 	}
+	d := p.D.(map[string]any)
+
+	says := verdict.Text
+	if says == "" {
+		says = pageSentence(v)
+	}
+
+	why, _ := d["Blind"].(string)
+	lines := sourced(v, append([]string{says, why}, d["Under"].([]string)...))
+	d["Says"], d["Why"], d["From"] = lines[0], lines[1], lines[2:]
+
 	p.D.(map[string]any)["Long"] = longEventsOf(v)
 	p.D.(map[string]any)["RunsOn"] = runsOn(p.S, v)
 	p.D.(map[string]any)["History"] = historyOf(p.S, v, p.Now)

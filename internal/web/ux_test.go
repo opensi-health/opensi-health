@@ -64,7 +64,7 @@ func TestPhoneHeaderAndHeroAreTightened(t *testing.T) {
 
 	home, _, _ := call(t, w.home, nil, "")
 
-	for _, want := range []string{`<header class="top"`, `<section class="first night"`, `class="hero-title"`, `id="now"`} {
+	for _, want := range []string{`<header class="top"`, `<section class="first"`, `class="hero-title"`, `id="now"`} {
 		if !strings.Contains(home, want) {
 			t.Errorf("the home page has no %s", want)
 		}
@@ -91,7 +91,7 @@ func TestPhoneHeaderAndHeroAreTightened(t *testing.T) {
 		phone += b[:end]
 	}
 
-	for _, rule := range []string{".top > div { height: 56px;", ".top .nav, .top .signin { display: none; }", ".first {"} {
+	for _, rule := range []string{".top > div { height: 64px;", ".top .nav, .top .signin { display: none; }", ".first {"} {
 		if !strings.Contains(phone, rule) {
 			t.Errorf("the phone blocks of the stylesheet have no %q", rule)
 		}

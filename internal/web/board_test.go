@@ -289,7 +289,7 @@ func TestHomeWithNothingDown(t *testing.T) {
 	mustLack(t, "the list", list, `href="/contribute"`, "sponsor")
 
 	// Alerts are one press away, as long as this instance sends them.
-	mustHave(t, "what we do", section(home, `id="what"`), `<a href="/alerts">Set up alerts</a>`)
+	mustHave(t, "what we do", section(home, `id="what"`), `href="/alerts">Set up alerts →</a>`)
 
 	// The answer and the list count the same services.
 	all := len(tiles)
