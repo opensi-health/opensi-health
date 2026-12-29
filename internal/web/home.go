@@ -130,6 +130,12 @@ func fineOf(s *engine.Snapshot, l nowLine) fineLine {
 	return f
 }
 
+// NothingElse reports whether there is nothing to say of v beside its status:
+// no open incident, planned work or wave of reports.
+func NothingElse(s *engine.Snapshot, v *engine.Service) bool {
+	return v.Open == nil && len(v.AlsoOpen) == 0 && !otherOpen(s, v) && !v.Maintenance && !v.Crowd.Spike
+}
+
 // otherOpen reports whether the provider's page has an incident open of
 // another product than the one the status is of.
 func otherOpen(s *engine.Snapshot, v *engine.Service) bool {

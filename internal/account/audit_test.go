@@ -554,6 +554,10 @@ func TestAuditLifecycle(t *testing.T) {
 	// TestN7AnEmailIsNeitherLostNorSentTwice do.
 	elsewhere := []string{ActConfigReload, ActCauseHidden, ActIssuesClosed, ActIssuesOpened, ActIssuesRemoved, ActIssuesAnswer, ActSitesKept, ActSitesRemoved, ActOwnerProved, ActOwnerAsked, ActOwnerDropped, ActOwnerAnswered,
 		ActFreeProGiven, ActFreeProMoved, ActFreeProEnded, ActFreeProMailed, ActFreeProPlaces, ActOfferSaved, ActOfferOn, ActOfferStopped, ActOfferDeleted, ActOfferFloor, ActWrote, ActWroteAgain, ActWroteHalt,
+		// TestAgentsPauseAndNothingIsRemoved.
+		ActAlertPause, ActAlertResume, ActChannelPause, ActChannelResume,
+		// TestAG11APersonTakesItOver.
+		ActAgentOpen, ActAgentClaim, ActAgentEnd, ActAgentRemove,
 		ActSponsorApproved, ActSponsorRefused, ActSponsorStopped, ActSponsorPrices, ActSponsorSwitched, ActSponsorRefunded, ActSponsorPaidBack}
 
 	seen := map[string]bool{}

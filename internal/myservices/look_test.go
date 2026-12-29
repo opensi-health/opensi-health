@@ -119,3 +119,22 @@ func TestP5TheFirstLookIsACheckLikeAnyOther(t *testing.T) {
 		}
 	}
 }
+
+// Our own website is refused with the reason and with what to do instead,
+// wherever it is typed, and is not opened.
+func TestOurOwnWebsiteIsRefusedWithAReason(t *testing.T) {
+	g := newRig(t)
+
+	_, look := g.m.Look(t.Context(), "https://opensi.health")
+	_, add := g.m.Add(t.Context(), 1, "pro", myservices.Input{Name: "OpenSI Health", Address: "https://opensi.health"})
+
+	for name, err := range map[string]error{"Look": look, "Add": add} {
+		if !errors.Is(err, myservices.ErrOurs) || !strings.Contains(err.Error(), "while it is down, our alerts may not go out") || !strings.Contains(err.Error(), "another website or API") {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+
+	if n := g.web.count(); n != 0 {
+		t.Errorf("our own website was opened %d times", n)
+	}
+}

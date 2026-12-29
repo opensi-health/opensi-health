@@ -99,7 +99,7 @@ func TestITAddingAnApp(t *testing.T) {
 	b.get("/add", 200, "Add your app", "Who can see its page?")
 	b.post("/add", url.Values{"address": {"https://AcmeBot.ai/pricing?x=1"}, "where": {"public"}})
 	b.until("the page", func() bool { return b.path == "/site/acmebot.ai" })
-	b.sees("Your page is ready.", "Answering", "You added this page", "Take the page down", "OpenSI Health runs this page, not acmebot.ai")
+	b.sees("The page is ready.", "Answering", "You added this page", "Take the page down", "OpenSI Health runs this page, not acmebot.ai")
 	b.get("/site/acmebot.ai/badge.svg", 200, "acmebot.ai: answering, as OpenSI Health sees it")
 	b.get("/api/v1/sites/acmebot.ai", 200, `"state":"answering"`)
 
@@ -143,7 +143,24 @@ func TestITAddingAnApp(t *testing.T) {
 
 	// Names that are held, and addresses that are none.
 	b.post("/add", url.Values{"address": {"chatgpt-login.ai"}, "where": {"public"}})
-	b.sees("We look at this name first")
+	b.sees("We need the owner of chatgpt-login.ai")
+	b.get("/add", 200, "chatgpt-login.ai</a> has no page yet.")
+
+	// The owner of one shows that it is theirs, and it has its page. A name that
+	// can still be mixed up with a known one waits for a person.
+	b.post("/add", url.Values{"address": {"groq-recipes.com"}, "where": {"public"}})
+	b.sees("We need the owner of groq-recipes.com")
+
+	for host, want := range map[string]string{"groq-recipes.com": "What it runs on", "chatgpt-login.ai": "A person looks at chatgpt-login.ai first"} {
+		d := newVisitor(t, base, outside, "198.51.100.3")
+		d.get("/site/"+host+"/owner", 200)
+		d.put(host)
+		d.post("/site/"+host+"/owner", url.Values{"action": {"prove"}})
+		d.post("/site/"+host+"/owner", url.Values{"action": {"say"}, "uses": {"openai"}})
+		d.until(host, func() bool { return !strings.Contains(d.body, "Looking at") })
+		d.sees(want)
+	}
+
 	b.post("/add", url.Values{"address": {"http://169.254.169.254/latest"}, "where": {"public"}})
 	b.sees("We can’t use that address.")
 	b.post("/add", url.Values{"address": {"inner.example.com"}, "where": {"public"}})
@@ -366,7 +383,7 @@ func appsServer(t *testing.T) {
 
 	for host, title := range map[string]string{
 		"acmebot.ai": "Acme AI: answers for your shop", "otherbot.ai": "Other AI", "mealmate.app": "MealMate: plan your week",
-		"secret.example.com": "Secret", "chatgpt-login.ai": "Sign in to ChatGPT", "downbot.ai": "Down AI", "a-name-that-is-rather-long-for-a-small-screen.vercel.app": "Long AI",
+		"secret.example.com": "Secret", "chatgpt-login.ai": "Sign in to ChatGPT", "downbot.ai": "Down AI", "groq-recipes.com": "Dinner with AI", "tulipshop.com": "Tulips", "a-name-that-is-rather-long-for-a-small-screen.vercel.app": "Long AI",
 	} {
 		site(host, title)
 	}

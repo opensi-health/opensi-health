@@ -73,6 +73,16 @@ type Session struct {
 	TimeZone   string
 	AlertEmail string
 
+	// Scope is what the person allowed an app that acts for them; it is empty
+	// in a session of their own.
+	Scope string
+	// App is what such an app calls itself, for the activity log.
+	App string
+	// Unclaimed: an agent opened this account and nobody has taken it over.
+	// Its session is one of the agent's key, and claim the link that does.
+	Unclaimed bool
+	claim     string
+
 	id string // SHA-256 of the cookie value
 }
 
@@ -648,8 +658,11 @@ func defaultTeam(ms []store.Membership) (uint64, bool) {
 	return best.TeamID, true
 }
 
+// landsBefore puts a person's own team first. An account they took over from
+// an agent is no more their home than a team they were invited to: the one
+// they have had longer comes first.
 func landsBefore(a, b *store.Membership) bool {
-	if own, other := a.Role == store.RoleOwner, b.Role == store.RoleOwner; own != other {
+	if own, other := a.Role == store.RoleOwner && !a.Taken, b.Role == store.RoleOwner && !b.Taken; own != other {
 		return own
 	}
 

@@ -35,34 +35,50 @@
 {{template "add-form" $d}}
 {{else if eq $d.State "no-fit"}}
 <section class="stack lg" id="answer">
-<h1>Is it an AI app?</h1>
+<h1>{{if or $d.R.Whole $d.R.Firm}}We found no AI app at {{$d.Host}}{{else}}Is it an AI app?{{end}}</h1>
 {{if $d.R.Leaves}}<p class="lead">The home page of {{$d.Host}} only sends visitors on to another address, so there was nothing to read.</p>
 {{else if $d.R.Unread}}<p class="lead">{{$d.Host}} answered, but not in a form we could read.</p>
+{{else if $d.R.Firm}}<p class="lead">A person here looked at it.{{with $d.Contact}} If that is wrong, write to <a href="mailto:{{.}}">{{.}}</a>.{{end}}</p>
+{{else if $d.R.Whole}}<p class="lead">We read all of its home page, and it doesn’t say so. Its owner can still add it.</p>
 {{else}}<p class="lead">Public pages are for AI apps and what they run on. The title and description of {{$d.Host}} don’t say that it is one.</p>{{end}}
 </section>
 <section class="stack lg">
-{{if $d.Prove}}<div class="stack sm"><h2>It’s mine</h2>
+{{if and $d.Prove (not $d.R.Firm)}}<div class="stack sm"><h2>It’s mine</h2>
 <p>Add one line to your site and pick what it runs on. Its page goes live at once.</p>
 <div><a href="/site/{{or $d.Site $d.Host}}/owner" class="btn">Show me the line</a></div></div>{{end}}
-<form method="post" action="/add/{{$d.Host}}/again" class="stack sm">
+{{if not (or $d.R.Firm $d.R.Whole $d.R.Leaves $d.R.Unread)}}<form method="post" action="/add/{{$d.Host}}/again" class="stack sm">
 <h2>It’s someone else’s</h2>
-<p>A person here can look at it. That can take some days.</p>
+<p>We can read all of its home page. That takes a minute.</p>
 <input type="hidden" name="said" value="is">
-<div class="line"><button type="submit" class="btn2">Ask for a look</button></div>
-</form>
+<div class="line"><button type="submit" class="btn2">Read the whole page</button></div>
+</form>{{end}}
 {{template "add-private" $d}}
 </section>
 {{else if eq $d.State "held"}}
 <section class="stack lg" id="answer">
-<h1>We look at this name first</h1>
-{{if eq $d.R.Why "filter"}}<p class="lead">Our safety filter hasn’t answered for {{$d.Host}} yet. We ask it again by ourselves. Come back to this address to see the answer.</p>
-{{else}}<p class="lead">{{$d.Host}} is close to a name that people know, or is written in another script, so a person looks before it gets a public page. That can take some days. Come back to this address to see the answer.</p>{{end}}
+{{if eq $d.R.Why "filter"}}<h1>{{$d.Host}} waits for our safety filter</h1>
+<p class="lead">It hasn’t answered yet. We ask again by ourselves, until {{date $d.R.Until}}. Come back to this address to see the answer.</p>
+{{else if eq $d.R.Why "later"}}<h1>Please add {{$d.Host}} again in an hour</h1>
+<p class="lead">Its owner showed us that it is theirs. Our safety filter doesn’t answer right now, and we ask it before a page goes up.</p>
+<div><a href="/site/{{$d.Host}}/owner" class="btn2">Back to the app</a></div>
+{{else if eq $d.R.Why "unsure"}}<h1>A person looks at {{$d.Host}} first</h1>
+<p class="lead">We couldn’t tell from its home page whether it fits here, so somebody here decides. Come back to this address to see the answer.</p>
+{{else if or (eq $d.R.Why "owner") (not $d.Prove)}}<h1>A person looks at {{$d.Host}} first</h1>
+<p class="lead">{{if $d.Prove}}Its owner showed us that it is theirs. {{end}}The name or its home page can be mixed up with a company people know, so somebody here decides. Come back to this address to see the answer.</p>
+{{else}}<h1>We need the owner of {{$d.Host}}</h1>
+<p class="lead">The name is close to one people know, or is written in another script. If its owner shows us by {{date $d.R.Until}} that it is theirs, it can get a page. If nobody does, it gets none.</p>
+<div><a href="/site/{{$d.Host}}/owner" class="btn">It’s mine</a></div>{{end}}
 {{template "add-private" $d}}
 </section>
-{{else if eq $d.State "waiting"}}
+{{else if eq $d.State "lapsed"}}
 <section class="stack lg" id="answer">
-<h1>A person will look at {{$d.Host}}</h1>
-<p class="lead">It has no public page until then. Come back to this address to see the answer.</p>
+<h1>{{$d.Host}} got no page</h1>
+{{if eq $d.R.Why "filter"}}<p class="lead">Our safety filter never answered for it. You can add it again.</p>
+<form method="post" action="/add"><input type="hidden" name="address" value="{{$d.Host}}"><input type="hidden" name="where" value="public"><button type="submit" class="btn">Add it again</button></form>
+{{else if eq $d.R.Why "unsure"}}<p class="lead">Nobody here got to it in time. You can add it again.</p>
+<form method="post" action="/add"><input type="hidden" name="address" value="{{$d.Host}}"><input type="hidden" name="where" value="public"><button type="submit" class="btn">Add it again</button></form>
+{{else}}<p class="lead">The name is close to one people know, or is written in another script, and nobody showed us in time that it is theirs.{{if $d.Prove}} Its owner still can.{{end}}</p>
+{{if $d.Prove}}<div><a href="/site/{{$d.Host}}/owner" class="btn">It’s mine</a></div>{{end}}{{end}}
 {{template "add-private" $d}}
 </section>
 {{else if eq $d.State "refused"}}
@@ -73,7 +89,7 @@
 {{else if eq $d.State "said-no"}}
 <section class="stack lg" id="answer">
 <h1>We don’t give this name a page</h1>
-<p class="lead">A person looked at it, or nobody could confirm it in time.{{with $d.Contact}} If that is wrong, write to <a href="mailto:{{.}}">{{.}}</a>.{{end}}</p>
+<p class="lead">A person here looked at it and said no, or nobody could confirm it in time.{{with $d.Contact}} If that is wrong, write to <a href="mailto:{{.}}">{{.}}</a>.{{end}}</p>
 </section>
 {{else if eq $d.State "owner-no"}}
 <section class="stack lg" id="answer">
@@ -90,7 +106,7 @@
 {{else}}
 <section class="stack lg" id="answer" role="alert">
 <h1>There is no room right now</h1>
-<p class="lead">{{if eq $d.State "full-visitors"}}Today’s places for visitors are taken. {{if .Can "signin"}}Sign in to add yours now, or try again tomorrow.{{else}}Please try again tomorrow.{{end}}{{else if eq $d.State "full-day"}}Today’s places are taken. Please try again tomorrow.{{else if eq $d.State "full-hour"}}Please try again in an hour.{{else if eq $d.State "full-domain"}}This domain has as many pages as we give one.{{if .Can "signin"}} Sign in to add yours.{{end}}{{else}}We aren’t adding public pages at the moment.{{end}}</p>
+<p class="lead">{{if eq $d.State "full-visitors"}}Today’s places for visitors are taken. {{if .Can "signin"}}Sign in to add it now, or try again tomorrow.{{else}}Please try again tomorrow.{{end}}{{else if eq $d.State "full-day"}}Today’s places are taken. Please try again tomorrow.{{else if eq $d.State "full-hour"}}Please try again in an hour.{{else if eq $d.State "full-asked"}}We can’t take more websites to look at right now. Please try again in a few days.{{else if eq $d.State "full-domain"}}This domain has as many pages as we give one.{{if .Can "signin"}} Sign in to add this one.{{end}}{{else}}We aren’t adding public pages at the moment.{{end}}</p>
 {{if and (or (eq $d.State "full-visitors") (eq $d.State "full-domain")) (.Can "signin")}}<div><a href="/signin" class="btn">Sign in</a></div>{{end}}
 {{if $d.Host}}{{template "add-private" $d}}{{end}}
 </section>
@@ -102,12 +118,13 @@
 {{define "add-form"}}
 <section class="stack">
 <h1>Add your app</h1>
-<p class="lead">We check whether it answers and give it a page of its own, with a badge for your site. Free.</p>
-{{with .Yours}}<p id="yours">Your pages: {{range $i, $h := .}}{{if $i}}, {{end}}<a href="/site/{{$h}}">{{$h}}</a>{{end}}</p>{{end}}
+<p class="lead">Yours, or one you use. We check whether it answers and give it a page of its own, with a badge. Free.</p>
+{{with .Yours}}<p id="yours">You added: {{range $i, $h := .}}{{if $i}}, {{end}}<a href="/site/{{$h}}">{{$h}}</a>{{end}}</p>{{end}}
+{{range .Waits}}<p class="small"><a href="/add/{{.Host}}">{{.Host}}</a> {{if .Over}}got no page.{{else}}has no page yet. {{if .Owner}}We wait for its owner until {{date .Until}}.{{else if .Until.IsZero}}A person here looks at it.{{else}}We wait for our safety filter.{{end}}{{end}}</p>{{end}}
 </section>
 <form method="post" action="/add" class="stack xl" id="add">
 <div class="stack sm">
-<label for="add-site"><b>Your app’s address</b></label>
+<label for="add-site"><b>The app’s address</b></label>
 <input id="add-site" name="address" required maxlength="500" placeholder="myapp.com" autocomplete="off" autocapitalize="none" spellcheck="false" inputmode="url" class="in tall"{{with or .Typed .Host}} value="{{.}}"{{end}}{{if eq .State "not-address"}} aria-invalid="true" aria-describedby="add-error" autofocus{{end}}>
 {{if eq .State "not-address"}}<p id="add-error" class="ferr" role="alert">We can’t use that address. Type the name of a public website, such as myapp.com.</p>{{else}}<p class="small">We check its home page.</p>{{end}}
 </div>

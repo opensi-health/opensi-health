@@ -161,3 +161,57 @@ func TestI166AStalledDatabaseDropsNoAlert(t *testing.T) {
 		}
 	}
 }
+
+// I166: the channels locked for longer than one question to the database may
+// take delay the first alert and do not drop it.
+func TestI166LockedChannelsDelayAnAlertAndDropNone(t *testing.T) {
+	t.Parallel()
+
+	h := setup(t)
+	name, db := h.newDB()
+	h.migrate(name)
+
+	ctx, st := context.Background(), &store.Store{DB: db}
+	now := time.Now().UTC().Truncate(time.Second)
+
+	team, _ := person(t, st, "locked@example.com", "pro")
+
+	if _, err := st.CreateAlertChannel(ctx, store.AlertChannel{TeamID: team, Kind: account.ChannelEmail, Target: "locked@example.com", Enabled: true}, now); err != nil {
+		t.Fatal(err)
+	}
+
+	if _, err := st.CreateAlertRule(ctx, store.AlertRule{TeamID: team, ServiceID: 7, Kind: store.RuleStatus, MinSeverity: 2}, now); err != nil {
+		t.Fatal(err)
+	}
+
+	mail := &tally{got: map[string]int{}}
+	d := notify.NewDispatcher(st, nil, mail, notify.Options{BaseURL: "https://health.example", EmailCap: -1})
+
+	lock, err := db.Conn(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer lock.Close()
+
+	if _, err := lock.ExecContext(ctx, `LOCK TABLES alert_channels WRITE`); err != nil {
+		t.Fatal(err)
+	}
+
+	done := make(chan struct{})
+
+	go func() {
+		defer close(done)
+
+		d.HandleIncident(ctx, incident.Event{Kind: incident.Opened, At: now, Incident: incident.Incident{ID: 201, ServiceID: 7, Service: "openai",
+			ServiceName: "OpenAI", Severity: status.Major, Current: status.Major, StartedAt: now.Add(-time.Minute), Summary: "Elevated error rates."}})
+	}()
+
+	time.Sleep(40 * time.Second)
+
+	if _, err := lock.ExecContext(ctx, `UNLOCK TABLES`); err != nil {
+		t.Fatal(err)
+	}
+
+	<-done
+	eventually(t, 30*time.Second, "the team is told", func() bool { told, _ := mail.count(); return told == 1 })
+}

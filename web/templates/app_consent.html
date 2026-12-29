@@ -1,7 +1,7 @@
 {{define "app_consent"}}
 <div class="stack sm">
 <h1>Connect {{.App}}</h1>
-<p>So it can watch your own projects for you, in your OpenSI Health account.</p>
+<p>So it can watch your own projects and the services they use for you, in your OpenSI Health account.</p>
 </div>
 {{with .Error}}<p class="err notice notice-warn" role="alert">{{.}}</p>{{end}}
 {{if .Unknown}}<p class="notice notice-warn" id="unknown-app">We do not know {{.Host}}. Allow this only if you started it yourself.</p>{{end}}
@@ -9,12 +9,15 @@
 <ul class="ticks">
 <li>add a website or an endpoint of yours to watch</li>
 <li>see how your projects are doing, and pause one</li>
-<li>send you a test alert</li>
-</ul>
-<p class="fine">It can’t remove a project, or see or change your plan and your payments.</p></div>
-<p id="app-mail">Alerts go to <b>{{.Email}}</b>.</p>
+{{if .Alerts}}<li>set and pause alerts about services such as Claude or OpenAI</li>
+<li>add and pause the places your alerts go to, and send a test there</li>
+{{else}}<li>send a test to the places your alerts go to</li>
+{{end}}</ul>
+{{if not .Alerts}}<p class="fine" id="app-no-alerts">It did not ask to set alerts about services such as Claude or OpenAI, or to add places for them, so it can’t.</p>{{end}}
+<p class="fine">It can’t remove anything, or see or change your plan and your payments.</p></div>
+<p id="app-mail">Alerts go to <b>{{.Email}}</b>, unless you or the app choose other places.</p>
 <form method="post" action="/oauth/consent" class="stack sm">
-<input type="hidden" name="csrf" value="{{.CSRF}}"><input type="hidden" name="ask" value="{{.Ask}}">
+<input type="hidden" name="csrf" value="{{.CSRF}}"><input type="hidden" name="ask" value="{{.Ask}}"><input type="hidden" name="scopes" value="{{.Scopes}}">
 <button class="btn big full" type="submit" name="do" value="allow">Allow</button>
 <button class="btn3 full" type="submit" name="do" value="no">Cancel</button>
 </form>

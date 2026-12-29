@@ -36,8 +36,8 @@ var t0 = time.Date(2026, 10, 4, 12, 0, 0, 0, time.UTC)
 type fakeRepo struct {
 	// appointmentsToday are the emails about open appointments sent before a restart.
 	appointmentsToday int
-
-	mu sync.Mutex
+	newRules          []uint64 // made after the change that is looked back on
+	mu                sync.Mutex
 
 	next       uint64
 	plans      map[uint64]string
@@ -51,6 +51,7 @@ type fakeRepo struct {
 	batches     int // ChannelsOfTeams calls
 	swept       [2]time.Time
 	guests      map[uint64]bool
+	agents      map[uint64]bool // guests that an agent opened
 
 	picks map[uint64][]uint64 // a service's channels
 
@@ -157,7 +158,7 @@ func (f *fakeRepo) MatchingRules(_ context.Context, serviceID uint32, kind strin
 			}
 		}
 
-		out = append(out, store.RuleMatch{RuleID: r.ID, TeamID: r.TeamID, Plan: f.plans[r.TeamID], Position: len(seen), Channels: r.Channels, Guest: f.guests[r.TeamID]})
+		out = append(out, store.RuleMatch{RuleID: r.ID, TeamID: r.TeamID, Plan: f.plans[r.TeamID], Position: len(seen), Channels: r.Channels, Guest: f.guests[r.TeamID], Agent: f.agents[r.TeamID]})
 	}
 
 	return out, nil
@@ -176,6 +177,91 @@ func (f *fakeRepo) EnabledChannels(_ context.Context, teamID uint64) ([]store.Al
 	}
 
 	return out, nil
+}
+
+func (f *fakeRepo) SealedChannels(_ context.Context, teamID uint64) ([]store.AlertChannel, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+
+	var out []store.AlertChannel
+
+	for _, c := range f.channels {
+		if c.TeamID == teamID {
+			out = append(out, c)
+		}
+	}
+
+	return out, nil
+}
+
+func (f *fakeRepo) PauseAlertRules(_ context.Context, teamID uint64, ids []uint64, paused bool, limit int) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+
+	on := map[uint32]bool{}
+	adding := 0
+
+	for _, r := range f.rules {
+		if r.TeamID == teamID && r.Enabled {
+			on[r.ServiceID] = true
+		}
+	}
+
+	for _, r := range f.rules {
+		if r.TeamID == teamID && slices.Contains(ids, r.ID) && !on[r.ServiceID] {
+			adding++
+		}
+	}
+
+	if !paused && limit >= 0 && adding > 0 && len(on)+adding > limit {
+		return &store.AlertLimitError{Covered: len(on), Adding: adding}
+	}
+
+	for i, r := range f.rules {
+		if r.TeamID == teamID && slices.Contains(ids, r.ID) {
+			f.rules[i].Enabled = !paused
+		}
+	}
+
+	if paused {
+		f.unsend(func(d *delivery) bool { return d.TeamID == teamID && slices.Contains(ids, d.RuleID) })
+	}
+
+	return nil
+}
+
+func (f *fakeRepo) PauseAlertChannel(_ context.Context, teamID, id uint64, paused bool) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+
+	for i, c := range f.channels {
+		if c.TeamID == teamID && c.ID == id {
+			f.channels[i].Enabled = !paused
+		}
+	}
+
+	if paused {
+		f.unsend(func(d *delivery) bool { return d.TeamID == teamID && d.ChannelID == id })
+	}
+
+	return nil
+}
+
+// unsend marks what a pause keeps from going out, and frees its key.
+func (f *fakeRepo) unsend(of func(*delivery) bool) {
+	var gone []*delivery
+
+	for key, d := range f.deliveries {
+		if of(d) && (d.status == store.DeliveryPending || d.status == store.DeliveryDigest) {
+			delete(f.deliveries, key)
+			gone = append(gone, d)
+		}
+	}
+
+	for _, d := range gone {
+		d.status, d.DedupeKey = store.DeliveryPaused, "unsent:"+strconv.FormatUint(d.id, 10)
+		f.deliveries[d.DedupeKey] = d
+	}
 }
 
 func (f *fakeRepo) TeamMatchingRules(ctx context.Context, teamID uint64, serviceID uint32, kind string, severity uint8) ([]store.RuleMatch, error) {
@@ -216,7 +302,7 @@ func (f *fakeRepo) LastSaid(_ context.Context, teamID, channelID, incidentID, be
 	var last *delivery
 
 	for _, d := range f.deliveries {
-		if d.status == store.DeliveryPending && d.at.Before(abandoned) || before != 0 && d.id >= before {
+		if d.status == store.DeliveryPaused || d.status == store.DeliveryPending && d.at.Before(abandoned) || before != 0 && d.id >= before {
 			continue
 		}
 
@@ -284,7 +370,7 @@ func (f *fakeRepo) FreeSuperseded(_ context.Context, key string, stale time.Time
 
 	for _, n := range f.deliveries {
 		if n.id > d.id && n.TeamID == d.TeamID && n.ChannelID == d.ChannelID && n.IncidentID == d.IncidentID &&
-			!slices.Contains([]string{store.DeliveryFailed, store.DeliveryCapped, store.DeliveryLeft}, n.status) &&
+			!slices.Contains([]string{store.DeliveryFailed, store.DeliveryCapped, store.DeliveryLeft, store.DeliveryPaused}, n.status) &&
 			(n.status != store.DeliveryPending || !n.at.Before(stale)) {
 			delete(f.deliveries, key)
 			d.DedupeKey = key + "/" + strconv.FormatUint(d.id, 10)
@@ -309,6 +395,33 @@ func (f *fakeRepo) RetakeDelivery(_ context.Context, key string, stale, now time
 	d.at = now
 
 	return d.id, true, nil
+}
+
+func (f *fakeRepo) PausedDelivery(_ context.Context, id uint64) (bool, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+
+	for _, d := range f.deliveries {
+		if d.id == id {
+			return d.status == store.DeliveryPaused, nil
+		}
+	}
+
+	return false, nil
+}
+
+// NotDue takes the fake's rules and channels for older than any change.
+func (f *fakeRepo) NotDue(_ context.Context, incidentID uint64, since time.Time) (rules, channels []uint64, err error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+
+	for _, d := range f.deliveries {
+		if d.IncidentID == incidentID && !d.at.Before(since) {
+			channels = append(channels, d.ChannelID)
+		}
+	}
+
+	return f.newRules, channels, nil
 }
 
 func (f *fakeRepo) Retake(_ context.Context, id uint64, key, newKey, event, subject string, stale, now time.Time) (bool, error) {
@@ -338,7 +451,7 @@ func (f *fakeRepo) ToldOfIncident(_ context.Context, teamID, incidentID uint64, 
 	last := map[uint64]*delivery{}
 
 	for _, d := range f.deliveries {
-		if d.TeamID != teamID || d.IncidentID != incidentID || slices.Contains([]string{store.DeliveryFailed, store.DeliveryCapped, store.DeliveryLeft}, d.status) ||
+		if d.TeamID != teamID || d.IncidentID != incidentID || slices.Contains([]string{store.DeliveryFailed, store.DeliveryCapped, store.DeliveryLeft, store.DeliveryPaused}, d.status) ||
 			d.status == store.DeliveryPending && d.at.Before(abandoned) {
 			continue
 		}

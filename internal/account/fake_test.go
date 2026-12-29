@@ -41,6 +41,7 @@ type fakeRepo struct {
 	alerts  *fakeAlerts
 	// app is the apps people connected (apps_fake_test.go).
 	app         fakeApps
+	agent       fakeAgents // agent_fake_test.go
 	serviceUses map[uint64][]uint32
 	// free is the Pros given for free (freepro_fake_test.go), and seen the
 	// people who have signed in.
@@ -235,6 +236,7 @@ func (f *fakeRepo) Memberships(_ context.Context, userID uint64) ([]store.Member
 			t := f.teams[m.team]
 			out = append(out, store.Membership{
 				TeamID: m.team, Name: t.Name, Plan: t.Plan, Role: m.role, JoinedAt: m.at, Seat: f.seat(m.team, userID),
+				Taken: f.agentRows().rows[m.team] != nil,
 			})
 		}
 	}

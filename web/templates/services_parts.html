@@ -40,7 +40,7 @@ of the section, and of one service. The dashboard's page renders "my-services". 
 {{else}}<div class="blank"><span class="ic">{{icon "pulse"}}</span><h3>No services yet</h3><p>Give us an address. We open it every few minutes and tell you when it stops answering.</p>{{if not $v.Full}}<div class="acts"><a class="bt bt-p" href="#add-service">{{icon "plus"}}Add service</a><a class="bt bt-s" href="/ai">Connect your AI</a></div>{{end}}</div>{{end}}
 </section>
 {{if $v.Rows}}{{template "services-how" .}}{{end}}
-{{if $v.Apps}}<section class="pane" id="connected-apps" aria-labelledby="connected-apps-title"><div class="pane-h"><h2 id="connected-apps-title">Connected apps</h2><span class="sub">They can add, see and pause your services</span></div>
+{{if $v.Apps}}<section class="pane" id="connected-apps" aria-labelledby="connected-apps-title"><div class="pane-h"><h2 id="connected-apps-title">Connected apps</h2><span class="sub">They can add, see and pause your services and alerts</span></div>
 <div class="tw"><table class="t st li"><thead><tr><th scope="col">App</th><th scope="col">Goes back to</th><th scope="col">Connected</th><th scope="col">Last used</th><th scope="col" class="r"><span class="sr">Actions</span></th></tr></thead><tbody>
 {{range $v.Apps}}<tr><td data-l="App" class="r-name">{{.Name}}<small class="r-m">{{.Host}}, connected {{.Connected}}</small></td><td data-l="Goes back to" class="sub brk r-w">{{.Host}}</td><td data-l="Connected" class="sub r-w">{{.Connected}}</td><td data-l="Last used" class="sub r-w">{{.Used}}</td><td class="r"><form method="post" action="/app/services/apps/{{.ID}}/disconnect" class="inline"><input type="hidden" name="csrf" value="{{$d.CSRF}}"><button class="bt bt-s bt-sm" type="submit" aria-label="Disconnect {{.Name}}, connected {{.Connected}}">Disconnect</button></form></td></tr>{{end}}
 </tbody></table></div></section>{{end}}
@@ -126,9 +126,9 @@ of the section, and of one service. The dashboard's page renders "my-services". 
 
 <section class="pane" id="service-mail" aria-labelledby="service-mail-title"><div class="pane-h"><h2 id="service-mail-title">Who gets the alert</h2>
 {{if and $o.CanTest (or $o.Mail.Emails $o.Mail.Others)}}<a class="bt bt-s bt-sm" href="/app/channels">Test it in Channels</a>{{end}}</div>
-<div class="pane-b">{{if $o.Mail.Emails}}<p>Email to {{join $o.Mail.Emails ", "}}{{if $o.Mail.Out}}. <b>Today’s {{$o.Mail.Limit}} emails are used up:</b> until 00:00 UTC, what happens waits for one email tomorrow.{{else}}, at once, up to {{$o.Mail.Limit}} a day{{if $o.Mail.Used}} ({{$o.Mail.Used}} sent today){{end}}.{{end}}</p>{{end}}
+<div class="pane-b">{{with $o.Mail.Paused}}<p class="notice notice-warn">Paused, so nothing is sent there: {{join . ", "}}. <a href="/app/channels">Resume under Channels</a>.</p>{{end}}{{if $o.Mail.Emails}}<p>Email to {{join $o.Mail.Emails ", "}}{{if $o.Mail.Out}}. <b>Today’s {{$o.Mail.Limit}} emails are used up:</b> until 00:00 UTC, what happens waits for one email tomorrow.{{else}}, at once, up to {{$o.Mail.Limit}} a day{{if $o.Mail.Used}} ({{$o.Mail.Used}} sent today){{end}}.{{end}}</p>{{end}}
 {{if $o.Mail.Others}}<p>{{join $o.Mail.Others ", "}} at once, every time.</p>
-{{else}}<p>{{if not $o.Mail.Emails}}Nobody yet. {{end}}Slack, Discord, Google Chat and webhooks hear every time, with no daily limit.</p>
+{{else}}<p>{{if not $o.Mail.Emails}}{{if $o.Mail.Paused}}Nobody gets it now.{{else}}Nobody yet.{{end}} {{end}}Slack, Discord, Google Chat and webhooks hear every time, with no daily limit.</p>
 <div><a class="bt {{if or $o.Mail.Out (not $o.Mail.Emails)}}bt-p{{else}}bt-s{{end}}" href="/app/channels#add-channel">Add Slack or Discord</a></div>{{end}}</div></section>
 
 <section class="pane" id="service-uses" aria-labelledby="service-uses-title"><div class="pane-h"><h2 id="service-uses-title">What does it depend on?</h2></div>

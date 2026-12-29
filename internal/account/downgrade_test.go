@@ -11,9 +11,9 @@ import (
 // plan without drift alerts sends none.
 func TestQuietRulesAreTheOnesThePlanDoesNotSend(t *testing.T) {
 	rules := []store.AlertRule{
-		{ID: 9, ServiceID: 1, Kind: store.RuleDrift}, {ID: 5, ServiceID: 4, Kind: store.RuleStatus},
-		{ID: 1, ServiceID: 1, Kind: store.RuleStatus}, {ID: 2, ServiceID: 2, Kind: store.RuleStatus},
-		{ID: 3, ServiceID: 3, Kind: store.RuleStatus},
+		{ID: 9, ServiceID: 1, Enabled: true, Kind: store.RuleDrift}, {ID: 5, ServiceID: 4, Enabled: true, Kind: store.RuleStatus},
+		{ID: 1, ServiceID: 1, Enabled: true, Kind: store.RuleStatus}, {ID: 2, ServiceID: 2, Enabled: true, Kind: store.RuleStatus},
+		{ID: 3, ServiceID: 3, Enabled: true, Kind: store.RuleStatus},
 	}
 
 	quiet, sent := quietRules(Free, rules)

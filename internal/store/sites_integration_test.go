@@ -146,6 +146,14 @@ func TestITTheListsAPersonKeeps(t *testing.T) {
 		t.Errorf("settled: %+v", list)
 	}
 
+	if err := s.SettleSiteReview(itCtx, "tulipshop.com", ReviewFit, VerdictLapsed, at.Add(time.Hour)); err != nil {
+		t.Fatal(err)
+	}
+
+	if list, _ = s.SiteReviews(itCtx); len(list) != 1 || list[0].Verdict != VerdictLapsed {
+		t.Errorf("lapsed: %+v", list)
+	}
+
 	// Only the kinds that are named go: a report stays when a question goes.
 	for _, why := range []string{ReviewHeld, ReviewReport} {
 		if err := s.AskSiteReview(itCtx, "tulipshop.com", why, "", at); err != nil {

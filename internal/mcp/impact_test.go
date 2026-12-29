@@ -53,10 +53,14 @@ func TestGetImpactUsesThePagesSentences(t *testing.T) {
 	}
 
 	b, _ := json.Marshal(named.Structured)
-	for _, want := range []string{`"claim":"vendor_named_it"`, `"vendor_statement"`, `"names_cause":true`} {
+	for _, want := range []string{`"claim":"vendor_named_it"`, `"vendor_statement"`, `"names_cause":true`, `"Say Gate API caused it: Part of Acme uses Gate API: the chat (Acme: Operational)`} {
 		if !strings.Contains(string(b), want) {
 			t.Errorf("structured lacks %s: %s", want, b)
 		}
+	}
+
+	if used := f.call(t, "get_impact", map[string]any{"provider": "acme"}); !strings.Contains(string(used.Structured), `(Gate API: Operational)`) {
+		t.Errorf("what acme uses, in the data, lacks how it is doing: %s", used.Structured)
 	}
 
 	if c := f.call(t, "get_impact", map[string]any{"provider": "nope"}); !c.IsError {

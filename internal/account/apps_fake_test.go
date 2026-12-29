@@ -82,7 +82,10 @@ func (r *fakeRepo) AppTokenByHash(_ context.Context, hash string, now time.Time)
 
 	g := r.apps().grants[t.GrantID]
 
-	return store.AppCaller{Token: *t, Grant: *g, Email: r.users[g.UserID].Email, Name: r.users[g.UserID].Name}, true, nil
+	a := r.agentRows().rows[g.TeamID]
+
+	return store.AppCaller{Token: *t, Grant: *g, Email: r.users[g.UserID].Email, Name: r.users[g.UserID].Name,
+		Unclaimed: a != nil && a.ClaimedAt.IsZero()}, true, nil
 }
 
 func (r *fakeRepo) SpendAppToken(_ context.Context, hash string, now time.Time) (bool, error) {

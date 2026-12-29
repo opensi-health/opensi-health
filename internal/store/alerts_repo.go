@@ -288,7 +288,11 @@ func (s *Store) RestoreAlertRules(ctx context.Context, teamID, id uint64, since 
 
 		covered, have, added := map[uint32]bool{}, map[key]bool{}, map[uint32]bool{}
 		for _, h := range has {
-			covered[h.ServiceID], have[key{h.ServiceID, h.Kind}] = true, true
+			have[key{h.ServiceID, h.Kind}] = true
+
+			if h.Enabled {
+				covered[h.ServiceID] = true
+			}
 		}
 
 		for _, b := range r.Rules {
@@ -296,7 +300,7 @@ func (s *Store) RestoreAlertRules(ctx context.Context, teamID, id uint64, since 
 				continue
 			}
 
-			if !covered[b.ServiceID] {
+			if b.Enabled && !covered[b.ServiceID] {
 				added[b.ServiceID] = true
 			}
 

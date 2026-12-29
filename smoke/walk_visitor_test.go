@@ -68,6 +68,10 @@ func walkVPages(t *testing.T) []walkVPage {
 		// part of the account: the sitemap need not list them.
 		"/status", "/outages", "/uptime", "/latency", "/errors", "/alternatives", "/compare", "/refund", "/alerts", "/account")
 
+	// The page of an agent's claim link, where no agent has an account and
+	// none can open one.
+	add(404, "/claim")
+
 	for _, m := range regexp.MustCompile(`<loc>([^<]+)</loc>`).FindAllStringSubmatch(get(t, "/sitemap.xml").Body, -1) {
 		path := strings.TrimPrefix(m[1], baseURL)
 		if path == "" {
@@ -132,7 +136,7 @@ func walkVRoutes(t *testing.T) (routes []string, families map[string]bool) {
 		// The page where operators write, and the way off a waitlist.
 		"writePath": true, "leavePath": true,
 		// The signed-in app's and the operator's pages, and GitHub's redirects.
-		"githubPath": true, "githubCallback": true, "githubManage": true, "freeProPath": true, "offersPath": true, "passkeysPath": true, `passkeysPath+"/new"`: true, "alertStopPath": true, "sec.Path": true, `servicesPath+"/{id}"`: true, `AIPath+"/{app}"`: true, `resourceMeta+mcpPath`: true, "authorizePath": true, "consentPath": true, "startPath": true, "statePath": true, "tellPath": true, `"/"+w.IndexNowKey+".txt"`: true,
+		"githubPath": true, "githubCallback": true, "githubManage": true, "agentsPath": true, "freeProPath": true, "offersPath": true, "passkeysPath": true, `passkeysPath+"/new"`: true, "alertStopPath": true, "sec.Path": true, `servicesPath+"/{id}"`: true, `AIPath+"/{app}"`: true, `resourceMeta+mcpPath`: true, "authorizePath": true, "consentPath": true, "startPath": true, "statePath": true, "tellPath": true, `"/"+w.IndexNowKey+".txt"`: true,
 	}
 
 	for _, dir := range []string{"web", "account"} {

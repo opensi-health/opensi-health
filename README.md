@@ -70,8 +70,9 @@ read and need no account. More in [docs/MCP.md](docs/MCP.md).
 
 Watching your own website or API is off by default. On an instance that runs with `SITES_PRIVATE=on`, you type
 its address at `/watch`, or tell your agent "watch myapp.com and tell me when
-it breaks". The MCP server then has four more tools, `watch`, `my_services`,
-`stop_watching` and `send_test_alert`, which ask you to sign in once.
+it breaks". The MCP server then has more tools for your own
+projects and your alerts, among them `watch`, `my_services`, `alert_me` and
+`stop_watching`, which ask you to sign in once.
 
 ## Run it
 
@@ -577,16 +578,17 @@ Everything is in `configs/.env.example`. The ones that matter first:
 | `CONFIG_DIR` | directory whose `cost.yaml` and `catalog/*.yaml` override the embedded ones |
 | `SESSION_SECRET`, `ENCRYPTION_KEY` | newsletter tokens; AES-256-GCM key for customer credentials: 64 hex characters, 32 bytes in base64, or a passphrase of at least 32 characters (with at least 10 different characters) that the key is derived from with HKDF-SHA256, so a password manager on a phone can make it. Unset or too weak, storing credentials is off. After `SESSION_SECRET` changes, the unsubscribe link in a weekly email sent to an address subscribed before the change does not work until that address turns the weekly email off and on again in its account |
 | `SLACK_CLIENT_ID`, `SLACK_CLIENT_SECRET`, `DISCORD_CLIENT_ID`, `DISCORD_CLIENT_SECRET` | let people pick a channel on Slack's or Discord's own page instead of pasting a webhook address. Each pair is an app of yours there: Slack with the scope `incoming-webhook` and the redirect `BASE_URL/connect/slack/callback`, Discord with the redirect `BASE_URL/connect/discord/callback`. Without a pair, that one asks for an address. Both need `ENCRYPTION_KEY` |
-| `ADMIN_EMAILS` | comma-separated allow list for `/admin` and `/admin/audit`, `/admin/waitlist`, `/admin/free-pro`, `/admin/owners` and `/admin/digest`; they are emailed when a service’s owner sends a correction |
+| `ADMIN_EMAILS` | comma-separated allow list for `/admin` and `/admin/audit`, `/admin/waitlist`, `/admin/free-pro`, `/admin/owners` and `/admin/digest`; they are emailed when a service’s owner sends a correction, and once a day at most when an app that people added waits for them |
 | `WEEKLY_EMAIL_AT` | when the weekly email goes out: a weekday and a UTC time, default `Mon 09:00`. It is sent to those who turned it on in their account or confirmed their address on `/weekly`, once a week each, only when a mail sender is configured, `SESSION_SECRET` is set (every mail carries an unsubscribe link) and `MODE` is not `dev`. Of the 70 emails a day that alerts and the weekly email send at most, it uses no more than half |
 | `FREE_PRO_LIMIT` | how many accounts can have Pro for free at a time, given on `/admin/free-pro` with a last day (default 10; `0` gives none), until an admin sets another number on that page |
 | `PRO_PRICE_USD`, `PRO_PRICE_YEAR_USD` | the full price of Pro for a month and for a year, in whole dollars before tax (default 9 and 79). Below the lowest price that is set on `/admin/offers` the lowest price counts. They have to be the prices of the two products at Dodo Payments: checkout compares them. An offer takes something off for a time, on `/admin/offers` |
 | `AUDIT_RETENTION_DAYS` | days an audit-log row is kept (default 365; `0` keeps rows forever). The daily retention job removes older rows in batches; a row that says someone left a team stays while the team has an email channel to them |
 | `CLIENT_IP_HEADER` | the header in which a proxy puts the visitor's address: `CF-Connecting-IP` behind Cloudflare, `X-Forwarded-For` behind most others; empty with no proxy. Set it only when the server is reached through that proxy alone |
 | `CLIENT_IP_HOPS` | for a header that holds a list, like `X-Forwarded-For`: the visitor's place in it, counted from the right. That is how many addresses your own proxies add: usually one each, but some add two and a TCP load balancer adds none. Empty is 1. `/admin/config` lists what each value gives for your own request, so read it off there |
-| `SITES_PUBLIC` | `on` lets anyone add an app at `/add`: it gets a public page at `/site/{host}` and a badge. Off by default. It needs `SESSION_SECRET`, and `ADMIN_EMAILS` for the list of names to look at, `/admin/sites`. The limits count by the visitor's address, so see on `/admin/config` first that the server reads your own |
+| `SITES_PUBLIC` | `on` lets anyone add an app at `/add`: it gets a public page at `/site/{host}` and a badge. Off by default. It needs `SESSION_SECRET`, and `ADMIN_EMAILS` for the few names and reports that need a person, `/admin/sites`. The limits count by the visitor's address, so see on `/admin/config` first that the server reads your own |
 | `SITES_MAX` | how many public pages are kept at most, 1000 when empty |
 | `SITES_PRIVATE` | `on` lets a team add websites and endpoints of its own, which only that team sees, on the page and from an AI app (`/watch`, `/ai`, and a sign-in at `/mcp`, which needs `SESSION_SECRET`). Off by default |
+| `AGENT_SIGNUP` | `on` lets an agent open an account by itself at `/mcp` when nobody is there to sign in (the tool `create_account`). Off by default. It needs `SITES_PRIVATE=on`, `SESSION_SECRET` and `ENCRYPTION_KEY`. Its limits count by the visitor's address, so see on `/admin/config` first that the server reads your own |
 | `ROLE`, `REGION`, `MAIN_URL`, `INGEST_SECRET` | extra probe regions |
 | `*_API_KEY` | provider keys; every one is optional |
 

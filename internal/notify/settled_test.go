@@ -397,6 +397,9 @@ func TestEveryChannelEndsUpWithHowTheServiceIs(t *testing.T) {
 // Slack is not mailed after the end.
 func TestAFailureThatWaitsForOneChannelIsNotMailedAfterItsEnd(t *testing.T) {
 	x := newTown(t, "shop")
+	// Both outages are one by the program's clock. The window for that is
+	// ended here, so that the clock on the wall does not end it in between.
+	x.rig.d.o.JoinWithin = time.Hour
 	x.web.set(true, "shop")
 	x.pass(5 * time.Minute)
 	x.web.set(false, "shop")
@@ -407,7 +410,7 @@ func TestAFailureThatWaitsForOneChannelIsNotMailedAfterItsEnd(t *testing.T) {
 	x.web.set(false, "shop")
 	x.pass(3 * time.Minute)
 	x.pass(20 * time.Minute)
-	time.Sleep(200 * time.Millisecond)
+	x.rig.d.TellEnds(context.Background())
 
 	for _, m := range x.emails()[1:] {
 		if said(m, "shop") == "down" {

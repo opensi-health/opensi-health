@@ -276,3 +276,104 @@ func TestAStopFinishesTheDigestInFlight(t *testing.T) {
 		t.Errorf("the next run sent %d, %v", n, err)
 	}
 }
+
+// I166: an alert or a place that is paused while news is still to be claimed
+// for it gets nothing.
+func TestI166APauseHoldsBackALateClaim(t *testing.T) {
+	r, resume := stalledRig(t, false)
+
+	r.d.HandleIncident(context.Background(), event(incident.Opened, status.Partial))
+
+	for team := range uint64(10) {
+		var err error
+		if team%2 == 0 {
+			err = r.repo.PauseAlertRules(context.Background(), team+1, ruleIDs(r, team+1), true, -1)
+		} else {
+			err = r.repo.PauseAlertChannel(context.Background(), team+1, channelID(r, team+1), true)
+		}
+
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	resume()
+	settled(t, r.d)
+
+	if last, twice := lastOfEach(r); r.mail.count() != 10 || last["f0@example.com"] != "" || last["f1@example.com"] != "" || twice != 0 {
+		t.Errorf("sent %d: %s", r.mail.count(), r.subjects())
+	}
+}
+
+// I166: what a paused alert or place left unsent is not sent afterwards, by the
+// minute's job or once it is started again.
+func TestI166WhatAPauseHeldBackIsNotResumed(t *testing.T) {
+	for name, pause := range map[string]func(*rig, bool) error{
+		"alert": func(r *rig, on bool) error {
+			return r.repo.PauseAlertRules(context.Background(), 1, ruleIDs(r, 1), on, -1)
+		},
+		"place": func(r *rig, on bool) error {
+			return r.repo.PauseAlertChannel(context.Background(), 1, channelID(r, 1), on)
+		},
+	} {
+		for _, again := range []bool{false, true} {
+			r := oneAddress(t)
+
+			var (
+				clock = t0
+				row   incident.Incident
+			)
+
+			gone := newRun(t, r, &clock, &row, 1<<30)
+			gone.d.cutoff.Store(1)
+			gone.read(-1, listed(status.Partial, ""))
+			gone.read(0, listed(status.Partial, ""))
+
+			next := newRun(t, r, &clock, &row, 1<<30)
+			next.inc = gone.inc
+			setClock(&clock, t0.Add(abandonedAfter+time.Minute))
+
+			if err := pause(r, true); err != nil {
+				t.Fatal(err)
+			}
+
+			if again {
+				if err := pause(r, false); err != nil {
+					t.Fatal(err)
+				}
+			}
+
+			next.resume()
+
+			if r.mail.count() != 0 {
+				t.Errorf("%s, started again %v: sent %s", name, again, r.subjects())
+			}
+		}
+	}
+}
+
+func ruleIDs(r *rig, team uint64) (ids []uint64) {
+	r.repo.mu.Lock()
+	defer r.repo.mu.Unlock()
+
+	for _, x := range r.repo.rules {
+		if x.TeamID == team {
+			ids = append(ids, x.ID)
+		}
+	}
+
+	return ids
+}
+
+func channelID(r *rig, team uint64) uint64 {
+	r.repo.mu.Lock()
+	defer r.repo.mu.Unlock()
+
+	for _, c := range r.repo.channels {
+		if c.TeamID == team {
+			return c.ID
+		}
+	}
+
+	return 0
+}

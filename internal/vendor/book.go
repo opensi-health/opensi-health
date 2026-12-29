@@ -53,6 +53,16 @@ const Horizon = 120 * 24 * time.Hour
 // are held.
 func (i *Incident) past(now time.Time) bool { return !i.Open() && now.Sub(i.ResolvedAt) > Horizon }
 
+// Load puts stored records in the book at boot.
+func (b *Book) Load(list []Incident) {
+	list = slices.Clone(list)
+	for n := range list {
+		list[n].loaded = true
+	}
+
+	b.Put(list)
+}
+
 // Put merges readings into the book and returns the records to store: those
 // that changed, and those whose stored reading is a day old. The time of the
 // newest reading is always held. Records past the Horizon at the time of the
@@ -108,8 +118,9 @@ func (b *Book) Put(list []Incident) []Incident {
 				merged = *was
 			}
 
-			if merged.ReadAt = i.ReadAt; was.ReadAt.After(i.ReadAt) {
-				merged.ReadAt = was.ReadAt
+			merged.ReadAt, merged.loaded = i.ReadAt, i.loaded
+			if was.ReadAt.After(i.ReadAt) {
+				merged.ReadAt, merged.loaded = was.ReadAt, was.loaded
 			}
 
 			merged.storedAt = was.storedAt

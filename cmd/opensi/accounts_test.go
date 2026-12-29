@@ -383,7 +383,7 @@ func TestOnIncident(t *testing.T) {
 	// and the day's count of alert emails, under the cap.
 	m.ExpectQuery(`FROM alert_rules r JOIN teams t ON t\.id = r\.team_id\s+WHERE r\.service_id = \? AND r\.enabled = 1 AND r\.kind = \? AND r\.min_severity <= \?`).
 		WithArgs(uint32(7), store.RuleStatus, uint8(status.Major)).
-		WillReturnRows(sqlmock.NewRows([]string{"id", "team_id", "plan", "position", "channel_ids", "guest"}).AddRow(11, 2, "pro", 1, nil, 0))
+		WillReturnRows(sqlmock.NewRows([]string{"id", "team_id", "plan", "position", "channel_ids", "guest", "agent"}).AddRow(11, 2, "pro", 1, nil, 0, 0))
 	m.ExpectQuery(`FROM alert_channels c\s+WHERE c.team_id IN \(\?\) AND c.enabled = 1`).WithArgs(uint64(2)).
 		WillReturnRows(sqlmock.NewRows([]string{"id", "team_id", "kind", "name", "target", "secret_enc", "left"}).AddRow(3, 2, "email", "", "ada@example.com", nil, false))
 	m.ExpectExec(`INSERT IGNORE INTO alert_deliveries`).
@@ -391,7 +391,7 @@ func TestOnIncident(t *testing.T) {
 			uint32(7), "OpenAI: Major outage", "Email").
 		WillReturnResult(sqlmock.NewResult(77, 1))
 	m.ExpectQuery(`SELECT\s+\(SELECT COUNT\(\*\) FROM alert_deliveries`).
-		WithArgs(store.DeliverySent, "2026-10-04 00:00:00.000", store.DeliveryDigested, "2026-10-04 00:00:00.000", "2026-10-04 00:00:00.000", "2026-10-04 00:00:00.000", "2026-10-04 00:00:00.000", "2026-10-04 00:00:00.000", "2026-10-04 00:00:00.000", "2026-10-04 00:00:00.000").
+		WithArgs(store.DeliverySent, "2026-10-04 00:00:00.000", store.DeliveryDigested, "2026-10-04 00:00:00.000", "2026-10-04 00:00:00.000", "2026-10-04 00:00:00.000", "2026-10-04 00:00:00.000", "2026-10-04 00:00:00.000", "2026-10-04 00:00:00.000", "2026-10-04 00:00:00.000", "2026-10-04 00:00:00.000").
 		WillReturnRows(sqlmock.NewRows([]string{"n"}).AddRow(3))
 	m.ExpectQuery(`SELECT COUNT\(\*\) FROM digest_sends`).
 		WithArgs("2026-10-04 00:00:00.000", "2026-10-04 00:00:00.000", "2026-10-04 00:00:00.000").

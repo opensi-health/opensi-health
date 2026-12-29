@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -121,8 +122,20 @@ type Resend struct {
 
 const resendURL = "https://api.resend.com/emails"
 
+// nowhere reports whether an address is one nobody has: .invalid is kept for
+// that (RFC 2606). A placeholder's address ends in it.
+func nowhere(email string) bool {
+	return strings.HasSuffix(strings.ToLower(strings.TrimSpace(email)), ".invalid")
+}
+
+var errNowhere = errors.New("nobody has an address that ends in .invalid")
+
 // Send implements Mailer.
 func (r *Resend) Send(ctx context.Context, m Message) error {
+	if nowhere(m.To) {
+		return errNowhere
+	}
+
 	fields := map[string]any{
 		"from": r.From, "to": []string{m.To}, "subject": m.Subject, "text": m.Text,
 	}
@@ -204,7 +217,7 @@ func NormalizeEmail(s string) (string, bool) {
 	}
 
 	at := strings.LastIndexByte(s, '@')
-	if at < 1 || !strings.Contains(s[at+1:], ".") {
+	if at < 1 || !strings.Contains(s[at+1:], ".") || nowhere(s) {
 		return "", false
 	}
 

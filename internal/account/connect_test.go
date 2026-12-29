@@ -26,6 +26,7 @@ type fakeGuests struct {
 	codes   []string // each code sent, in order
 	tests   []string
 	dropped []string
+	greeted []string
 	failure error // what the next Connect or SendCode answers
 }
 
@@ -57,6 +58,19 @@ func (f *fakeGuests) SendCode(_ context.Context, _, code string) error {
 	f.codes = append(f.codes, code)
 
 	return nil
+}
+
+// SendAccountCode is SendCode: what tells them apart is tested in notify.
+func (f *fakeGuests) SendAccountCode(ctx context.Context, target, code string) error {
+	return f.SendCode(ctx, target, code)
+}
+
+func (f *fakeGuests) Greet(_ context.Context, _, target string) error {
+	if f.failure == nil {
+		f.greeted = append(f.greeted, target)
+	}
+
+	return f.failure
 }
 
 func (f *fakeGuests) Connect(ctx context.Context, in GuestInput) (string, uint64, error) {

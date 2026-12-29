@@ -55,7 +55,7 @@ func (r *servicesRig) register(name string, back ...string) (int, map[string]any
 }
 
 func askOf(client, back string, more ...string) url.Values {
-	q := url.Values{"response_type": {"code"}, "client_id": {client}, "redirect_uri": {back}, "state": {"st&1"}, "scope": {AppScope},
+	q := url.Values{"response_type": {"code"}, "client_id": {client}, "redirect_uri": {back}, "state": {"st&1"}, "scope": {AllScopes},
 		"code_challenge": {challengeFor(verifier)}, "code_challenge_method": {"S256"}, "resource": {"https://health.example/mcp"}}
 	for i := 0; i+1 < len(more); i += 2 {
 		q.Set(more[i], more[i+1])
@@ -93,7 +93,7 @@ func withAsk(ex *httpx.Exchange, ask *http.Cookie) *httpx.Exchange {
 func (r *servicesRig) allow(cookie string, ask *http.Cookie, do string) (*url.URL, string) {
 	r.t.Helper()
 
-	ex := withAsk(exchange(cookie, url.Values{"csrf": {r.look(cookie).CSRF}, "ask": {HashToken(ask.Value)}, "do": {do}}), ask)
+	ex := withAsk(exchange(cookie, url.Values{"csrf": {r.look(cookie).CSRF}, "ask": {HashToken(ask.Value)}, "do": {do}, "scopes": {AllScopes}}), ask)
 
 	out, err := r.req(r.h.AppConsent, ex, "")
 	if err != nil {
@@ -196,7 +196,7 @@ func TestConnectClaude(t *testing.T) {
 	}
 
 	page := html(t, out)
-	r.must("the consent page", page, "Connect Claude", "ada@example.com", "You go back to claude.ai next", ">Allow<", ">Cancel<", "It can’t remove a project")
+	r.must("the consent page", page, "Connect Claude", "ada@example.com", "You go back to claude.ai next", ">Allow<", ">Cancel<", "It can’t remove anything")
 
 	if strings.Contains(page, "We do not know") {
 		t.Error("claude.ai is said to be unknown")

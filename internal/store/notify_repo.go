@@ -66,8 +66,11 @@ type RuleMatch struct {
 	Position int
 	// Channels is as in AlertRule.
 	Channels []uint64
-	// Guest: the team's alerts were set up without an account.
+	// Guest: nobody has signed in to the team's account, or there is none. Its
+	// webhooks are sent apart from everybody else's.
 	Guest bool
+	// Agent: an agent opened the account and nobody has taken it over.
+	Agent bool
 }
 
 // Delivery is a row of alert_deliveries to insert.
@@ -107,6 +110,9 @@ const (
 	// DeliveryLeft is an email alert not sent because its address belongs to
 	// someone who has left the team.
 	DeliveryLeft = "left"
+	// DeliveryPaused is an alert that waited for a daily digest and was not
+	// sent: its alert or its channel was paused.
+	DeliveryPaused = "paused"
 )
 
 // The audit log's words for a seat given up and a seat taken away. The log
@@ -155,7 +161,7 @@ func (s *Store) CountAlertServices(ctx context.Context, teamID uint64, except ui
 	var n int
 
 	err := s.DB.QueryRowContext(ctx,
-		`SELECT COUNT(DISTINCT service_id) FROM alert_rules WHERE team_id = ? AND service_id <> ?`, teamID, except).Scan(&n)
+		`SELECT COUNT(DISTINCT service_id) FROM alert_rules WHERE team_id = ? AND service_id <> ? AND enabled = 1`, teamID, except).Scan(&n)
 
 	return n, err
 }
@@ -191,7 +197,8 @@ type beginner interface {
 func placeholders(n int) string { return strings.TrimSuffix(strings.Repeat("?, ", n), ", ") }
 
 // CreateAlertRules adds the rules of one team and one kind with one INSERT,
-// and returns those it added: a rule the team has is left as it is. limit is
+// and returns those it added: a rule the team has is left as it is, and one
+// that is paused starts again as given. limit is
 // the most services the team may have rules for, negative for no limit; past
 // it nothing is added and the error is an *AlertLimitError.
 //
@@ -221,9 +228,11 @@ func (s *Store) CreateAlertRules(ctx context.Context, rules []AlertRule, limit i
 		return nil, err
 	}
 
-	covered, have := map[uint32]bool{}, map[uint32]bool{}
+	// An alert that is paused uses none of the allowance, and adding it again
+	// starts it again.
+	covered, have, off := map[uint32]bool{}, map[uint32]bool{}, map[uint32]bool{}
 
-	rows, err := tx.QueryContext(ctx, `SELECT service_id, kind FROM alert_rules WHERE team_id = ?`, team)
+	rows, err := tx.QueryContext(ctx, `SELECT service_id, kind, enabled FROM alert_rules WHERE team_id = ?`, team)
 	if err != nil {
 		return nil, err
 	}
@@ -233,14 +242,19 @@ func (s *Store) CreateAlertRules(ctx context.Context, rules []AlertRule, limit i
 		var (
 			id uint32
 			k  string
+			on bool
 		)
 
-		if err := rows.Scan(&id, &k); err != nil {
+		if err := rows.Scan(&id, &k, &on); err != nil {
 			return nil, err
 		}
 
-		covered[id] = true
-		have[id] = have[id] || k == kind
+		if on {
+			covered[id] = true
+		}
+
+		have[id] = have[id] || k == kind && on
+		off[id] = off[id] || k == kind && !on
 	}
 
 	if err := rows.Err(); err != nil {
@@ -248,9 +262,9 @@ func (s *Store) CreateAlertRules(ctx context.Context, rules []AlertRule, limit i
 	}
 
 	var (
-		add    []AlertRule
-		adding int
-		args   []any
+		add, again []AlertRule
+		adding     int
+		args       []any
 	)
 
 	for _, r := range rules {
@@ -261,6 +275,13 @@ func (s *Store) CreateAlertRules(ctx context.Context, rules []AlertRule, limit i
 		if !have[r.ServiceID] {
 			add = append(add, r)
 			have[r.ServiceID] = true
+
+			if off[r.ServiceID] {
+				again = append(again, r)
+
+				continue
+			}
+
 			args = append(args, team, r.UserID, r.ServiceID, kind, r.MinSeverity, channelsArg(r.Channels), T(now))
 		}
 	}
@@ -273,10 +294,20 @@ func (s *Store) CreateAlertRules(ctx context.Context, rules []AlertRule, limit i
 		return nil, tx.Commit()
 	}
 
-	if _, err := tx.ExecContext(ctx,
-		`INSERT IGNORE INTO alert_rules (team_id, user_id, service_id, kind, min_severity, channel_ids, created_at) VALUES `+
-			strings.TrimSuffix(strings.Repeat(`(?, ?, ?, ?, ?, ?, ?),`, len(add)), `,`), args...); err != nil {
-		return nil, err
+	if n := len(add) - len(again); n > 0 {
+		if _, err := tx.ExecContext(ctx,
+			`INSERT IGNORE INTO alert_rules (team_id, user_id, service_id, kind, min_severity, channel_ids, created_at) VALUES `+
+				strings.TrimSuffix(strings.Repeat(`(?, ?, ?, ?, ?, ?, ?),`, n), `,`), args...); err != nil {
+			return nil, err
+		}
+	}
+
+	for _, r := range again {
+		if _, err := tx.ExecContext(ctx,
+			`UPDATE alert_rules SET enabled = 1, min_severity = ?, channel_ids = ? WHERE team_id = ? AND service_id = ? AND kind = ?`,
+			r.MinSeverity, channelsArg(r.Channels), team, r.ServiceID, kind); err != nil {
+			return nil, err
+		}
 	}
 
 	ids, err := ruleIDs(ctx, tx, team, kind, add)
@@ -289,6 +320,67 @@ func (s *Store) CreateAlertRules(ctx context.Context, rules []AlertRule, limit i
 	}
 
 	return add, tx.Commit()
+}
+
+// PauseAlertRules stops those of ids that are the team's alerts, or starts
+// them again, all or none. Starting takes allowance, counted under the lock
+// CreateAlertRules takes; past limit nothing changes and the error is an
+// *AlertLimitError.
+func (s *Store) PauseAlertRules(ctx context.Context, teamID uint64, ids []uint64, paused bool, limit int) error {
+	if len(ids) == 0 {
+		return nil
+	}
+
+	return s.inTx(ctx, func(tx *sql.Tx) error {
+		var locked uint64
+		if err := tx.QueryRowContext(ctx, `SELECT id FROM teams WHERE id = ? FOR UPDATE`, teamID).Scan(&locked); err != nil {
+			return err
+		}
+
+		in := placeholders(len(ids))
+
+		if !paused && limit >= 0 {
+			var before, after int
+
+			if err := tx.QueryRowContext(ctx,
+				`SELECT COUNT(DISTINCT IF(enabled = 1, service_id, NULL)), COUNT(DISTINCT IF(enabled = 1 OR id IN (`+in+`), service_id, NULL))
+				 FROM alert_rules WHERE team_id = ?`, append(anys(ids), teamID)...).Scan(&before, &after); err != nil {
+				return err
+			}
+
+			if after > before && after > limit {
+				return &AlertLimitError{Covered: before, Adding: after - before}
+			}
+		}
+
+		if _, err := tx.ExecContext(ctx, `UPDATE alert_rules SET enabled = ? WHERE team_id = ? AND id IN (`+in+`)`, teamAndIDs(teamID, ids, !paused)...); err != nil || !paused {
+			return err
+		}
+
+		_, err := tx.ExecContext(ctx, `UPDATE alert_deliveries SET status = ?, line = '', dedupe_key = `+freedKey+` WHERE status IN (?, ?) AND team_id = ? AND rule_id IN (`+in+`)`,
+			append([]any{DeliveryPaused, DeliveryDigest, DeliveryPending}, teamAndIDs(teamID, ids)...)...)
+
+		return err
+	})
+}
+
+// freedKey is the key of a row that was held and will not be sent, so that
+// what it was about can be told later.
+const freedKey = `SHA2(CONCAT('unsent:', id), 256)`
+
+// PauseAlertChannel stops sending to one of the team's channels, or starts
+// again.
+func (s *Store) PauseAlertChannel(ctx context.Context, teamID, id uint64, paused bool) error {
+	_, err := s.DB.ExecContext(ctx, `UPDATE alert_channels SET enabled = ? WHERE team_id = ? AND id = ?`, !paused, teamID, id)
+	if err != nil || !paused {
+		return err
+	}
+
+	// What waited, for its daily digest or to be sent, is not kept for later.
+	_, err = s.DB.ExecContext(ctx, `UPDATE alert_deliveries SET status = ?, line = '', dedupe_key = `+freedKey+` WHERE status IN (?, ?) AND team_id = ? AND channel_id = ?`,
+		DeliveryPaused, DeliveryDigest, DeliveryPending, teamID, id)
+
+	return err
 }
 
 // ruleIDs reads the IDs of the team's rules of a kind for the services of
@@ -404,6 +496,32 @@ func (s *Store) AlertChannels(ctx context.Context, teamID uint64) ([]AlertChanne
 
 		c.CreatedAt = created.Time
 		c.LastAt = last.Time
+		out = append(out, c)
+	}
+
+	return out, rows.Err()
+}
+
+// SealedChannels returns every channel of a team with its encrypted secret,
+// those that are paused too: whether an address is there already can be told
+// only from what is sealed.
+func (s *Store) SealedChannels(ctx context.Context, teamID uint64) ([]AlertChannel, error) {
+	rows, err := s.DB.QueryContext(ctx,
+		`SELECT id, team_id, kind, name, target, secret_enc, enabled FROM alert_channels WHERE team_id = ? ORDER BY id`, teamID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	var out []AlertChannel
+
+	for rows.Next() {
+		var c AlertChannel
+		if err := rows.Scan(&c.ID, &c.TeamID, &c.Kind, &c.Name, &c.Target, &c.SecretEnc, &c.Enabled); err != nil {
+			return nil, err
+		}
+
+		c.HasSecret = len(c.SecretEnc) > 0
 		out = append(out, c)
 	}
 
@@ -528,9 +646,9 @@ func (s *Store) TeamMatchingRules(ctx context.Context, teamID uint64, serviceID 
 func (s *Store) matchingRules(ctx context.Context, where string, serviceID uint32, kind string, severity uint8, more ...any) ([]RuleMatch, error) {
 	rows, err := s.DB.QueryContext(ctx,
 		`SELECT r.id, r.team_id, t.plan,
-		   (SELECT COUNT(DISTINCT o.service_id) FROM alert_rules o WHERE o.team_id = r.team_id AND o.id <=
-		     (SELECT MIN(f.id) FROM alert_rules f WHERE f.team_id = r.team_id AND f.service_id = r.service_id)),
-		   r.channel_ids, t.owner_id IS NULL
+		   (SELECT COUNT(DISTINCT o.service_id) FROM alert_rules o WHERE o.team_id = r.team_id AND o.enabled = 1 AND o.id <=
+		     (SELECT MIN(f.id) FROM alert_rules f WHERE f.team_id = r.team_id AND f.service_id = r.service_id AND f.enabled = 1)),
+		   r.channel_ids, t.owner_id IS NULL, EXISTS (SELECT 1 FROM agent_accounts a WHERE a.team_id = t.id AND a.claimed_at IS NULL)
 		 FROM alert_rules r JOIN teams t ON t.id = r.team_id
 		 WHERE r.service_id = ? AND r.enabled = 1 AND r.kind = ? AND r.min_severity <= ?`+where+`
 		 ORDER BY r.id`, append([]any{serviceID, kind, severity}, more...)...)
@@ -547,11 +665,12 @@ func (s *Store) matchingRules(ctx context.Context, where string, serviceID uint3
 			channels []byte
 		)
 
-		if err := rows.Scan(&m.RuleID, &m.TeamID, &m.Plan, &m.Position, &channels, &m.Guest); err != nil {
+		if err := rows.Scan(&m.RuleID, &m.TeamID, &m.Plan, &m.Position, &channels, &m.Guest, &m.Agent); err != nil {
 			return nil, err
 		}
 
 		m.Channels = channelIDs(channels)
+		m.Guest = m.Guest || m.Agent
 
 		out = append(out, m)
 	}
@@ -569,8 +688,8 @@ func (s *Store) LastSaid(ctx context.Context, teamID, channelID, incidentID, bef
 	err := s.DB.QueryRowContext(ctx,
 		`SELECT subject FROM alert_deliveries
 		  WHERE team_id = ? AND channel_id = ? AND incident_id = ? AND event IN ('opened', 'updated', 'resolved', 'ongoing')
-		    AND (status <> ? OR created_at >= ?) AND (? = 0 OR id < ?)
-		  ORDER BY id DESC LIMIT 1`, teamID, channelID, incidentID, DeliveryPending, T(abandoned), before, before).Scan(&subject)
+		    AND status <> ? AND (status <> ? OR created_at >= ?) AND (? = 0 OR id < ?)
+		  ORDER BY id DESC LIMIT 1`, teamID, channelID, incidentID, DeliveryPaused, DeliveryPending, T(abandoned), before, before).Scan(&subject)
 	if errors.Is(err, sql.ErrNoRows) {
 		return "", nil
 	}
@@ -598,8 +717,8 @@ func (s *Store) LastSaidAll(ctx context.Context, incidentID uint64, to []TeamCha
 		rows, err := s.DB.QueryContext(ctx,
 			`SELECT channel_id, subject FROM alert_deliveries
 			  WHERE (team_id, channel_id) IN (`+strings.TrimSuffix(strings.Repeat("(?,?),", len(part)), ",")+`)
-			    AND incident_id = ? AND event IN ('opened', 'updated', 'resolved', 'ongoing') AND (status <> ? OR created_at >= ?)
-			  ORDER BY id DESC`, append(args, incidentID, DeliveryPending, T(abandoned))...)
+			    AND incident_id = ? AND event IN ('opened', 'updated', 'resolved', 'ongoing') AND status <> ? AND (status <> ? OR created_at >= ?)
+			  ORDER BY id DESC`, append(args, incidentID, DeliveryPaused, DeliveryPending, T(abandoned))...)
 		if err != nil {
 			return out, err
 		}
@@ -693,9 +812,9 @@ func (s *Store) FreeSuperseded(ctx context.Context, key string, stale time.Time)
 	res, err := s.DB.ExecContext(ctx,
 		`UPDATE alert_deliveries d JOIN alert_deliveries n ON n.team_id = d.team_id AND n.channel_id = d.channel_id
 		    AND n.incident_id = d.incident_id AND n.id > d.id AND n.event IN ('opened', 'updated', 'resolved', 'ongoing')
-		    AND n.status NOT IN (?, ?, ?) AND (n.status <> ? OR n.created_at >= ?)
+		    AND n.status NOT IN (?, ?, ?, ?) AND (n.status <> ? OR n.created_at >= ?)
 		    SET d.dedupe_key = SHA2(CONCAT(d.dedupe_key, '/', d.id), 256)
-		  WHERE d.dedupe_key = ?`, DeliveryFailed, DeliveryCapped, DeliveryLeft, DeliveryPending, T(stale), key)
+		  WHERE d.dedupe_key = ?`, DeliveryFailed, DeliveryCapped, DeliveryLeft, DeliveryPaused, DeliveryPending, T(stale), key)
 	if err != nil {
 		return false, err
 	}
@@ -725,6 +844,48 @@ func (s *Store) RetakeDelivery(ctx context.Context, key string, stale, now time.
 	return uint64(id), true, err
 }
 
+// PausedDelivery is system: whether a pause took a delivery before it was sent.
+func (s *Store) PausedDelivery(ctx context.Context, id uint64) (bool, error) {
+	return found(s.DB.QueryRowContext(ctx, `SELECT 1 FROM alert_deliveries WHERE id = ? AND status = ?`, id, DeliveryPaused).Scan(new(int)))
+}
+
+// NotDue is system: the alerts and places that are owed nothing of a change of
+// an incident made at a time: those set up after it, and the channels that have
+// a delivery about the incident from since.
+func (s *Store) NotDue(ctx context.Context, incidentID uint64, since time.Time) (rules, channels []uint64, err error) {
+	// Times are stored no finer than this.
+	since = since.Truncate(time.Second)
+
+	rows, err := s.DB.QueryContext(ctx,
+		`SELECT 1, id FROM alert_rules WHERE created_at > ?
+		 UNION ALL SELECT 0, id FROM alert_channels WHERE created_at > ?
+		 UNION ALL SELECT 0, channel_id FROM alert_deliveries WHERE incident_id = ? AND created_at >= ?`,
+		T(since), T(since), incidentID, T(since))
+	if err != nil {
+		return nil, nil, err
+	}
+	defer rows.Close()
+
+	for rows.Next() {
+		var (
+			rule bool
+			id   uint64
+		)
+
+		if err := rows.Scan(&rule, &id); err != nil {
+			return nil, nil, err
+		}
+
+		if rule {
+			rules = append(rules, id)
+		} else {
+			channels = append(channels, id)
+		}
+	}
+
+	return rules, channels, rows.Err()
+}
+
 // ToldOfIncident lists the team's channels whose last word of an incident is
 // that it is open: an alert that arrived, is being sent, or waits for the
 // daily email. A channel that was told that it is over, or that no alert
@@ -732,9 +893,9 @@ func (s *Store) RetakeDelivery(ctx context.Context, key string, stale, now time.
 func (s *Store) ToldOfIncident(ctx context.Context, teamID, incidentID uint64, abandoned time.Time) ([]uint64, error) {
 	rows, err := s.DB.QueryContext(ctx,
 		`SELECT channel_id, event FROM alert_deliveries
-		  WHERE team_id = ? AND incident_id = ? AND event IN ('opened', 'updated', 'resolved', 'ongoing') AND status NOT IN (?, ?, ?)
+		  WHERE team_id = ? AND incident_id = ? AND event IN ('opened', 'updated', 'resolved', 'ongoing') AND status NOT IN (?, ?, ?, ?)
 		    AND (status <> ? OR created_at >= ?)
-		  ORDER BY id DESC`, teamID, incidentID, DeliveryFailed, DeliveryCapped, DeliveryLeft, DeliveryPending, T(abandoned))
+		  ORDER BY id DESC`, teamID, incidentID, DeliveryFailed, DeliveryCapped, DeliveryLeft, DeliveryPaused, DeliveryPending, T(abandoned))
 	if err != nil {
 		return nil, err
 	}
@@ -859,7 +1020,7 @@ func (s *Store) HoldForDigest(ctx context.Context, id uint64, line string) error
 	}
 
 	_, err := s.DB.ExecContext(ctx,
-		`UPDATE alert_deliveries SET status = ?, line = ?, error = '' WHERE id = ?`, DeliveryDigest, line, id)
+		`UPDATE alert_deliveries SET status = ?, line = ?, error = '' WHERE id = ? AND status <> ?`, DeliveryDigest, line, id, DeliveryPaused)
 
 	return err
 }
@@ -871,6 +1032,7 @@ func (s *Store) DigestDue(ctx context.Context, until time.Time) ([]DigestItem, e
 		`SELECT d.id, d.team_id, d.channel_id, t.plan, c.target, `+formerMember+`, d.line, d.created_at
 		 FROM alert_deliveries d JOIN alert_channels c ON c.id = d.channel_id JOIN teams t ON t.id = d.team_id
 		 WHERE d.status = ? AND d.created_at < ? AND c.kind = 'email' AND c.enabled = 1
+		   AND NOT EXISTS (SELECT 1 FROM alert_rules r WHERE r.id = d.rule_id AND r.team_id = d.team_id AND r.enabled = 0)
 		 ORDER BY d.channel_id, d.created_at, d.id LIMIT 5000`, DeliveryDigest, T(until))
 	if err != nil {
 		return nil, err
@@ -936,7 +1098,8 @@ func (s *Store) WeeklyEmailsSince(ctx context.Context, since time.Time) (int, er
 // since a time: each email alert sent on its own, each alert digest (one per
 // channel and send), each weekly email, each email to an owner, each one
 // about what visitors wrote to us, each one that an operator wrote, each one
-// about the sponsor's sign and each one about open appointments.
+// about the sponsor's sign, each one about open appointments and each one that
+// tells the operator what waits.
 func (s *Store) AlertEmailsSince(ctx context.Context, since time.Time) (int, error) {
 	var n int
 
@@ -951,8 +1114,10 @@ func (s *Store) AlertEmailsSince(ctx context.Context, since time.Time) (int, err
 		   (SELECT COUNT(*) FROM issue_mails WHERE sent_at >= ?) +
 		   (SELECT COUNT(*) FROM written_mails WHERE sent_at >= ?) +
 		   (SELECT COUNT(*) FROM sponsor_mails WHERE taken_at >= ?) +
-		   (SELECT COUNT(DISTINCT user_id, sent_at) FROM human_deliveries WHERE sent_at >= ?)`,
-		DeliverySent, T(since), DeliveryDigested, T(since), T(since), T(since), T(since), T(since), T(since), T(since)).Scan(&n)
+		   (SELECT COUNT(DISTINCT user_id, sent_at) FROM human_deliveries WHERE sent_at >= ?) +
+		   (SELECT COALESCE(SUM(n), 0) FROM operator_mails WHERE sent_at >= ?)`,
+		DeliverySent, T(since), DeliveryDigested, T(since), T(since), T(since), T(since), T(since), T(since), T(since),
+		T(since)).Scan(&n)
 
 	return n, err
 }

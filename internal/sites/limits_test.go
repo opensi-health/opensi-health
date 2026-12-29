@@ -79,7 +79,7 @@ func TestAVisitorHasTwentyAsksAnHour(t *testing.T) {
 	before := len(r.net.Asked())
 	r.wants(r.submit(r.shop(100, true)), LimitHour)
 
-	if got, limited := r.Again(bg, "shop1-example.com", "is", visitor); !limited || got.Outcome != LimitHour {
+	if got := r.Again(bg, "shop1-example.com", "is", visitor); got.Outcome != LimitHour || r.Look("shop1-example.com").Outcome != DoesntFit {
 		t.Errorf("a question is not counted: %+v", got)
 	}
 
@@ -326,34 +326,21 @@ func TestALimitIsTheVisitorsOwn(t *testing.T) {
 	r.wants(r.submit("shop11-example.com", other), Started)
 }
 
-// Asking for a look takes a place of the day, as a name that is held does.
-func TestAskingForALookTakesAPlace(t *testing.T) {
+// Held names and second looks, against the places of a day.
+func TestAHeldNameTakesAPlace(t *testing.T) {
 	r := newRig(t)
 
-	for i := range VisitorDay + 1 {
-		r.wants(r.submit(r.shop(i, false)), DoesntFit)
-	}
-
 	for i := range VisitorDay {
-		if got, limited := r.Again(bg, fmt.Sprintf("shop%d-example.com", i), "is", visitor); limited || got.Outcome != Held {
-			t.Fatalf("%d: %+v", i, got)
-		}
+		r.wants(r.submit(r.shop(i, false)), DoesntFit)
+		r.wants(r.Again(bg, fmt.Sprintf("shop%d-example.com", i), "is", visitor), Checking)
+		r.drain()
+		r.wants(r.submit(fmt.Sprintf("groq-recipes%d.com", i)), Held)
 	}
 
-	last := fmt.Sprintf("shop%d-example.com", VisitorDay)
-	if got, limited := r.Again(bg, last, "is", visitor); !limited || got.Outcome != LimitDay {
-		t.Errorf("one more was taken: %+v", got)
-	}
-
-	r.wants(r.submit(r.shop(50, true)), LimitDay)
-
-	if len(r.repo.Reviews) != VisitorDay {
-		t.Errorf("%d are on the list", len(r.repo.Reviews))
-	}
-
-	if got, limited := r.Again(bg, last, "is", other); limited || got.Outcome != Held {
-		t.Errorf("another visitor is held up: %+v", got)
-	}
+	r.pass(time.Hour)
+	r.wants(r.submit("groq-dinners.com"), LimitDay)
+	r.wants(r.Again(bg, "shop0-example.com", "is", visitor), NoResult)
+	r.wants(r.submit("groq-dinners.com", other), Held)
 }
 
 // Under an ending that hands out names to anyone, each name is a site of its

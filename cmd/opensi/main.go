@@ -549,6 +549,8 @@ func serve() {
 	app.UseMiddleware(health.Middleware(now))
 	harden(app, s, site, tracker, acct.takesLogos)
 	acct.wire(app, s, acctDeps, st, holder, guard, site, eng, now, uplink)
+	// Known only once there is a dispatcher to prove a place with.
+	site.AgentSignup = acct.agentSignup()
 	// A simulated run asks nobody outside, so there the page needs a made-up provider.
 	standIn := ""
 	if s.simulate {

@@ -62,10 +62,24 @@ func (s *Service) AddedMark(r Result) string {
 		return ""
 	}
 
+	// One of a name that was held only finds it again: the page it may get is
+	// its owner's to make.
+	kind := markAdded
+	if r.Outcome == Held {
+		kind = markHeld
+	}
+
 	at := strconv.FormatInt(r.At.Unix(), 10)
 
-	return r.Host + "|" + at + "|" + s.mark("site-added", r.Host, at)
+	return r.Host + "|" + at + "|" + s.mark(kind, r.Host, at)
 }
+
+// The kinds of marks of what a browser sent in.
+const (
+	markAdded = "site-added"
+	markHeld  = "site-held"
+	markMoved = "site-moved" // and the name its answer stands under
+)
 
 // Passed gives a mark on to the name a site got its page under, when its home
 // page turned out to live there. A page that was there before stays with who
@@ -86,13 +100,52 @@ func (s *Service) Passed(marks []string, from, to string) string {
 
 	sent := strconv.FormatInt(at.Unix(), 10)
 
-	return to + "|" + sent + "|" + s.mark("site-added", to, sent)
+	return to + "|" + sent + "|" + s.mark(markAdded, to, sent)
+}
+
+// Moved is what a browser that sent in a host keeps where the answer stands
+// under another name: a mark that finds that name, and one that leads there
+// from the host. It is nil for any other browser.
+func (s *Service) Moved(marks []string, from, to string) []string {
+	for _, m := range marks {
+		for _, kind := range []string{markAdded, markHeld} {
+			h, at, ok := s.readMark(m, kind)
+			if !ok || h != from || from == to {
+				continue
+			}
+
+			sent := strconv.FormatInt(at.Unix(), 10)
+
+			return []string{
+				to + "|" + sent + "|" + s.mark(markHeld, to, sent),
+				from + "|" + to + "|" + sent + "|" + s.mark(markMoved, from, to, sent),
+			}
+		}
+	}
+
+	return nil
+}
+
+// MovedTo is the name a browser with these marks was led to from a host, or "".
+func (s *Service) MovedTo(marks []string, from string) string {
+	for _, m := range marks {
+		p := strings.Split(m, "|")
+		if s.o.Secret == "" || len(p) != 4 || p[0] != from || !hmac.Equal([]byte(p[3]), []byte(s.mark(markMoved, p[0], p[1], p[2]))) {
+			continue
+		}
+
+		if n, err := strconv.ParseInt(p[2], 10, 64); err == nil && s.now().Sub(time.Unix(n, 0)) < AddedFor {
+			return p[1]
+		}
+	}
+
+	return ""
 }
 
 // addedAt is when a browser with these marks sent in a host.
 func (s *Service) addedAt(marks []string, host string) (time.Time, bool) {
 	for _, m := range marks {
-		if h, at, ok := s.readMark(m); ok && h == host {
+		if h, at, ok := s.readMark(m, markAdded); ok && h == host {
 			return at, true
 		}
 	}
@@ -102,9 +155,9 @@ func (s *Service) addedAt(marks []string, host string) (time.Time, bool) {
 
 // readMark is the host of a mark of adding that still counts, and when it was
 // sent in.
-func (s *Service) readMark(m string) (host string, at time.Time, ok bool) {
+func (s *Service) readMark(m, kind string) (host string, at time.Time, ok bool) {
 	p := strings.Split(m, "|")
-	if s.o.Secret == "" || len(p) != 3 || !hmac.Equal([]byte(p[2]), []byte(s.mark("site-added", p[0], p[1]))) {
+	if s.o.Secret == "" || len(p) != 3 || !hmac.Equal([]byte(p[2]), []byte(s.mark(kind, p[0], p[1]))) {
 		return "", time.Time{}, false
 	}
 
@@ -140,7 +193,7 @@ func (s *Service) Yours(marks []string) []string {
 	var list []added
 
 	for _, m := range marks {
-		if host, at, ok := s.readMark(m); ok {
+		if host, at, ok := s.readMark(m, markAdded); ok {
 			list = append(list, added{host, at})
 		}
 	}
@@ -362,10 +415,7 @@ func (s *Service) Name(host, raw string) (string, NameProblem) {
 		case unicode.IsLetter(r):
 			letter = true
 
-			// Letters that pass for Latin ones, and Latin ones drawn otherwise.
-			if unicode.In(r, unicode.Cyrillic, unicode.Greek, unicode.Armenian, unicode.Cherokee, unicode.Coptic, unicode.Lisu) ||
-				unicode.Is(unicode.Latin, r) && r > 0x17F && norm.NFD.String(string(r))[0] >= utf8.RuneSelf ||
-				r >= 0x2100 && r <= 0x214F || r >= 0x1D400 && r <= 0x1D7FF {
+			if drawnLatin(r) {
 				return "", NameSigns
 			}
 		case unicode.IsMark(r), unicode.IsDigit(r) && r < 0x80, strings.ContainsRune(" .-'’&+!", r):
@@ -399,6 +449,14 @@ func (s *Service) Name(host, raw string) (string, NameProblem) {
 	}
 
 	return name, NameFine
+}
+
+// drawnLatin reports whether a letter passes for a Latin one, or is a Latin one
+// drawn otherwise.
+func drawnLatin(r rune) bool {
+	return unicode.In(r, unicode.Cyrillic, unicode.Greek, unicode.Armenian, unicode.Cherokee, unicode.Coptic, unicode.Lisu) ||
+		unicode.Is(unicode.Latin, r) && r > 0x17F && norm.NFD.String(string(r))[0] >= utf8.RuneSelf ||
+		r >= 0x2100 && r <= 0x214F || r >= 0x1D400 && r <= 0x1D7FF
 }
 
 // plain are the Latin letters that no decomposition leads back to a to z.
@@ -494,8 +552,8 @@ func (s *Service) Say(ctx context.Context, host, name string, picked []string) (
 }
 
 // OwnerAdds starts a site for its owner, who has shown that it is theirs and
-// says which services it uses. That settles what we could not read in its page.
-// A host name that has to be looked at first still waits for a person.
+// says which services it uses. That settles what we could not read in its page,
+// and a name that was held for its owner. Some names still wait for a person.
 func (s *Service) OwnerAdds(ctx context.Context, host, name string, picked []string, who Visitor) Result {
 	list := s.uses(picked)
 	if len(list) == 0 {
@@ -510,7 +568,8 @@ func (s *Service) OwnerAdds(ctx context.Context, host, name string, picked []str
 	open := asked != nil && asked.ClosedAt.IsZero()
 	waits := s.reviews[reviewKey{host, store.ReviewHeld}] != nil
 
-	if r := s.results[host]; r.Outcome == DoesntFit {
+	switch s.results[host].Outcome {
+	case DoesntFit, Held, Lapsed:
 		delete(s.results, host)
 	}
 	s.mu.Unlock()

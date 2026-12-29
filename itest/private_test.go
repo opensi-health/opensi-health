@@ -371,7 +371,7 @@ func connected(t *testing.T, s *store.Store, email string, team uint64, name, ho
 
 	token := secret()
 
-	if _, err := s.CreateAppGrant(ctx, store.AppGrant{UserID: user.ID, TeamID: team, Client: account.HashToken(name), Name: name, Host: host},
+	if _, err := s.CreateAppGrant(ctx, store.AppGrant{UserID: user.ID, TeamID: team, Client: account.HashToken(name), Name: name, Host: host, Scope: account.AllScopes},
 		store.AppToken{Hash: account.HashToken(token), Kind: store.AppAccess, ExpiresAt: now.Add(time.Hour)}, 20, now); err != nil {
 		t.Fatal(err)
 	}
@@ -630,7 +630,7 @@ func (p *proc) tool(token, name string, args map[string]any) (int, http.Header, 
 }
 
 // ownTools are the tools that need a sign-in.
-var ownTools = []string{"watch", "my_services", "stop_watching", "send_test_alert"}
+var ownTools = []string{"watch", "my_services", "stop_watching", "send_test_alert", "alert_me", "add_alert_place", "my_alerts"}
 
 // sweepMCP calls every tool of the MCP server, with nothing and with the mark
 // as each argument.

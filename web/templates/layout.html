@@ -113,7 +113,8 @@
 {{if .HasSponsors}}{{template "sidenav" dict "Href" "/admin/sponsors" "Label" "Sponsors" "Icon" "grid" "On" (eq $s "admin-sponsors")}}
 {{end}}<div class="grp">System</div>
 {{template "sidenav" dict "Href" "/admin/spend" "Label" "Spend" "Icon" "coin" "On" (eq $s "admin-spend")}}
-{{template "sidenav" dict "Href" "/admin/config" "Label" "Config" "Icon" "sliders" "On" (eq $s "admin-config")}}
+{{if .AgentSignup}}{{template "sidenav" dict "Href" "/admin/agents" "Label" "Agents" "Icon" "key" "On" (eq $s "admin-agents")}}
+{{end}}{{template "sidenav" dict "Href" "/admin/config" "Label" "Config" "Icon" "sliders" "On" (eq $s "admin-config")}}
 {{template "sidenav" dict "Href" "/admin/audit" "Label" "Audit log" "Icon" "shield" "On" (eq $s "admin-audit")}}
 </nav>
 {{else}}<div class="ws"><span class="av" aria-hidden="true">{{initial .Viewer.Team}}</span><span class="t" title="{{.Viewer.Team}}"><b>{{.Viewer.Team}}</b><small>{{.Viewer.Plan}} plan</small></span></div>

@@ -39,7 +39,7 @@ var Allowed = []string{
 	"Connect your AI", "Or ask the AI you use", "another AI app", "open Settings, then AI, then MCP Servers",
 	"We watch the AI services your app depends on.",
 	// Adding an app.
-	"Is it an AI app?", "Public pages are for AI apps and what they run on.", "It is not an AI app",
+	"Is it an AI app?", "We found no AI app at", "Public pages are for AI apps and what they run on.", "It is not an AI app",
 }
 
 var banned = []*regexp.Regexp{

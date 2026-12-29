@@ -7,14 +7,10 @@
 #           service (`domains:`), and its site is answered with the service's
 #           own page.
 # names:    names people know, beside the names of the catalog's services. A
-#           site whose name looks like one of them is looked at by hand before
-#           it gets a page.
-# common:   names of services that are also everyday words. Such a name counts
-#           only as a whole label: "notion.example" does, "notional.example"
-#           does not. One that is under names: too also counts between hyphens:
-#           "notion-login.example" does.
-# ordinary: everyday words that hold a name or are a letter away from one.
-#           They are read as ordinary words.
+#           site with a name close to one of them may wait before it gets a
+#           page.
+# common:   names of services that are also everyday words.
+# ordinary: everyday words, read as ordinary words.
 
 names:
   - chatgpt

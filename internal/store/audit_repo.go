@@ -62,8 +62,10 @@ const (
 
 	// Where a cursor row sits in the order. The team form cannot find another
 	// team's row.
-	// Who the actors of one page are: at most a page of IDs.
+	// Who the actors of one page are: at most a page of IDs. What an agent did
+	// before a person took its account over keeps the agent's name.
 	auditActorsSQL     = `SELECT id, name, email FROM users WHERE id IN `
+	auditAgentsSQL     = `SELECT user_id, CONCAT('Agent “', agent, '”'), '' FROM agent_accounts WHERE user_id IN `
 	auditCursorSQL     = `SELECT at FROM audit_log WHERE id = ?`
 	auditCursorTeamSQL = `SELECT at FROM audit_log WHERE id = ? AND team_id = ?`
 
@@ -268,7 +270,7 @@ func (s *Store) auditPage(ctx context.Context, where []string, args []any, limit
 }
 
 // nameActors fills ActorName and ActorEmail for the rows of one page with one
-// statement, each user once.
+// statement, each user once, and one more where an agent is among them.
 func (s *Store) nameActors(ctx context.Context, page []AuditRow) error {
 	var ids []uint64
 
@@ -289,15 +291,44 @@ func (s *Store) nameActors(ctx context.Context, page []AuditRow) error {
 		args[i] = id
 	}
 
-	rows, err := s.DB.QueryContext(ctx, auditActorsSQL+`(?`+strings.Repeat(`, ?`, len(ids)-1)+`)`, args...)
+	people := map[uint64]person{}
+	if err := s.addActors(ctx, people, auditActorsSQL, args); err != nil {
+		return err
+	}
+
+	// An agent's own row says nothing of it, and is gone once a person has
+	// taken its account over.
+	args = args[:0]
+
+	for _, id := range ids {
+		if p, ok := people[id]; !ok || strings.HasSuffix(p.email, "@"+AgentEmailDomain) {
+			args = append(args, id)
+		}
+	}
+
+	if len(args) > 0 {
+		if err := s.addActors(ctx, people, auditAgentsSQL, args); err != nil {
+			return err
+		}
+	}
+
+	for i := range page {
+		p := people[page[i].ActorUserID]
+		page[i].ActorName, page[i].ActorEmail = p.name, p.email
+	}
+
+	return nil
+}
+
+type person struct{ name, email string }
+
+// addActors reads who the people with these IDs are, with one statement.
+func (s *Store) addActors(ctx context.Context, into map[uint64]person, q string, ids []any) error {
+	rows, err := s.DB.QueryContext(ctx, q+`(?`+strings.Repeat(`, ?`, len(ids)-1)+`)`, ids...)
 	if err != nil {
 		return err
 	}
 	defer rows.Close()
-
-	type person struct{ name, email string }
-
-	people := map[uint64]person{}
 
 	for rows.Next() {
 		var (
@@ -309,12 +340,7 @@ func (s *Store) nameActors(ctx context.Context, page []AuditRow) error {
 			return err
 		}
 
-		people[id] = p
-	}
-
-	for i := range page {
-		p := people[page[i].ActorUserID]
-		page[i].ActorName, page[i].ActorEmail = p.name, p.email
+		into[id] = p
 	}
 
 	return rows.Err()

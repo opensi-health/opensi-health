@@ -47,6 +47,10 @@ const (
 	ActServiceResume = "service.resume"
 	ActServiceDelete = "service.delete"
 	ActAppConnect    = "app.connect"
+	ActAgentOpen     = "agent.open"
+	ActAgentClaim    = "agent.claim"
+	ActAgentEnd      = "agent.end"    // a person removed an account they took over
+	ActAgentRemove   = "admin.agents" // an operator removed accounts nobody took over
 	ActAppDisconnect = "app.disconnect"
 	ActProbeDelete   = "probe.delete"
 	ActAlertAdd      = "alert.add"
@@ -54,6 +58,10 @@ const (
 	ActAlertSeverity = "alert.severity"
 	ActAlertChannels = "alert.channels"
 	ActAlertRestore  = "alert.restore"
+	ActAlertPause    = "alert.pause"
+	ActAlertResume   = "alert.resume"
+	ActChannelPause  = "channel.pause"
+	ActChannelResume = "channel.resume"
 	ActAlertRetry    = "alert.retry"
 	ActChannelAdd    = "channel.add"
 	ActChannelRename = "channel.rename"
@@ -199,6 +207,8 @@ type Detail struct {
 	To       string `json:"to,omitempty"`
 	Plan     string `json:"plan,omitempty"`
 	Provider string `json:"provider,omitempty"`
+	// App is the connected app that did it for the person.
+	App string `json:"app,omitempty"`
 }
 
 // Entry is one thing that happened. TeamID 0 is no team; Actor 0 is the
@@ -541,6 +551,7 @@ func (h *Handlers) auditRules(ctx context.Context, s *Session, action string, ru
 
 	names, _ := h.serviceNames()
 	entries := make([]Entry, len(rules))
+	d.App = s.App
 
 	for i, r := range rules {
 		d.Name = ruleName(names, r)
@@ -566,7 +577,7 @@ func (h *Handlers) audit(ctx context.Context, s *Session, action, targetType str
 
 	e := Entry{
 		TeamID: s.TeamID, Actor: s.UserID, Action: action, Outcome: outcome,
-		Detail: Detail{Name: name, Reason: reason},
+		Detail: Detail{Name: name, Reason: reason, App: s.App},
 	}
 
 	// A target is named when something was done to it, and when the request
@@ -848,6 +859,15 @@ func whoFor(r store.AuditRow, viewer uint64) string {
 	return who(r)
 }
 
+// through names the app that did it for somebody, after who that is.
+func through(r store.AuditRow) string {
+	if app := parseDetail(r.Detail).App; app != "" {
+		return ", through " + app
+	}
+
+	return ""
+}
+
 func outcomeLabel(outcome string) (label, pill string) {
 	switch outcome {
 	case OutcomeOK:
@@ -888,12 +908,20 @@ var wordings = map[string]wording{
 	ActServicePause:   {"", "Paused a service of your own", "Tried to pause a service of your own"},
 	ActServiceResume:  {"", "Resumed a service of your own", "Tried to resume a service of your own"},
 	ActServiceDelete:  {"", "Removed a service of your own", "Tried to remove a service of your own"},
+	ActAgentOpen:      {"", "Opened this account", "Tried to open an account"},
+	ActAgentEnd:       {"Removed the account “%s”", "Removed an account", "Tried to remove an account an agent had opened"},
+	ActAgentRemove:    {"Removed accounts that agents opened: %s", "Removed accounts that agents opened", "Tried to remove accounts that agents opened"},
+	ActAgentClaim:     {"Took over the account that %s opened", "Took over this account", "Tried to take over an account"},
 	ActAppConnect:     {"Connected %s", "Connected an app", "Tried to connect an app"},
 	ActAppDisconnect:  {"", "Disconnected an app", "Tried to disconnect an app"},
 	ActAlertAdd:       {"Added an alert for %s", "Added an alert", "Tried to add an alert"},
 	ActAlertDelete:    {"Removed the alert for %s", "Removed an alert", "Tried to remove an alert"},
 	ActAlertSeverity:  {"", "Changed when an alert is sent", "Tried to change when an alert is sent"},
 	ActAlertChannels:  {"", "Changed where an alert goes", "Tried to change where an alert goes"},
+	ActAlertPause:     {"Paused the alert for %s", "Paused an alert", "Tried to pause an alert"},
+	ActAlertResume:    {"Resumed the alert for %s", "Resumed an alert", "Tried to resume an alert"},
+	ActChannelPause:   {"Paused the channel %s", "Paused a channel", "Tried to pause a channel"},
+	ActChannelResume:  {"Resumed the channel %s", "Resumed a channel", "Tried to resume a channel"},
 	ActAlertRestore:   {"Put back the alert for %s", "Put back an alert", "Tried to put back an alert"},
 	ActAlertRetry:     {"", "Sent an alert again", "Tried to send an alert again"},
 	ActChannelRename:  {"Renamed the channel %s", "Renamed a channel", "Tried to rename a channel"},
@@ -1107,9 +1135,9 @@ func describe(r store.AuditRow) string {
 		name := "“" + d.Name + "”"
 
 		switch r.Action {
-		case ActAlertAdd, ActAlertDelete, ActAlertRestore:
+		case ActAlertAdd, ActAlertDelete, ActAlertRestore, ActAlertPause, ActAlertResume:
 			name = alertOf(d.Name)
-		case ActChannelAdd, ActChannelDelete, ActChannelRestore, ActChannelRename:
+		case ActChannelAdd, ActChannelDelete, ActChannelRestore, ActChannelRename, ActChannelPause, ActChannelResume:
 			name = channelOf(d.Name)
 		}
 
@@ -1147,7 +1175,7 @@ func (h *Handlers) activity(ctx *gofr.Context, s *Session, data map[string]any, 
 	views := make([]activityView, 0, len(rows))
 
 	for _, r := range rows {
-		v := activityView{When: s.When(r.At), Who: whoFor(r, s.UserID), What: describe(r)}
+		v := activityView{When: s.When(r.At), Who: whoFor(r, s.UserID) + through(r), What: describe(r)}
 		v.Outcome, v.Pill = outcomeLabel(r.Outcome)
 		views = append(views, v)
 	}
@@ -1217,7 +1245,7 @@ type auditChoice struct {
 var auditGroups = [][2]string{
 	{"", "Everything"}, {"signin", "Signing in"}, {"password.", "Passwords"}, {"passkey.", "Passkeys"}, {"github.", "Sign-in with GitHub"},
 	{"alert.", "Alerts"}, {"channel.", "Channels"}, {"service.", "My services"}, {"probe.", "Checks of their own calls"}, {"apikey.", "API keys"},
-	{"app.", "Connected apps"}, {"team.", "Teams"}, {"billing.", "Plans"}, {"owner.", "Owners of a service"}, {"account.", "Deleted accounts"},
+	{"app.", "Connected apps"}, {"agent.", "Accounts opened by agents"}, {"team.", "Teams"}, {"billing.", "Plans"}, {"owner.", "Owners of a service"}, {"account.", "Deleted accounts"},
 	{"notice.", "Notices that did not go out"}, {"csrf.", "Forms that were refused"}, {"admin.", "What admins did"},
 }
 

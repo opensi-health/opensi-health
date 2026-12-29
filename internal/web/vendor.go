@@ -29,7 +29,7 @@ type vendorView struct {
 	Quote string
 
 	Updates []vendorUpdate // newest first
-	Read    string         // when we last read it
+	Read    string         // whose word it is, and when we read it: readLine
 
 	// Ours says what our own timeline is, where it is folded under the
 	// vendor's: every line of it is a reading of the vendor's page.
@@ -69,7 +69,7 @@ func (w *Web) vendorOf(s *engine.Snapshot, inc *incident.Incident) *vendorView {
 
 	out := &vendorView{
 		Owner: owner, URL: r.URL, Host: strings.TrimPrefix(hostOf(r.URL), "www."),
-		Times: vendorTimes(inc, r, owner), Read: r.ReadAt.UTC().Format(stampLayout),
+		Times: vendorTimes(inc, r, owner), Read: readLine(r),
 	}
 
 	// The vendor's sentence, where the times said are the ones it states, and
@@ -107,6 +107,24 @@ func (w *Web) vendorOf(s *engine.Snapshot, inc *incident.Incident) *vendorView {
 	}
 
 	return out
+}
+
+// readLine says when we read a record. After a restart the time held is an
+// older one until the page is read again. It is then not called the last. It
+// is left out while the incident is open, as it would look like old news.
+func readLine(r *vendor.Incident) string {
+	const from = "Read from the official status page"
+
+	at := r.ReadAt.UTC().Format(stampLayout)
+
+	switch {
+	case r.ReadSinceStart():
+		return from + ", last on " + at
+	case r.Open():
+		return from
+	}
+
+	return from + " on " + at
 }
 
 // ourTotal is the duration that our own timeline gives for a closed incident,

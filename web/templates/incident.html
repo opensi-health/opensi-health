@@ -60,7 +60,7 @@
 {{range .Paras}}<p>{{template "vendor-quote" .}}</p>{{end}}
 </li>{{end}}
 </ol>
-<p class="small">{{if .URL}}<a href="{{.URL}}" rel="noopener nofollow">See this incident on {{.Host}}</a> · {{end}}Read from the official status page, last on {{.Read}}</p>
+<p class="small">{{if .URL}}<a href="{{.URL}}" rel="noopener nofollow">See this incident on {{.Host}}</a> · {{end}}{{.Read}}</p>
 </div>
 </section>
 {{end}}

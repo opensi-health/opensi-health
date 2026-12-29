@@ -364,10 +364,12 @@ func (s *Store) SilenceGuest(ctx context.Context, teamID, channelID uint64) erro
 	return s.StopGuest(ctx, channelID)
 }
 
-// StopGuest stops a guest's channel.
+// StopGuest stops a guest's channel, or one of an account that an agent
+// opened and nobody has taken over.
 func (s *Store) StopGuest(ctx context.Context, channelID uint64) error {
 	_, err := s.DB.ExecContext(ctx,
-		`UPDATE alert_channels c JOIN guest_links g ON g.team_id = c.team_id SET c.enabled = 0 WHERE c.id = ?`, channelID)
+		`UPDATE alert_channels c SET c.enabled = 0 WHERE c.id = ? AND (EXISTS (SELECT 1 FROM guest_links g WHERE g.team_id = c.team_id) OR
+		   EXISTS (SELECT 1 FROM agent_accounts a WHERE a.team_id = c.team_id AND a.claimed_at IS NULL))`, channelID)
 
 	return err
 }

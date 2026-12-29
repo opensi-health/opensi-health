@@ -725,13 +725,14 @@ func TestAnOwnerAddsASiteWhoseTextSaysNothing(t *testing.T) {
 	}
 }
 
-// Somebody asked us to look again: the owner's word is the answer.
+// Somebody asked a person in the version before: the owner's word is the answer.
 func TestAnOwnersWordAnswersAnOpenQuestion(t *testing.T) {
 	r := newRig(t)
 	r.net.Site("mealmate.com", app200(""))
 	r.wants(r.submit("mealmate.com"), DoesntFit)
-	r.Again(bg, "mealmate.com", "runs", other)
-	r.wants(r.Look("mealmate.com"), Held)
+	_ = r.repo.AskSiteReview(bg, "mealmate.com", store.ReviewFit, "is", r.now())
+	r.restart()
+	r.wants(r.Look("mealmate.com"), Checking)
 	r.wants(r.owner("mealmate.com", "", uses2, visitor), Started)
 
 	if len(r.repo.Reviews) != 0 {
@@ -750,7 +751,7 @@ func TestAnOwnersWordHasItsLimits(t *testing.T) {
 	got := r.owner("chatgtp.com", "ChatGTP", uses2, visitor)
 	r.wants(got, Held)
 
-	if got.Why != "name" || r.has("chatgtp.com") {
+	if got.Why != waitOwner || !got.Until.IsZero() || r.has("chatgtp.com") {
 		t.Errorf("%+v", got)
 	}
 
@@ -760,8 +761,8 @@ func TestAnOwnersWordHasItsLimits(t *testing.T) {
 
 	// A review that ended with no.
 	r.net.Site("tulipshop.com", app200(""))
-	r.wants(r.submit("tulipshop.com"), DoesntFit)
-	r.Again(bg, "tulipshop.com", "is", visitor)
+	_ = r.repo.AskSiteReview(bg, "tulipshop.com", store.ReviewFit, "is", r.now())
+	r.restart()
 	r.Remove(bg, "tulipshop.com")
 	r.wants(r.owner("tulipshop.com", "", uses2, visitor), DoesntFit)
 	r.restart()

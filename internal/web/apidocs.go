@@ -70,8 +70,13 @@ func (w *Web) llmsAPI(b *strings.Builder, keys bool) {
 		}
 
 		b.WriteString("Its tools list_services, get_status, get_incidents and get_impact only read. " +
-			"The tools " + strings.Join(own[:len(own)-1], ", ") + " and " + own[len(own)-1] + " are about the person's own websites and APIs, and ask that person to sign in once. " +
-			"To have a website watched, call watch with its address.\n")
+			"The tools " + strings.Join(own[:len(own)-1], ", ") + " and " + own[len(own)-1] + " are about the person's own websites, APIs and alerts, and ask that person to sign in once. " +
+			"To have a website watched, call watch with its address. To be told when a service such as Claude has a problem, call alert_me with its name.\n")
+
+		if w.AgentSignup {
+			b.WriteString("\nNobody there to sign in? Call create_account with your name: you get an account and a key at once, for alerts about the services we track to Slack, Discord, Google Chat or a webhook. " +
+				"Its limits: " + w.BaseURL + "/docs/api#agents\n")
+		}
 	} else {
 		b.WriteString("It only reads. Its tools are list_services, get_status, get_incidents and get_impact.\n")
 	}

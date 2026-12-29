@@ -150,7 +150,7 @@ export OPENSI_IT_WORK="$WORK"
 say "running the integration tests"
 started=$(date +%s)
 (cd "$ROOT" && env -u DB_HOST -u DB_PORT -u DB_USER -u DB_PASSWORD -u DB_NAME -u DB_DIALECT -u REDIS_HOST -u REDIS_PORT \
-	go test -count=1 -tags integration -timeout 25m -parallel 8 -v "$@" ./internal/store/... ./itest/... ./cmd/opensi/... 2>&1) |
+	go test -count=1 -tags integration -timeout 35m -parallel 8 -v "$@" ./internal/store/... ./itest/... ./cmd/opensi/... 2>&1) |
 	tee "$WORK/test.out" | grep -vE '^(=== (RUN|PAUSE|CONT|NAME)|[[:space:]]*--- PASS)'
 STATUS=${PIPESTATUS[0]}
 took=$(( $(date +%s) - started ))

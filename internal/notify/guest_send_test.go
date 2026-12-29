@@ -250,6 +250,11 @@ func TestI142AHostTakesSoManySetsOfAlerts(t *testing.T) {
 	if len(r.out.all()) != sent {
 		t.Error("something was sent to a full host")
 	}
+
+	// A place of an account is not one of them.
+	if err := r.g.SendAccountCode(ctx, more, "1"); err != nil {
+		t.Errorf("an account's place was counted among alerts without one: %v", err)
+	}
 }
 
 // An address that is taken is one that can be stored: it is written without
@@ -468,4 +473,52 @@ func TestI146ASlowGuestHoldsUpOnlyItself(t *testing.T) {
 	if len(r.d.events.last)+len(r.d.channels.last) != 0 {
 		t.Error("places are kept after the sends")
 	}
+}
+
+// An account that an agent opened holds up nobody else's alert.
+func TestI146AgentsWaitForPlacesOfTheirOwn(t *testing.T) {
+	r := newGuestRig(t)
+	r.connect(t, account.GuestInput{URL: hookN(1)})
+	r.connect(t, account.GuestInput{URL: hookN(2)})
+
+	var (
+		log     sendLog
+		release = make(chan struct{})
+		arrived = make(chan struct{}, 1)
+	)
+
+	matches, err := r.rig.repo.MatchingRules(context.Background(), 7, store.RuleStatus, uint8(status.Major))
+	if err != nil || len(matches) != 2 {
+		t.Fatalf("%d, %v", len(matches), err)
+	}
+
+	// The first, whose address does not answer, is an agent's account.
+	r.rig.repo.agents = map[uint64]bool{matches[0].TeamID: true}
+	r.d.guestSlots, r.d.agentSlots = make(chan struct{}, 1), make(chan struct{}, 1)
+	r.d.o.HTTP = log.client(func(req *http.Request) (int, error) {
+		if req.URL.String() == hookN(1) {
+			<-release
+		} else {
+			arrived <- struct{}{}
+		}
+
+		return http.StatusOK, nil
+	})
+
+	done := make(chan struct{})
+
+	go func() {
+		defer close(done)
+
+		r.d.HandleIncident(context.Background(), event(incident.Opened, status.Major))
+	}()
+
+	select {
+	case <-arrived:
+	case <-time.After(time.Second):
+		t.Error("the other alert waited for the agent's")
+	}
+
+	close(release)
+	<-done
 }

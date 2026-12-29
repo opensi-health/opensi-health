@@ -1501,9 +1501,13 @@ func proAnswer(p *Page, plans []Plan) string {
 
 // legalUpdated is when the terms last changed, and privacyUpdated when the
 // privacy page did. Change each with its page.
+//
+// agentsUpdated is the day both say where agents can open an account by
+// themselves: their part about it shows from the day AGENT_SIGNUP is set.
 const (
 	legalUpdated   = "26 December 2026"
 	privacyUpdated = "26 December 2026"
+	agentsUpdated  = "27 December 2026"
 	// appointmentsPrivacy is when it first told of appointment alerts, which it
 	// does only where they are on.
 	appointmentsPrivacy = "30 December 2026"
@@ -1919,32 +1923,58 @@ func editDistance(a, b string) int {
 // that is compared with the names: no name of ours is near it.
 const nearestMax = 128
 
+// NearName is the name of ours that one we do not know most nearly spells, or
+// "". It is for offering, never for answering.
+func NearName(s *engine.Snapshot, asked string) string {
+	v, name := nearestName(s, asked)
+	if v == nil || !Listed(v) {
+		return ""
+	}
+
+	// A product's name is only a word to search by.
+	if name == v.Def.Product {
+		return v.Def.Name
+	}
+
+	return name
+}
+
 // nearest is the service whose name a search most nearly spells: the same
 // letters once spaces and punctuation are gone, or a small typing slip away.
 func nearest(s *engine.Snapshot, q string) *engine.Service {
+	v, _ := nearestName(s, q)
+
+	return v
+}
+
+// nearestName is that service, with the name of it that was nearly spelled.
+func nearestName(s *engine.Snapshot, q string) (*engine.Service, string) {
 	q = plainName(q)
 	if len(q) < 3 || len(q) > nearestMax {
-		return nil
+		return nil, ""
 	}
 
-	var best *engine.Service
+	var (
+		best *engine.Service
+		as   string
+	)
 
 	bestD := slips(len([]rune(q))) + 1
 
 	for _, v := range s.Services {
 		for _, name := range searchNames(v.Def) {
-			name = plainName(name)
-			if name == "" {
+			plain := plainName(name)
+			if plain == "" {
 				continue
 			}
 
-			if d := editDistance(q, name); d < bestD {
-				best, bestD = v, d
+			if d := editDistance(q, plain); d < bestD {
+				best, as, bestD = v, name, d
 			}
 		}
 	}
 
-	return best
+	return best, as
 }
 
 // ListPage is how many rows a long list shows on one page.
@@ -2759,8 +2789,15 @@ func (w *Web) static_(name string) gofr.Handler {
 			switch d := p.D.(map[string]any); name {
 			case "privacy":
 				d["Updated"] = privacyUpdated
+				if p.AgentSignup {
+					d["Updated"] = agentsUpdated
+				}
 				if p.Appointments {
-					d["Updated"] = laterDay(privacyUpdated, appointmentsPrivacy)
+					d["Updated"] = laterDay(d["Updated"].(string), appointmentsPrivacy)
+				}
+			case "terms":
+				if p.AgentSignup {
+					d["Updated"] = agentsUpdated
 				}
 			case "docs_api":
 				// The badge of the first API in the catalog is the example.

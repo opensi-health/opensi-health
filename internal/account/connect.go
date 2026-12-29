@@ -85,6 +85,8 @@ type GuestView struct {
 type Guests interface {
 	Address(ctx context.Context, raw string) (kind string, err error)
 	SendCode(ctx context.Context, target, code string) error
+	SendAccountCode(ctx context.Context, target, code string) error
+	Greet(ctx context.Context, kind, target string) error
 	Connect(ctx context.Context, in GuestInput) (token string, teamID uint64, err error)
 	Guest(ctx context.Context, token string) (GuestView, error)
 	Set(ctx context.Context, token string, services []uint32, serious bool) error
@@ -127,6 +129,10 @@ type connector struct {
 	// page.
 	perVisitor, perSite, perInstance, sent, codes, tries, used, manage *httpx.Limiter
 	perAddress, perAsker, perHost                                      *httpx.Limiter
+	// waiting are the codes sent for an account's own places (AddPlace), and
+	// places bounds how many of those one account tries.
+	waiting *placeCodes
+	places  *httpx.Limiter
 }
 
 func newConnector(d Deps) *connector {
@@ -135,6 +141,7 @@ func newConnector(d Deps) *connector {
 		perVisitor: httpx.NewLimiter(10, connectWindow), perSite: httpx.NewLimiter(30, connectWindow),
 		perAddress: httpx.NewLimiter(5, connectWindow), perAsker: httpx.NewLimiter(5, connectWindow), perHost: httpx.NewLimiter(60, connectWindow),
 		perInstance: httpx.NewLimiter(300, connectWindow), sent: httpx.NewLimiter(300, connectWindow), manage: httpx.NewLimiter(60, connectWindow),
+		waiting: newPlaceCodes(d.Now), places: httpx.NewLimiter(placesPerHour, connectWindow),
 		codes: httpx.NewLimiter(60, connectWindow), tries: httpx.NewLimiter(codeTries, codeTTL), used: httpx.NewLimiter(1, codeTTL),
 	}
 }
@@ -277,7 +284,9 @@ func (h *Handlers) picks(ctx *gofr.Context, picked map[uint32]bool) (first, rest
 	return first, rest
 }
 
-// label is the name people know a service by.
+// Known is the name people know a service by.
+func (r ServiceRef) Known() string { return r.label() }
+
 func (r ServiceRef) label() string {
 	if r.Label != "" {
 		return r.Label
@@ -574,13 +583,23 @@ func (h *Handlers) open(sealed string, v any) bool {
 	return err == nil && json.Unmarshal(raw, v) == nil
 }
 
-func (h *Handlers) askCode(ctx *gofr.Context, refs []ServiceRef, serious bool, raw string, fail func(error) (any, error)) (any, error) {
+// sixDigits is a new code.
+func sixDigits() (string, error) {
 	n, err := rand.Int(rand.Reader, big.NewInt(900000))
+	if err != nil {
+		return "", err
+	}
+
+	return n.Add(n, big.NewInt(100000)).String(), nil
+}
+
+func (h *Handlers) askCode(ctx *gofr.Context, refs []ServiceRef, serious bool, raw string, fail func(error) (any, error)) (any, error) {
+	code, err := sixDigits()
 	if err != nil {
 		return fail(err)
 	}
 
-	p := pending{ID: httpx.Token(16), URL: raw, Code: n.Add(n, big.NewInt(100000)).String(), Services: slugs(refs), Serious: serious, Until: h.d.Now().Add(codeTTL)}
+	p := pending{ID: httpx.Token(16), URL: raw, Code: code, Services: slugs(refs), Serious: serious, Until: h.d.Now().Add(codeTTL)}
 
 	sealed, err := h.seal(p)
 	if err != nil {
@@ -627,13 +646,7 @@ func (h *Handlers) ConnectCode(ctx *gofr.Context) (any, error) {
 		return again(errCodeOld)
 	}
 
-	typed := strings.Map(func(r rune) rune {
-		if r < '0' || r > '9' {
-			return -1
-		}
-
-		return r
-	}, ex.Form.Get("code"))
+	typed := digits(ex.Form.Get("code"))
 
 	if subtle.ConstantTimeCompare([]byte(typed), []byte(p.Code)) != 1 {
 		return h.codePage(ctx, p.URL, sealed, errCodeWrong)

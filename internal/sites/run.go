@@ -21,11 +21,12 @@ const (
 	workers     = 8
 	tickEvery   = 2 * time.Second
 	flushEvery  = 5 * time.Minute
-	reviewDays  = 14
 	retryFilter = time.Hour
 
 	// While a new version starts, the one before it still writes.
 	catchUpFor = 15 * time.Minute
+	// rereadAfter is when the review list is read once more.
+	rereadAfter = 5 * time.Minute
 )
 
 // KeepDays is how many days of a site its page shows, and are kept.
@@ -183,6 +184,58 @@ func (s *Service) catchUp(ctx context.Context) {
 	if added {
 		s.rank(read)
 	}
+}
+
+// rereads are when, after the start, the review list is read again.
+var rereads = [...]time.Duration{rereadAfter, catchUpFor}
+
+// readReviewsAgain reads the review list again, some minutes after the start,
+// and takes in what another copy of the program has written since.
+func (s *Service) readReviewsAgain(ctx context.Context, now time.Time) {
+	s.mu.Lock()
+	due := s.ready && s.reread < len(rereads) && now.Sub(s.loaded) >= rereads[s.reread]
+	s.mu.Unlock()
+
+	if !due {
+		return
+	}
+
+	rows, err := s.o.Repo.SiteReviews(ctx)
+	if err != nil {
+		s.o.Errorf("sites: the review list could not be read again: %v", err)
+
+		return
+	}
+
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	s.reread++
+
+	for i := range rows {
+		k := reviewKey{rows[i].Host, rows[i].Why}
+
+		if was := s.reviews[k]; newer(was, &rows[i]) {
+			s.reviews[k] = &rows[i]
+			delete(s.results, k.host)
+		}
+	}
+}
+
+// newer reports whether an entry as another copy stored it says more than ours:
+// it is new, was closed or opened again there, or waits for something else.
+// What waits for a person goes on waiting.
+func newer(was, there *store.SiteReview) bool {
+	switch {
+	case was == nil:
+		return true
+	case !there.ClosedAt.IsZero():
+		return was.ClosedAt.IsZero()
+	case !was.ClosedAt.IsZero():
+		return there.CreatedAt.After(was.ClosedAt)
+	}
+
+	return there.Said != was.Said && was.Said != waitOwner
 }
 
 // dueNow picks the sites whose turn it is, the longest overdue first, and
@@ -544,14 +597,18 @@ func (s *Service) Flush(ctx context.Context) {
 
 // tidy runs once a minute: it stops and removes what nobody uses, looks at
 // each site's name and robots.txt once a day, those that stopped included,
-// settles old reviews and asks the filter again about names it did not answer
-// for. A report is not settled by time: it waits for a person.
+// lets held names lapse and asks the filter again about names it did not answer
+// for. It looks again at pages that were reported. A report is not settled by
+// time: what that look leaves open waits for a person.
 func (s *Service) tidy(ctx context.Context, now time.Time) {
+	s.readReviewsAgain(ctx, now)
+
 	var (
 		gone, sweep []*site
 		ended       []uint64
 		old         []store.SiteReview
 		retry       []string
+		again       []job
 	)
 
 	today := now.Truncate(24 * time.Hour)
@@ -608,6 +665,10 @@ func (s *Service) tidy(ctx context.Context, now time.Time) {
 
 	for k, v := range s.reviews {
 		if !v.ClosedAt.IsZero() {
+			if v.Verdict == store.VerdictLapsed && now.Sub(v.ClosedAt) >= lapsedFor {
+				old = append(old, *v)
+			}
+
 			continue
 		}
 
@@ -617,18 +678,27 @@ func (s *Service) tidy(ctx context.Context, now time.Time) {
 				moot = append(moot, v)
 			case s.sites[k.host] == nil:
 				orphans = append(orphans, v)
+			case s.looked[k.host] != v.N:
+				again = append(again, job{host: k.host, system: true, report: true})
 			}
 
 			continue
 		}
 
-		if now.Sub(v.CreatedAt) >= reviewDays*24*time.Hour {
+		// Somebody said that it fits, before we read whole pages ourselves.
+		if k.why == store.ReviewFit && v.Said != waitUnsure {
+			again = append(again, job{host: k.host, system: true, whole: true})
+
+			continue
+		}
+
+		if end := s.lapses(v); !end.IsZero() && !now.Before(end) {
 			old = append(old, *v)
 
 			continue
 		}
 
-		if k.why == store.ReviewHeld && v.Said == "filter" && now.Sub(s.retried[k.host]) >= retryFilter && now.Sub(v.CreatedAt) >= retryFilter/4 {
+		if v.Said == waitFilter && now.Sub(s.retried[k.host]) >= retryFilter && now.Sub(v.CreatedAt) >= retryFilter/4 {
 			retry = append(retry, k.host)
 		}
 	}
@@ -636,6 +706,12 @@ func (s *Service) tidy(ctx context.Context, now time.Time) {
 	for h := range s.retried {
 		if now.Sub(s.retried[h]) > 24*time.Hour {
 			delete(s.retried, h)
+		}
+	}
+
+	for h := range s.looked {
+		if v := s.reviews[reviewKey{h, store.ReviewReport}]; v == nil || !v.ClosedAt.IsZero() {
+			delete(s.looked, h)
 		}
 	}
 
@@ -672,14 +748,38 @@ func (s *Service) tidy(ctx context.Context, now time.Time) {
 	}
 
 	for _, v := range old {
-		// Asked about and not looked at: the rule's own answer stands.
-		if v.Why == store.ReviewFit {
-			s.forget(ctx, v.Host, store.ReviewFit)
+		if v.Verdict == store.VerdictLapsed {
+			s.forget(ctx, v.Host, v.Why)
 
 			continue
 		}
 
-		s.settle(ctx, v.Host, v.Why, "no")
+		s.lapse(ctx, v)
+	}
+
+	for _, j := range again {
+		if len(s.queue) >= queueDepth/2 {
+			break
+		}
+
+		s.mu.Lock()
+		queued := false
+
+		select {
+		case s.queue <- j:
+			queued = true
+
+			if v := s.reviews[reviewKey{j.host, store.ReviewReport}]; j.report && v != nil {
+				s.looked[j.host] = v.N
+			}
+		default:
+		}
+		s.mu.Unlock()
+
+		// The answer takes the place of the entry.
+		if queued && j.whole {
+			s.forgetClaim(ctx, j.host)
+		}
 	}
 
 	// Sweeping asks two other servers for each site: it runs beside the
@@ -757,6 +857,29 @@ func (s *Service) settle(ctx context.Context, host, why, verdict string) {
 
 	v.ClosedAt, v.Verdict = now, verdict
 	delete(s.results, host)
+}
+
+// lapse closes a held name that nobody showed to be theirs in time, if it
+// still waits as it did when it was read.
+func (s *Service) lapse(ctx context.Context, was store.SiteReview) {
+	now := s.now()
+
+	closed, err := s.o.Repo.LapseSiteReview(ctx, was.Host, was.Why, was.Said, now)
+	if err != nil {
+		s.o.Errorf("sites: the review list could not be written: %v", err)
+	}
+
+	if !closed {
+		return
+	}
+
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	if v := s.reviews[reviewKey{was.Host, was.Why}]; v != nil && v.ClosedAt.IsZero() && v.Said == was.Said {
+		v.ClosedAt, v.Verdict = now, store.VerdictLapsed
+		delete(s.results, was.Host)
+	}
 }
 
 // day is one UTC day of one site.

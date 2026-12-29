@@ -1,0 +1,38 @@
+{{define "app_claim"}}
+<div class="stack xl ph-no-capture">
+{{with .Claim}}
+<div class="stack sm"><h1>Take over this account</h1>
+<p class="lead">An agent that calls itself “{{.Agent}}” opened it on {{.Opened}} to get alerts for you.</p></div>
+{{with $.Error}}<p class="err notice notice-warn" role="alert">{{.}}</p>{{end}}
+<p class="notice" id="claim-ask">Did you ask an agent to set this up? If not, close this page. Someone else may have sent you the link.</p>
+<section class="stack sm" aria-labelledby="claim-has"><h2 id="claim-has">What is set up</h2>
+<dl class="pairs">
+<dt>Alerts about</dt><dd>{{if .Alerts}}{{join .Alerts ", "}}{{else}}Nothing yet{{end}}</dd>
+<dt>Sent to</dt><dd>{{range $i, $p := .Places}}{{if $i}}<br>{{end}}{{$p.Name}} <span class="brk">{{$p.To}}</span>{{if ne $p.State "ready"}}, {{$p.State}}{{end}}{{else}}Nowhere yet{{end}}</dd>
+</dl></section>
+{{if $.Session}}
+<section class="stack" aria-labelledby="claim-agent"><h2 id="claim-agent">Should the agent stay connected?</h2>
+<ul class="ticks">
+<li>If it stays, it can set and pause alerts, add places they go to, and watch websites for you, all in this account.</li>
+<li>It can’t remove anything, or see or change your plan and your payments. You can disconnect it at any time under My services.</li>
+<li>If it does not, the alerts still go to the places above. If one of them is not yours, remove it under Channels.</li>
+</ul>
+<form method="post" action="/claim" class="stack sm">
+<input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="shown" value="{{$.Shown}}">
+<button class="btn big full" type="submit" name="agent" value="keep">Take over and keep the agent</button>
+<button class="btn2 big full" type="submit" name="agent" value="end">Take over without the agent</button>
+</form>
+<p class="fine">It goes to {{$.Session.Email}}. It is free. An account you use already stays as it is, and this one is added beside it. You can remove it again. By taking it over you agree to the <a href="/terms">Terms</a> and the <a href="/privacy">Privacy policy</a>.</p></section>
+{{else}}
+<div class="stack sm"><a class="btn big full" href="{{$.SignIn}}">Sign in to take it over</a>
+<p class="fine">It is free. If nobody takes it over, it ends once it is no longer used: on {{.Ends}} if nothing more happens.</p></div>
+{{end}}
+{{else}}
+<div class="stack sm"><h1>{{.Title}}</h1>
+{{if .Gone}}<p class="lead">Somebody took the account over, it ended, or the link is not whole. If you took it over, it is in your account.</p>
+{{else}}<p class="lead">This page needs the link that your agent gave you. If you have just signed in, open that link once more in this browser.</p>{{end}}
+</div>
+<div class="line">{{if .Session}}<a class="btn" href="/app/alerts">Go to your alerts</a>{{else}}<a class="btn" href="/signin">Sign in</a>{{end}}<a class="btn3" href="/alerts">Set up alerts yourself</a></div>
+{{end}}
+</div>
+{{end}}

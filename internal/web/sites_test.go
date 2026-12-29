@@ -407,8 +407,8 @@ func TestTheFormOfAdd(t *testing.T) {
 	b := r.guest("203.0.113.1")
 
 	form := b.get("/add")
-	r.says(form, "Add your app", "We check whether it answers and give it a page of its own, with a badge for your site. Free.",
-		"Your app’s address", "Add it", "Public pages are for AI apps and what they run on. We keep the name of the site, not who sent it.")
+	r.says(form, "Add your app", "Yours, or one you use. We check whether it answers and give it a page of its own, with a badge. Free.",
+		"The app’s address", "Add it", "Public pages are for AI apps and what they run on. We keep the name of the site, not who sent it.")
 	r.lacks(form, "Who can see its page?", "Only me")
 
 	if !strings.Contains(form.body, `<input type="hidden" name="where" value="public">`) || strings.Contains(form.body, `value="private"`) {
@@ -505,7 +505,7 @@ func TestCheckingThenReady(t *testing.T) {
 		t.Errorf("led to %q", page.location)
 	}
 
-	r.says(page, "Your page is ready. You find it again under “Add your app” in this browser.", "You added this page")
+	r.says(page, "The page is ready. You find it again under “Add your app” in this browser.", "You added this page", "Is the app yours?")
 
 	// For anyone else it is a page that is there already.
 	if got = c.get("/add/acmebot.ai"); got.location != "/site/acmebot.ai" {
@@ -586,7 +586,7 @@ func TestAHeldAppHasThreeWaysOn(t *testing.T) {
 	got := b.add("tulipshop.com")
 	r.says(got, "Is it an AI app?", "The title and description of tulipshop.com don’t say that it is one.",
 		"It’s mine Add one line to your site and pick what it runs on. Its page goes live at once. Show me the line",
-		"It’s someone else’s A person here can look at it. That can take some days. Ask for a look",
+		"It’s someone else’s We can read all of its home page. That takes a minute. Read the whole page",
 		"Only for you Watch it privately instead. Nobody else sees it. Watch it privately")
 
 	for _, way := range []string{`href="/site/tulipshop.com/owner"`, `action="/add/tulipshop.com/again"`, `action="/watch" class="stack sm">`, `name="address" value="tulipshop.com"`} {
@@ -607,15 +607,35 @@ func TestAHeldAppHasThreeWaysOn(t *testing.T) {
 		t.Errorf("led to %q (%d)", got.location, got.code)
 	}
 
-	r.says(b.get("/add/tulipshop.com"), "A person will look at tulipshop.com", "It has no public page until then.", "Watch it privately")
+	for range 500 {
+		if r.Sites.Look("tulipshop.com").Outcome != sites.Checking {
+			break
+		}
+
+		time.Sleep(10 * time.Millisecond)
+	}
+
+	got = b.get("/add/tulipshop.com")
+	r.says(got, "We found no AI app at tulipshop.com We read all of its home page, and it doesn’t say so. Its owner can still add it.", "It’s mine", "Watch it privately")
+	r.lacks(got, "It’s someone else’s", "Read the whole page")
 
 	if r.has("tulipshop.com") {
 		t.Error("it has a page")
 	}
 
-	r.says(b.add("chatgtp.com"), "We look at this name first",
-		"chatgtp.com is close to a name that people know, or is written in another script, so a person looks before it gets a public page.", "Watch it privately")
-	r.says(b.add("silentbot.ai"), "We look at this name first", "Our safety filter hasn’t answered for silentbot.ai yet. We ask it again by ourselves.")
+	got = b.add("chatgtp.com")
+	r.says(got, "We need the owner of chatgtp.com", "The name is close to one people know, or is written in another script. If its owner shows us by ",
+		"If nobody does, it gets none.", "It’s mine", "Watch it privately")
+
+	if !strings.Contains(got.body, `href="/site/chatgtp.com/owner"`) {
+		t.Error("nothing leads to the proof")
+	}
+
+	r.says(b.add("silentbot.ai"), "silentbot.ai waits for our safety filter", "It hasn’t answered yet. We ask again by ourselves, until ")
+
+	// Whoever sent it in finds it again, and nobody else does.
+	r.says(b.get("/add"), "chatgtp.com has no page yet. We wait for its owner until ")
+	r.lacks(r.guest("203.0.113.9").get("/add"), "chatgtp.com")
 }
 
 func TestTheLimitOfADay(t *testing.T) {
@@ -651,12 +671,13 @@ func TestTheOtherLimitsHaveTheirWords(t *testing.T) {
 
 	for o, want := range map[sites.Outcome]string{
 		sites.LimitHour:    "That’s a lot of tries in an hour. Please wait a little.",
-		sites.FullVisitors: "Today’s places for visitors are taken. Sign in to add yours now, or try again tomorrow.",
+		sites.FullVisitors: "Today’s places for visitors are taken. Sign in to add it now, or try again tomorrow.",
 		sites.FullHour:     "Please try again in an hour.",
 		sites.FullSite:     "We aren’t adding public pages at the moment.",
-		sites.SaidNo:       "We don’t give this name a page A person looked at it, or nobody could confirm it in time.",
+		sites.SaidNo:       "We don’t give this name a page A person here looked at it and said no, or nobody could confirm it in time.",
 		sites.FullDay:      "Today’s places are taken. Please try again tomorrow.",
-		sites.FullDomain:   "This domain has as many pages as we give one. Sign in to add yours.",
+		sites.FullAsked:    "We can’t take more websites to look at right now.",
+		sites.FullDomain:   "This domain has as many pages as we give one. Sign in to add this one.",
 	} {
 		r.says(do(t, func(ctx *gofr.Context) (any, error) {
 			return r.addPage(ctx, sites.Result{Outcome: o, Host: "acmebot.ai"}, 200)
@@ -664,7 +685,7 @@ func TestTheOtherLimitsHaveTheirWords(t *testing.T) {
 	}
 
 	// What leads to the page of a site needs no words.
-	for o := sites.NoResult; o <= sites.FullDay; o++ {
+	for o := sites.NoResult; o <= sites.FullAsked; o++ {
 		if leads := o == sites.Started || o == sites.StartedPage || o == sites.Already; (addStates[o] == "") != leads {
 			t.Errorf("outcome %d: its state is %q", o, addStates[o])
 		}
@@ -860,7 +881,7 @@ func TestReportingAPage(t *testing.T) {
 		}
 	}
 
-	r.says(b.get("/site/acmebot.ai?said=reported"), "Thank you. A person will look at it.")
+	r.says(b.get("/site/acmebot.ai?said=reported"), "Thank you. We’ll look at it.")
 
 	if o := r.Sites.Overview(); len(o.Open) != 1 || o.Open[0].Host != "acmebot.ai" || o.Open[0].N != 4 {
 		t.Errorf("the operators' list: %+v", o.Open)
@@ -1329,7 +1350,7 @@ func TestTheReviewListIsForOperators(t *testing.T) {
 	list := b.get("/admin/sites")
 	r.quietPage(list)
 
-	for _, want := range []string{"chatgtp.com", "acmebot.ai", "The name looks like one we know", "Give it a page"} {
+	for _, want := range []string{"chatgtp.com", "acmebot.ai", "The name is close to one we know, or is written in another script. It waits for its owner to show that it is theirs.", "Nothing waits for you", "Settles by itself", "Give it a page"} {
 		if !strings.Contains(list.body, want) {
 			t.Errorf("the list does not say %q", want)
 		}
@@ -1558,7 +1579,7 @@ func TestAPageIsFoundAgain(t *testing.T) {
 
 	r.lacks(b.get("/add"), "Your pages")
 	b.add("acmebot.ai")
-	r.says(b.get("/add"), "Your pages: acmebot.ai")
+	r.says(b.get("/add"), "You added: acmebot.ai")
 	r.lacks(r.guest("203.0.113.2").get("/add"), "Your pages", "acmebot.ai")
 
 	for q, want := range map[string]string{"acmebot.ai": "/site/acmebot.ai", "https://www.AcmeBot.ai/": "/site/acmebot.ai", "otherbot.ai": ""} {

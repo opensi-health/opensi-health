@@ -146,7 +146,7 @@ func testMessage(baseURL string, now time.Time, daily, own bool) (Message, error
 			Heading:   "This address is ready",
 			Lead:      []string{body},
 			Button:    mailtpl.Link{Label: "See your alert channels", URL: manage},
-			Why:       "You get this because you asked for a test on OpenSI Health.",
+			Why:       "You get this because you asked for a test, on OpenSI Health or in an app you connected to it.",
 		}),
 		Slack:   "*" + slackEscape(subject) + "*\n" + slackEscape(body),
 		Discord: discordText(subject, body),

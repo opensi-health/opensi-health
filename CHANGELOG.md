@@ -5,6 +5,52 @@ first. A new section here, merged to `main`, is a release: CI tags it
 `vX.Y.Z` and pushes the image to `ghcr.io/opensi-health/opensi-health` as
 `:vX.Y.Z` and `:latest`.
 
+## v0.1.48 (2026-12-30)
+
+### Added
+
+- **A connected app can set your alerts** and add Slack, Discord, Google Chat or
+  a webhook for them, where private services are on. It removes nothing. An app
+  you connected before asks you to allow this first.
+- For people who run a copy: with `AGENT_SIGNUP=on`, off by default, an agent can
+  open an account when nobody is there to sign in, for a person to take over.
+
+### Changed
+
+- **Adding an app waits for a person less often.** A name close to one people
+  know can get its page once its owner has shown that it is theirs, within 7
+  days. An app whose title doesn't say that it is an AI app can have its whole
+  home page read; where that doesn't settle it, a person looks.
+- A page you add for an app that isn't yours no longer calls it yours.
+- For people who run a copy: what waits for you on Admin's Sites comes in one
+  email a day at most.
+
+### Fixed
+
+- The email of a test alert says that the test may have been asked for in an app
+  you connected.
+- Changing the address your alerts go to keeps what waits for the daily email.
+- **AI apps that show only the data of an answer now get its sentences too.**
+  Asked for the incidents of a service whose status page monitors nothing, Claude
+  got an empty list without our note that this does not mean there was none. The
+  same goes for where your alerts go and what a list leaves out.
+- Asked about a misspelt name, the answer to an AI app offers the service that is
+  spelled nearly the same.
+- Asked about the Gemini API, AI apps no longer get an incident of the Gemini
+  app beside the answer, and a list of incidents says what the official page
+  reports on.
+- The list of all services is about half as long for AI apps, so that they can
+  read it whole.
+- An AI app is told where you sign in when you ask it to watch your website, and
+  that you can add it on our site too. The page for Claude says when it asks you:
+  not as you add us, but when you first ask it to watch something.
+- Asked to watch our own website, we say why we can't and what to do instead.
+- Two admins giving Pro at the same moment are counted one after the other.
+- For admins: the pages about free Pro say that a person with no account gets it
+  at their first sign-in, the waitlist's page that who was promised one email
+  may get one about Pro you give them, and the link in the warning about free
+  places can be read in dark.
+
 ## v0.1.47 (2026-12-30)
 
 ### Added

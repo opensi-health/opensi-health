@@ -68,7 +68,7 @@ func TestPagesFollowTheSwitchOfMyServices(t *testing.T) {
 	}
 
 	text := do(t, w.llms, in{}).body
-	mustHave(t, "/llms.txt while on", text, "The tools watch, my_services, stop_watching and send_test_alert are about the person's own websites",
+	mustHave(t, "/llms.txt while on", text, "The tools watch, my_services, stop_watching, send_test_alert, alert_me, add_alert_place and my_alerts are about the person's own websites",
 		"/watch): one check at once with no account", "/ai): how to add this site")
 	mustLack(t, "/llms.txt while on", text, "It only reads.")
 

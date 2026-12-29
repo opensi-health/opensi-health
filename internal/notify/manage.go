@@ -32,7 +32,9 @@ type ManageRepo interface {
 	DeleteAlertRules(ctx context.Context, teamID uint64, ids []uint64) (int, error)
 	SetAlertRulesSeverity(ctx context.Context, teamID uint64, ids []uint64, sev uint8) (int, error)
 	AlertChannels(ctx context.Context, teamID uint64) ([]store.AlertChannel, error)
-	EnabledChannels(ctx context.Context, teamID uint64) ([]store.AlertChannel, error)
+	SealedChannels(ctx context.Context, teamID uint64) ([]store.AlertChannel, error)
+	PauseAlertRules(ctx context.Context, teamID uint64, ids []uint64, paused bool, limit int) error
+	PauseAlertChannel(ctx context.Context, teamID, id uint64, paused bool) error
 	CreateAlertChannel(ctx context.Context, c store.AlertChannel, now time.Time) (uint64, error)
 	SetAlertRule(ctx context.Context, teamID, id uint64, sev uint8, channels []uint64) (bool, error)
 	RenameAlertChannel(ctx context.Context, teamID, id uint64, name string) (bool, error)
@@ -296,8 +298,8 @@ func (m *Manager) undoChannel(ctx context.Context, teamID uint64, c store.AlertC
 		return err
 	}
 
-	if dup {
-		return errSameChannel
+	if dup != nil {
+		return same(dup)
 	}
 
 	ok, err := m.repo.RestoreAlertChannel(ctx, teamID, undo, since)
@@ -414,8 +416,8 @@ func (m *Manager) AddChannel(ctx context.Context, in account.ChannelInput) (stri
 		return "", err
 	}
 
-	if dup {
-		return "", errSameChannel
+	if dup != nil {
+		return "", same(dup)
 	}
 
 	if _, err := m.repo.CreateAlertChannel(ctx, c, m.now()); err != nil {
@@ -425,25 +427,65 @@ func (m *Manager) AddChannel(ctx context.Context, in account.ChannelInput) (stri
 	return generated, nil
 }
 
-// duplicate reports whether the team already has channel c. An email channel
+// same says that a channel is there already, and how to use it when it is
+// paused.
+func same(c *store.AlertChannel) error {
+	if !c.Enabled {
+		return errPausedChannel
+	}
+
+	return errSameChannel
+}
+
+// ChannelAt finds the team's channel with an address, paused or not.
+func (m *Manager) ChannelAt(ctx context.Context, teamID uint64, kind, rawURL string) (store.AlertChannel, bool, error) {
+	c, err := m.duplicate(ctx, nil, store.AlertChannel{TeamID: teamID, Kind: kind}, rawURL, "")
+	if err != nil || c == nil {
+		return store.AlertChannel{}, false, err
+	}
+
+	c.SecretEnc = nil
+
+	return *c, true, nil
+}
+
+// PauseRules stops those of ids that are the team's alerts, or starts them
+// again, within the plan's allowance.
+func (m *Manager) PauseRules(ctx context.Context, teamID uint64, plan account.Plan, ids []uint64, paused bool) error {
+	err := m.repo.PauseAlertRules(ctx, teamID, ids, paused, account.LimitsFor(plan).MaxAlertServices)
+
+	var over *store.AlertLimitError
+	if errors.As(err, &over) {
+		return account.CanAddAlerts(plan, over.Covered, over.Adding)
+	}
+
+	return err
+}
+
+// PauseChannel stops sending to one of the team's channels, or starts again.
+func (m *Manager) PauseChannel(ctx context.Context, teamID, id uint64, paused bool) error {
+	return m.repo.PauseAlertChannel(ctx, teamID, id, paused)
+}
+
+// duplicate is the channel of the team's that c already is, or nil. An email channel
 // is its address. A Slack or webhook channel is its URL, which only the sealed
 // endpoint holds: the target is a display hint, and two endpoints on one host
 // whose URLs end alike share it. One picked on Slack's or Discord's page is
 // that channel, by key, whatever address it came with.
-func (m *Manager) duplicate(ctx context.Context, existing []store.AlertChannel, c store.AlertChannel, rawURL, key string) (bool, error) {
+func (m *Manager) duplicate(ctx context.Context, existing []store.AlertChannel, c store.AlertChannel, rawURL, key string) (*store.AlertChannel, error) {
 	if c.Kind == account.ChannelEmail {
 		for _, e := range existing {
 			if e.Kind == c.Kind && e.Target == c.Target {
-				return true, nil
+				return &e, nil
 			}
 		}
 
-		return false, nil
+		return nil, nil
 	}
 
-	sealed, err := m.repo.EnabledChannels(ctx, c.TeamID)
+	sealed, err := m.repo.SealedChannels(ctx, c.TeamID)
 	if err != nil {
-		return false, err
+		return nil, err
 	}
 
 	for _, e := range sealed {
@@ -460,11 +502,11 @@ func (m *Manager) duplicate(ctx context.Context, existing []store.AlertChannel, 
 
 		var ep endpoint
 		if json.Unmarshal(raw, &ep) == nil && (ep.URL == rawURL || key != "" && ep.Key == key) {
-			return true, nil
+			return &e, nil
 		}
 	}
 
-	return false, nil
+	return nil, nil
 }
 
 func slackHost(u *url.URL) bool {
@@ -482,8 +524,9 @@ func discordHook(u *url.URL) bool {
 }
 
 var (
-	errChannelsFull = httpx.BadRequest("This team has the maximum number of channels. Remove one first.")
-	errSameChannel  = httpx.BadRequest("You already have that channel.")
+	errChannelsFull  = httpx.BadRequest("This team has the maximum number of channels. Remove one first.")
+	errSameChannel   = httpx.BadRequest("You already have that channel.")
+	errPausedChannel = httpx.BadRequest("You already have that channel. It is paused: press Resume.")
 )
 
 // maxChannelName is the longest name a channel may have, in characters.

@@ -151,11 +151,15 @@ var problemWord = regexp.MustCompile(`(?i)\b(degraded|degradation|errors?|outage
 	`slow|slower|slowness|slowdown|elevated|disrupted|disruptions?|incidents?|fail|fails|failed|failing|failures?|latency|timeouts?|` +
 	`timed out|issues?|interrupted|interruptions?|abnormal|delays?|delayed)\b`)
 
+// overWord matches a word by which a half says that all is well again.
+var overWord = regexp.MustCompile(`(?i)\b(resolved|recovered|restored|no longer|not down|no (issues|errors|downtime))\b`)
+
 // englishHalf is the English half of a title that a provider wrote in Chinese
 // and, in brackets at its end, in English: "网页性能下降（Web Degraded
 // Performance）". It is the provider's own wording, not a translation of ours.
 // "" when the title has no such half: what stands in its last brackets may be
-// a time or the names of parts, so it has to say that something is wrong.
+// a time or the names of parts, so it has to say that something is wrong, and
+// not that it is over.
 func englishHalf(title string) string {
 	r := []rune(strings.TrimSpace(title))
 	if !hasHan(title) || len(r) == 0 || r[len(r)-1] != ')' && r[len(r)-1] != '）' {
@@ -175,7 +179,7 @@ func englishHalf(title string) string {
 
 		if depth == 0 {
 			body := strings.TrimSpace(string(r[i+1 : len(r)-1]))
-			if hasHan(body) || len(strings.Fields(body)) < 2 || !problemWord.MatchString(body) {
+			if hasHan(body) || len(strings.Fields(body)) < 2 || !problemWord.MatchString(body) || overWord.MatchString(body) {
 				return ""
 			}
 

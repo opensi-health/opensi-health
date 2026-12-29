@@ -732,6 +732,22 @@ On with `SITES_PRIVATE=on`, together with the above.
 | `/ai` lists apps in the words of their makers' own documentation; an app without a page there on adding a server and signing in is not listed. A link opens the app where its maker has one, otherwise there is one line to copy. | A step that is not true costs more than a missing app. |
 | Of the site's emails of a day, a part always stays for alerts, and tests take only a few. | An alert matters more than a test. Sign-in with Google needs no email. |
 
+### Rollback
+
+An older version does not show a pause or undo one. After a rollback, start what is paused again, for the teams whose plan covers every alert they have. The last statement lists the other teams: leave their alerts paused, and write to them. Accounts of agents that nobody claimed stay as they are.
+
+```sql
+UPDATE alert_rules SET enabled = 1 WHERE enabled = 0 AND team_id IN (SELECT id FROM (
+  SELECT t.id FROM teams t JOIN alert_rules r ON r.team_id = t.id
+  WHERE NOT EXISTS (SELECT 1 FROM agent_accounts a WHERE a.team_id = t.id AND a.claimed_at IS NULL)
+  GROUP BY t.id, t.plan HAVING t.plan <> 'free' OR COUNT(DISTINCT r.service_id) <= 3) AS fits);
+UPDATE alert_channels c JOIN teams t ON t.id = c.team_id SET c.enabled = 1 WHERE c.enabled = 0 AND t.owner_id IS NOT NULL
+  AND NOT EXISTS (SELECT 1 FROM agent_accounts a WHERE a.team_id = t.id AND a.claimed_at IS NULL);
+SELECT t.id, t.owner_id FROM teams t JOIN alert_rules r ON r.team_id = t.id
+  WHERE t.plan = 'free' AND NOT EXISTS (SELECT 1 FROM agent_accounts a WHERE a.team_id = t.id AND a.claimed_at IS NULL)
+  GROUP BY t.id, t.owner_id HAVING COUNT(DISTINCT r.service_id) > 3 AND SUM(r.enabled = 0) > 0;
+```
+
 ## Pro for free (2026-12-25)
 
 An operator gives Pro to an address, up to a last day (`/admin/free-pro`,

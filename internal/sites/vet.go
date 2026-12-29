@@ -74,12 +74,32 @@ func unicodeLabels(name string) string {
 	return strings.Join(labels, ".")
 }
 
+// Bounds of what NameLikeKnown reads, and its answer beyond them.
+const (
+	nameBytes = 200
+	nameWords = 2 * wordsMax
+	unread    = "another company"
+)
+
+// wordsOf are the words of a name, as NameLikeKnown reads them.
+func wordsOf(name string) []string {
+	return strings.FieldsFunc(name, func(r rune) bool { return !unicode.IsLetter(r) && !unicode.IsDigit(r) && !unicode.Is(unicode.Mn, r) })
+}
+
 // NameLikeKnown names the service of the catalog, this site or another well-known
 // company that a name can be taken for: "OpenAI Official", "Claude Pro", "0pen
 // AI", and "ОpenAI" with a Cyrillic letter. A well-known company that is not in
 // the catalog may have its name on its own domain: "Stripe" at stripe.com.
 func NameLikeKnown(c *catalog.Catalog, name, host string) (string, bool) {
-	words := strings.FieldsFunc(name, func(r rune) bool { return !unicode.IsLetter(r) && !unicode.IsDigit(r) && !unicode.Is(unicode.Mn, r) })
+	if len(name) > nameBytes {
+		return unread, true
+	}
+
+	words := wordsOf(name)
+	if len(words) > nameWords {
+		return unread, true
+	}
+
 	domain, _ := netguard.Domain(host)
 
 	return likeKnown(c, words, false, domain)

@@ -285,7 +285,7 @@ func onlyOne(n int) string {
 		was = " was"
 	}
 
-	return countWord(n, "person", "people") + was + " promised one email, when it is ready. They get that one, and nothing before it."
+	return countWord(n, "person", "people") + was + " promised one email, when it is ready. They get that one, and nothing before it, unless you give them Pro."
 }
 
 // hadMail is the last email somebody had from a waitlist: one written here,

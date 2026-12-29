@@ -225,6 +225,11 @@ func TestATestEmailSaysWhenRealAlertsCome(t *testing.T) {
 		if strings.Contains(m.Text, "once a day") != tc.daily || strings.Contains(m.Text, "the same way") == tc.daily {
 			t.Errorf("%s, %v: %q", tc.kind, tc.plan, m.Text)
 		}
+
+		// A test may be asked for on the site or in a connected app.
+		if !strings.Contains(m.HTML, "you asked for a test, on OpenSI Health or in an app you connected to it.") {
+			t.Errorf("%s: the email doesn't say where a test is asked for", tc.kind)
+		}
 	}
 
 	r := newRig(t)

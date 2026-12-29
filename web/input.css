@@ -228,6 +228,8 @@
   .notice-info { @apply border border-line bg-surface text-ink-2; }
   .notice-ok { @apply bg-ok-bg text-ok-fg; }
   .notice-warn { @apply bg-degraded-bg text-degraded-fg; }
+  /* A link in a warning of the signed-in pages reads as its text does. */
+  .app .notice-warn a, .app .notice-warn a:hover { color: inherit; text-decoration: underline; }
   .code { @apply overflow-x-auto whitespace-nowrap rounded-chip bg-night px-4.5 py-4 font-mono text-meta leading-relaxed text-night-code; }
   pre.code { white-space: pre; }
   .kv { @apply grid gap-x-6 gap-y-2 text-body; grid-template-columns: max-content 1fr; }

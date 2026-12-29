@@ -204,6 +204,14 @@ type NewChannel struct {
 // AddChannel adds a channel. secret is the signing secret of a webhook that
 // came with none: it is made here, returned once and never shown again.
 func (h *Handlers) AddChannel(ctx context.Context, s *Session, c NewChannel) (secret string, err error) {
+	// One address, one channel, however many add it at once.
+	defer h.addingPlace(s.TeamID)()
+
+	return h.addChannel(ctx, s, c)
+}
+
+// addChannel is AddChannel for a caller that holds the team's lock.
+func (h *Handlers) addChannel(ctx context.Context, s *Session, c NewChannel) (secret string, err error) {
 	if h.d.Alerts == nil {
 		return "", errNoAlerts
 	}

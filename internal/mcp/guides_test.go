@@ -1,6 +1,7 @@
 package mcp
 
 import (
+	"slices"
 	"strings"
 	"testing"
 
@@ -20,11 +21,12 @@ func TestI60TheGuidesNameTheServersOwnTools(t *testing.T) {
 		}
 	}
 
-	if len(web.MCPOwnTools) != len(mine) {
-		t.Fatalf("the guides name %d tools of one's own, the server has %d", len(web.MCPOwnTools), len(mine))
+	own := slices.Concat(mine, alerting)
+	if len(web.MCPOwnTools) != len(own) {
+		t.Fatalf("the guides name %d tools of one's own, the server has %d", len(web.MCPOwnTools), len(own))
 	}
 
-	for i, tl := range mine {
+	for i, tl := range own {
 		if web.MCPOwnTools[i].Name != tl.Name {
 			t.Errorf("own tool %d is %q in the guides, %q in the server", i, web.MCPOwnTools[i].Name, tl.Name)
 		}

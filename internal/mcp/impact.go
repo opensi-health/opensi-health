@@ -36,7 +36,16 @@ type ImpactOut struct {
 	Heading string   `json:"heading"`
 	Answer  string   `json:"answer"`
 	Uses    []UseOut `json:"uses"`
-	URL     string   `json:"url,omitempty"`
+	// Notes are what else the text says: what past outages showed, and what
+	// the list can and cannot tell.
+	Notes []string `json:"notes"`
+	URL   string   `json:"url,omitempty"`
+}
+
+// note says a line in the text and in the structured content.
+func (o *ImpactOut) note(b *strings.Builder, line string) {
+	b.WriteString(line + "\n")
+	o.Notes = append(o.Notes, line)
 }
 
 // UseOut is one thing the provider itself uses.
@@ -62,13 +71,18 @@ func (s *Server) getImpact(raw json.RawMessage) toolResult {
 
 	slug := upstreamSlug(snap, a.Provider)
 	if slug == "" {
-		return toolError("OpenSI Health does not know a provider called " + a.Provider + ".")
+		msg := "OpenSI Health does not know a provider called " + strings.TrimSpace(a.Provider) + "."
+		if near := web.NearName(snap, a.Provider); near != "" {
+			msg += " Did you mean " + near + "? If so, call again with that name."
+		}
+
+		return toolError(msg)
 	}
 
 	now := s.Now().UTC()
 	page, listed := web.ImpactPageOf(snap, slug, now)
 	name := snap.Catalog().NameOf(slug)
-	out := ImpactOut{ImpactJSON: engine.ImpactJSON{Slug: slug, Name: name, Status: "no-data", Links: []engine.LinkJSON{}}, Uses: []UseOut{}}
+	out := ImpactOut{ImpactJSON: engine.ImpactJSON{Slug: slug, Name: name, Status: "no-data", Links: []engine.LinkJSON{}}, Uses: []UseOut{}, Notes: []string{}}
 
 	for _, u := range snap.Impact() {
 		j := u.JSON()
@@ -98,6 +112,12 @@ func (s *Server) getImpact(raw json.RawMessage) toolResult {
 
 		for i := range rows {
 			b.WriteString("- " + rows[i].Line() + "\n")
+
+			// Where a service names the provider, the line holds how that one
+			// is doing now, which the link in the data doesn't.
+			if rows[i].Claim == string(engine.ClaimNamed) {
+				out.Notes = append(out.Notes, title+": "+rows[i].Line())
+			}
 		}
 	}
 
@@ -106,7 +126,7 @@ func (s *Server) getImpact(raw json.RawMessage) toolResult {
 		b.WriteString(page.Heading + "\n" + out.Answer + "\n")
 
 		for _, l := range page.Long {
-			b.WriteString("Long-running regional event, not counted as down: " + l.Title + ". " + l.Since + ".\n")
+			out.note(&b, "Long-running regional event, not counted as down: "+l.Title+". "+l.Since+".")
 		}
 
 		section("Say "+name+" caused it", "", page.Named)
@@ -117,25 +137,30 @@ func (s *Server) getImpact(raw json.RawMessage) toolResult {
 			b.WriteString("\nWhat past outages showed, from the providers’ own reports, before we kept records:\n")
 
 			for _, p := range page.Past {
-				fmt.Fprintf(&b, "- %s: %s “%s” Source: %s\n", p.Date, p.Text, p.Quote, p.Source)
+				line := fmt.Sprintf("%s: %s “%s” Source: %s", p.Date, p.Text, p.Quote, p.Source)
+				b.WriteString("- " + line + "\n")
+
+				out.Notes = append(out.Notes, "Before we kept records, "+line)
 			}
 		}
 	} else {
-		b.WriteString("No service we track is listed as using " + name + ".\n")
+		out.Answer = "No service we track is listed as using " + name + "."
+		b.WriteString(out.Answer + "\n")
 
 		above := web.UsedBy(snap, slug, now)
 		section(web.UsedHeading(name, above), "", above)
 	}
 
-	b.WriteString("\nEach link rests on words published by the company, its supplier or a partner. We never guess a cause. " +
-		"Many companies don’t publish what they run on, so this list is not complete.\n")
+	b.WriteString("\n")
+	out.note(&b, "Each link rests on words published by the company, its supplier or a partner. We never guess a cause. "+
+		"Many companies don’t publish what they run on, so this list is not complete.")
 
 	if out.URL != "" {
 		b.WriteString("Page: " + out.URL + "\n")
 	}
 
 	if snap.Sample {
-		b.WriteString("This instance shows sample data, not real readings.\n")
+		out.note(&b, "This instance shows sample data, not real readings.")
 	}
 
 	return text(b.String(), out)

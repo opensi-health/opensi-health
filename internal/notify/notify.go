@@ -50,6 +50,10 @@ const GuestTimeout = 5 * time.Second
 // guestsAtOnce is how many sends to guests are in flight at once.
 const guestsAtOnce = 32
 
+// agentsAtOnce is how many sends to accounts that agents opened are in flight
+// at once. They have places of their own.
+const agentsAtOnce = 8
+
 // failingFor is how long a guest's channel whose last send failed goes after
 // the others.
 const failingFor = 24 * time.Hour
@@ -86,7 +90,9 @@ type Repo interface {
 	OwnEmailsSince(ctx context.Context, teamID uint64, since time.Time, events ...string) (team, free, all int, err error)
 	ReclaimDelivery(ctx context.Context, key string, stale, now time.Time) (id uint64, ok bool, err error)
 	DeliveryStatus(ctx context.Context, key string) (string, error)
+	PausedDelivery(ctx context.Context, id uint64) (bool, error)
 	LastSaid(ctx context.Context, teamID, channelID, incidentID, before uint64, abandoned time.Time) (string, error)
+	NotDue(ctx context.Context, incidentID uint64, since time.Time) (rules, channels []uint64, err error)
 	LastSaidAll(ctx context.Context, incidentID uint64, to []store.TeamChannel, abandoned time.Time) (map[uint64]string, error)
 	Unsent(ctx context.Context, from, before time.Time) ([]store.Unsent, error)
 	FreeSuperseded(ctx context.Context, key string, stale time.Time) (bool, error)
@@ -222,6 +228,10 @@ type Dispatcher struct {
 	unclaimed unclaimed
 	lateFirst time.Duration
 	mine      sync.Map
+	// lookedBack: Missed has done its work, or is at it. A send that waited
+	// longer than recheck asks again whether a pause took it.
+	lookedBack atomic.Bool
+	recheck    time.Duration
 	// started is when this dispatcher was built: a delivery left pending
 	// from before then was not sent.
 	started time.Time
@@ -231,6 +241,7 @@ type Dispatcher struct {
 	failing      failures
 	guestTimeout time.Duration
 	guestSlots   chan struct{}
+	agentSlots   chan struct{}
 }
 
 type nopLogger struct{}
@@ -274,7 +285,7 @@ func NewDispatcher(repo Repo, cipher *account.Cipher, mailer account.Mailer, o O
 		o.Backoff = 500 * time.Millisecond
 	}
 
-	return &Dispatcher{started: o.Now(), lateFirst: lateFirst, repo: repo, cipher: cipher, mail: mailer, o: o, guestTimeout: GuestTimeout, guestSlots: make(chan struct{}, guestsAtOnce)}
+	return &Dispatcher{started: o.Now(), lateFirst: lateFirst, recheck: queuedLong, repo: repo, cipher: cipher, mail: mailer, o: o, guestTimeout: GuestTimeout, guestSlots: make(chan struct{}, guestsAtOnce), agentSlots: make(chan struct{}, agentsAtOnce)}
 }
 
 // DedupeKey is SHA-256(rule|channel|incident|event[|extra]). The table has a
@@ -330,43 +341,10 @@ func (d *Dispatcher) handleIncident(ctx context.Context, ev incident.Event, turn
 		return
 	}
 
-	msg, err := incidentMessage(ev, d.o.IncidentURL(inc), d.o.BaseURL, d.o.Now())
+	msg, extra, pick, err := d.incidentNews(ev)
 	if err != nil {
 		d.o.Logger.Errorf("notify: incident %d: %v", inc.ID, err)
 	} else {
-		var (
-			extra []string
-			pick  func(context.Context, []job) []job
-		)
-
-		if ev.Kind == incident.Updated {
-			// A level worse than the last one told is always news, a milder
-			// one unless that easing was told lately. The first alert of a
-			// step (worst level and level now) keeps the key without a
-			// number, as it was always stored.
-			// One held back still goes to a channel that last heard a milder
-			// level: a team that added its alert while an easing was held.
-			n, news := inc.LevelNews()
-
-			extra = []string{strconv.Itoa(int(inc.Severity)), strconv.Itoa(int(inc.Current))}
-			if n > 1 {
-				extra = append(extra, "again "+strconv.Itoa(n))
-			}
-
-			if last := len(inc.Detail.Timeline) - 1; !news && last >= 0 {
-				extra = append(extra, "late "+strconv.FormatInt(inc.Detail.Timeline[last].At.Unix(), 10))
-			}
-
-			pick = func(ctx context.Context, jobs []job) []job {
-				return d.toHear(ctx, jobs, inc.ID, inc.Current, news)
-			}
-		}
-
-		// One its provider opened again is told of again, once a period.
-		if n := len(inc.Detail.Periods); n > 0 {
-			extra = append(extra, "period "+strconv.Itoa(n+1))
-		}
-
 		var kept func()
 		if d.o.Keep != nil {
 			kept = func() {
@@ -382,6 +360,48 @@ func (d *Dispatcher) handleIncident(ctx context.Context, ev incident.Event, turn
 		d.fanOut(ctx, inc.ServiceID, store.RuleStatus, uint8(inc.Severity), msg, inc.ID, string(ev.Kind), extra,
 			func(account.Plan) bool { return true }, turn, pick, kept)
 	}
+}
+
+// incidentNews is the message about an event of an incident, what goes into
+// its keys beside the kind, and, for an update, who it has something for.
+func (d *Dispatcher) incidentNews(ev incident.Event) (msg Message, extra []string,
+	pick func(context.Context, []job) []job, err error) {
+	inc := &ev.Incident
+
+	msg, err = incidentMessage(ev, d.o.IncidentURL(inc), d.o.BaseURL, d.o.Now())
+	if err != nil {
+		return msg, nil, nil, err
+	}
+
+	if ev.Kind == incident.Updated {
+		// A level worse than the last one told is always news, a milder
+		// one unless that easing was told lately. The first alert of a
+		// step (worst level and level now) keeps the key without a
+		// number, as it was always stored.
+		// One held back still goes to a channel that last heard a milder
+		// level: a team that added its alert while an easing was held.
+		n, news := inc.LevelNews()
+
+		extra = []string{strconv.Itoa(int(inc.Severity)), strconv.Itoa(int(inc.Current))}
+		if n > 1 {
+			extra = append(extra, "again "+strconv.Itoa(n))
+		}
+
+		if last := len(inc.Detail.Timeline) - 1; !news && last >= 0 {
+			extra = append(extra, "late "+strconv.FormatInt(inc.Detail.Timeline[last].At.Unix(), 10))
+		}
+
+		pick = func(ctx context.Context, jobs []job) []job {
+			return d.toHear(ctx, jobs, inc.ID, inc.Current, news)
+		}
+	}
+
+	// One its provider opened again is told of again, once a period.
+	if n := len(inc.Detail.Periods); n > 0 {
+		extra = append(extra, "period "+strconv.Itoa(n+1))
+	}
+
+	return msg, extra, pick, nil
 }
 
 // HandleDrift alerts every team with a drift rule for the service, on plans
@@ -440,7 +460,18 @@ func (d *Dispatcher) fanOut(ctx context.Context, serviceID uint32, kind string, 
 		return
 	}
 
-	d.run(ctx, d.jobs(ctx, serviceID, matches, planOK), msg, subjectID, event, func(j job) string {
+	jobs, err := d.jobs(ctx, serviceID, matches, planOK, 0)
+
+	// A team whose channels could not be read is asked for again, twice.
+	for times := 1; err != nil && times <= 2 && !d.pause(time.Duration(times)*d.lateFirst/4); times++ {
+		jobs, err = d.jobs(ctx, serviceID, matches, planOK, 0)
+	}
+
+	if err != nil {
+		d.o.Logger.Errorf("notify: alerts for service %d are left out, channels could not be read", serviceID)
+	}
+
+	d.run(ctx, jobs, msg, subjectID, event, func(j job) string {
 		return DedupeKey(j.match.RuleID, j.channel.ID, subjectID, event, extra...)
 	}, turn, pick, kept)
 }
@@ -453,7 +484,8 @@ const callLimit = 5 * time.Second
 // has something for, going by what each last heard of it: none that heard this
 // level, and of an update that is not news only those that heard a milder one.
 func (d *Dispatcher) toHear(ctx context.Context, jobs []job, incidentID uint64, now status.Status, news bool) []job {
-	heard := d.lastHeardAll(ctx, jobs, incidentID, d.started)
+	// Where it can't be read, as if none had heard; lastHeardAll logs it.
+	heard, _ := d.lastHeardAll(ctx, jobs, incidentID, d.started)
 	out := jobs[:0]
 
 	for _, j := range jobs {
@@ -473,7 +505,7 @@ func (d *Dispatcher) toHear(ctx context.Context, jobs []job, incidentID uint64, 
 
 // lastHeardAll is lastHeard of every job's channel, by the channel, asked at
 // once. A channel that is not in it heard nothing.
-func (d *Dispatcher) lastHeardAll(ctx context.Context, jobs []job, incidentID uint64, abandoned time.Time) map[uint64]status.Status {
+func (d *Dispatcher) lastHeardAll(ctx context.Context, jobs []job, incidentID uint64, abandoned time.Time) (map[uint64]status.Status, error) {
 	to := make([]store.TeamChannel, len(jobs))
 	for i, j := range jobs {
 		to[i] = store.TeamChannel{Team: j.match.TeamID, Channel: j.channel.ID}
@@ -492,7 +524,7 @@ func (d *Dispatcher) lastHeardAll(ctx context.Context, jobs []job, incidentID ui
 		heard[id] = levelHeard(subject)
 	}
 
-	return heard
+	return heard, err
 }
 
 // lastHeard is the level a channel last heard of an incident, before a
@@ -524,13 +556,26 @@ func useFor(heard, now status.Status) mailUse {
 }
 
 // jobs pairs each match whose plan allows it with the team's channels the
-// plan includes and the alert goes to.
-func (d *Dispatcher) jobs(ctx context.Context, serviceID uint32, matches []store.RuleMatch, planOK func(account.Plan) bool) []job {
+// plan includes and the alert goes to. With an error, the channels of some
+// team could not be read: its jobs are missing, which is not to say it has no
+// channel. limit is how long each read may take, 0 for as long as it takes:
+// with 0 a database that stalls delays the alerts and drops none.
+func (d *Dispatcher) jobs(ctx context.Context, serviceID uint32, matches []store.RuleMatch, planOK func(account.Plan) bool,
+	limit time.Duration) ([]job, error) {
+	within := func() (context.Context, context.CancelFunc) {
+		if limit == 0 {
+			return ctx, func() {}
+		}
+
+		return context.WithTimeout(ctx, limit)
+	}
+
 	var (
-		jobs  []job
-		teams []uint64
-		seen  = map[uint64]bool{}
-		keep  = matches[:0:0]
+		unread []error
+		jobs   []job
+		teams  []uint64
+		seen   = map[uint64]bool{}
+		keep   = matches[:0:0]
 	)
 
 	for _, m := range matches {
@@ -550,16 +595,25 @@ func (d *Dispatcher) jobs(ctx context.Context, serviceID uint32, matches []store
 	// The channels of every team are read at once, however many teams
 	// watch the service. If that read fails, each team's is read alone, so
 	// one team's trouble does not keep the others' alerts back.
-	channels, err := d.repo.ChannelsOfTeams(ctx, teams)
+	rctx, cancel := within()
+	channels, err := d.repo.ChannelsOfTeams(rctx, teams)
+
+	cancel()
+
 	if err != nil {
 		d.o.Logger.Errorf("notify: channels of %d teams: %v", len(teams), err)
 
 		channels = map[uint64][]store.AlertChannel{}
 
 		for _, id := range teams {
-			list, err := d.repo.EnabledChannels(ctx, id)
+			rctx, cancel := within()
+			list, err := d.repo.EnabledChannels(rctx, id)
+
+			cancel()
+
 			if err != nil {
 				d.o.Logger.Errorf("notify: channels of team %d: %v", id, err)
+				unread = append(unread, err)
 			}
 
 			channels[id] = list
@@ -578,7 +632,7 @@ func (d *Dispatcher) jobs(ctx context.Context, serviceID uint32, matches []store
 		}
 	}
 
-	return jobs
+	return jobs, errors.Join(unread...)
 }
 
 // run claims a delivery for every job and then sends msg for those it
@@ -717,7 +771,12 @@ func (d *Dispatcher) sendAll(ctx context.Context, jobs []job, subjectID uint64, 
 		}
 
 		line := onLine{j.channel.ID, uint64(j.service)}
+		queued := time.Now()
 		send := func() {
+			if turn != nil && d.pausedMeanwhile(ctx, j.id, queued) {
+				return
+			}
+
 			msg := *j.msg
 			if turn != nil {
 				// What is not sent stays claimed, for Resume.

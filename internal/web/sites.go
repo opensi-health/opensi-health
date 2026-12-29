@@ -110,8 +110,9 @@ type addData struct {
 	State string // the row of the table of answers, below
 	Host  string
 	Site  string
-	Typed string   // what stood in the field, when it was no address
-	Yours []string // the pages this browser added
+	Typed string          // what stood in the field, when it was no address
+	Yours []string        // the pages this browser added
+	Waits []sites.Waiting // the names it sent in that have no page
 	R     sites.Result
 	// Reason is in words.
 	Reason       string
@@ -140,9 +141,9 @@ func curly(s string) string { return strings.ReplaceAll(s, "'", "’") }
 var addStates = map[sites.Outcome]string{
 	sites.NoResult: "form", sites.Checking: "checking", sites.AlreadyCatalog: "catalog", sites.NotReached: "not-reached",
 	sites.TurnsAway: "turns-away", sites.NotAddress: "not-address", sites.DoesntFit: "no-fit", sites.Held: "held", sites.Refused: "refused",
-	sites.SaidNo: "said-no", sites.OwnerNo: "owner-no", sites.LimitDay: "limit-day", sites.LimitHour: "limit-hour",
+	sites.SaidNo: "said-no", sites.Lapsed: "lapsed", sites.OwnerNo: "owner-no", sites.LimitDay: "limit-day", sites.LimitHour: "limit-hour",
 	sites.FullVisitors: "full-visitors", sites.FullHour: "full-hour", sites.FullSite: "full-site", sites.FullDomain: "full-domain",
-	sites.FullDay: "full-day",
+	sites.FullDay: "full-day", sites.FullAsked: "full-asked",
 }
 
 // addPage renders one answer. code is the HTTP status, 200 for none.
@@ -163,14 +164,13 @@ func (w *Web) addPage(ctx *gofr.Context, r sites.Result, code int) (any, error) 
 
 	switch r.Outcome {
 	case sites.NoResult:
-		d.Yours = w.Sites.Yours(addedMarks(httpx.From(ctx)))
+		marks := addedMarks(httpx.From(ctx))
+		d.Yours, d.Waits = w.Sites.Yours(marks), w.Sites.Waits(marks)
 	case sites.NotAddress:
 		d.Typed = typed(httpx.From(ctx).Form.Get("address"))
 	}
 
 	switch {
-	case r.Outcome == sites.Held && r.Why == "fit":
-		d.State = "waiting"
 	case r.Reason != netguard.Answered:
 		d.Reason = curly(r.Reason.Text())
 	case r.Outcome == sites.NotReached:
@@ -250,11 +250,11 @@ func (w *Web) submitted(ctx *gofr.Context, r sites.Result) (any, error) {
 	switch r.Outcome {
 	case sites.NotAddress:
 		return w.addPage(ctx, r, http.StatusBadRequest)
-	case sites.LimitDay, sites.LimitHour, sites.FullVisitors, sites.FullHour, sites.FullSite, sites.FullDay:
+	case sites.LimitDay, sites.LimitHour, sites.FullVisitors, sites.FullHour, sites.FullSite, sites.FullDay, sites.FullAsked:
 		return w.addPage(ctx, r, http.StatusTooManyRequests)
 	case sites.Already:
 		return response.Redirect{URL: "/site/" + r.Site + "?said=already"}, nil
-	case sites.Checking:
+	case sites.Checking, sites.Held:
 		w.keepAdded(httpx.From(ctx), w.Sites.AddedMark(r))
 	}
 
@@ -264,6 +264,23 @@ func (w *Web) submitted(ctx *gofr.Context, r sites.Result) (any, error) {
 func (w *Web) addResult(ctx *gofr.Context) (any, error) {
 	ex := httpx.From(ctx)
 	r := w.Sites.Look(ctx.PathParam("host"))
+
+	// The home page is under another name, and the answer is about that one.
+	// Whoever sent the name in keeps the way there.
+	switch r.Outcome {
+	case sites.Held, sites.Lapsed, sites.SaidNo:
+		if r.Site != "" && r.Site != r.Host {
+			marks := addedMarks(ex)
+			// Once: the page is read again every few seconds.
+			if w.Sites.MovedTo(marks, r.Host) != r.Site {
+				w.keepAdded(ex, strings.Join(w.Sites.Moved(marks, r.Host, r.Site), "~"))
+			}
+		}
+	case sites.NoResult:
+		if to := w.Sites.MovedTo(addedMarks(ex), r.Host); to != "" && w.answersItself(to) {
+			return response.Redirect{URL: "/add/" + to}, nil
+		}
+	}
 
 	switch r.Outcome {
 	case sites.Started, sites.StartedPage, sites.Already:
@@ -282,7 +299,7 @@ func (w *Web) addResult(ctx *gofr.Context) (any, error) {
 		return response.Redirect{URL: "/site/" + r.Site + said}, nil
 	case sites.Held:
 		// The home page is under another name, and that is the one looked at.
-		if r.Site != "" && r.Site != r.Host {
+		if r.Site != "" && r.Site != r.Host && w.answersItself(r.Site) {
 			return response.Redirect{URL: "/add/" + r.Site}, nil
 		}
 	case sites.NotAddress:
@@ -293,6 +310,14 @@ func (w *Web) addResult(ctx *gofr.Context) (any, error) {
 	return w.addPage(ctx, r, http.StatusOK)
 }
 
+// answersItself reports whether there is an answer about a host under its own
+// name. A browser is sent on only to such a one, so that it is sent on once.
+func (w *Web) answersItself(host string) bool {
+	r := w.Sites.Look(host)
+
+	return r.Outcome != sites.NoResult && (r.Site == "" || r.Site == host)
+}
+
 func (w *Web) addAgain(ctx *gofr.Context) (any, error) {
 	ex := httpx.From(ctx)
 
@@ -300,16 +325,7 @@ func (w *Web) addAgain(ctx *gofr.Context) (any, error) {
 		return w.fail(ctx, httpx.Forbidden("cross-site request refused"))
 	}
 
-	r, limited := w.Sites.Again(ctx, ctx.PathParam("host"), ex.Form.Get("said"), w.siteVisitor(ctx))
-
-	switch {
-	case limited:
-		return w.addPage(ctx, r, http.StatusTooManyRequests)
-	case r.Outcome == sites.NotAddress:
-		return w.addPage(ctx, r, http.StatusBadRequest)
-	}
-
-	return response.Redirect{URL: "/add/" + r.Host}, nil
+	return w.submitted(ctx, w.Sites.Again(ctx, ctx.PathParam("host"), ex.Form.Get("said"), w.siteVisitor(ctx)))
 }
 
 // cookie sets a cookie of these pages.
@@ -449,10 +465,10 @@ type siteRun struct {
 
 // siteNotices are what a page says after something was done on it.
 var siteNotices = map[string]string{
-	"reported": "Thank you. A person will look at it.",
+	"reported": "Thank you. We’ll look at it.",
 	"started":  "Checks have started again.",
 	"already":  "This app has a page already.",
-	"new":      "Your page is ready. You find it again under “Add your app” in this browser.",
+	"new":      "The page is ready. You find it again under “Add your app” in this browser.",
 	"saved":    "Saved.",
 	"slow":     "That’s a lot of tries in an hour. Please wait a little.",
 }
@@ -931,14 +947,14 @@ func siteAsk(e sites.Entry) string {
 	}
 
 	switch e.Said {
+	case "owner":
+		return "Its owner showed us that it is theirs. The name or its home page can be mixed up with a company people know."
 	case "name":
-		return "The name looks like one we know, so it waits for you."
+		return "The name is close to one we know, or is written in another script. It waits for its owner to show that it is theirs."
 	case "filter":
-		return "The safety filter did not answer, so it waits for you."
-	case "is":
-		return many + " asked again: it is an AI product, they say."
-	case "runs":
-		return many + " asked again: AI products run on it, they say."
+		return "The safety filter did not answer. We ask it again every hour."
+	case "unsure":
+		return "We couldn’t tell from its home page whether it fits here."
 	}
 
 	return many + " asked for a page."

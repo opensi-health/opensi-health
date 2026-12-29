@@ -13,7 +13,8 @@
 //     snapshot: they write nothing, call no provider and reach no database,
 //     and each says so in its annotations. The tools of a person's own
 //     projects answer 401 without a token, act for that person alone, and
-//     delete nothing.
+//     delete nothing. One tool more opens an account for an agent that is
+//     alone, where that is switched on (signup.go).
 //  2. It says where an answer comes from in the words the pages use: the
 //     official status page is named as such, and a check that an API
 //     endpoint answers is never called a model call.
@@ -28,7 +29,9 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"slices"
 	"strconv"
+	"strings"
 	"time"
 
 	"gofr.dev/pkg/gofr"
@@ -202,9 +205,23 @@ func (s *Server) Post(ctx *gofr.Context) (any, error) {
 	if errors.Is(rerr, errSignIn) {
 		// The one answer that makes an app offer its Connect button. It has
 		// to be the HTTP status: an error inside a 200 is only read aloud.
-		s.challenge(ex)
+		kind, why := "", ""
+		if bearer(ex) != "" {
+			kind, why = "invalid_token", "the token has expired or was withdrawn"
+		}
 
-		return answer(ex, http.StatusUnauthorized, reply{ID: m.ID, Result: signInResult(ex.ResponseHeader("WWW-Authenticate"))})
+		s.challenge(ex, kind, why)
+
+		return answer(ex, http.StatusUnauthorized, reply{ID: m.ID, Result: signInResult(ex.ResponseHeader("WWW-Authenticate"), s.signInFirst())})
+	}
+
+	if errors.Is(rerr, errAllowMore) {
+		// Connected before there were alerts here: the app has to ask the
+		// person again, and does so on this answer.
+		s.challenge(ex, "insufficient_scope", "the person has to allow alerts too: connect again")
+
+		return answer(ex, http.StatusForbidden, reply{ID: m.ID, Result: signInResult(ex.ResponseHeader("WWW-Authenticate"),
+			"This connection may not use alerts yet. Ask the user to connect OpenSI Health again in this app, and to press Allow.")})
 	}
 
 	var rpc *rpcError
@@ -260,16 +277,41 @@ const instructions = "OpenSI Health reports the live status of model APIs, gatew
 	"get_incidents for what happened recently, and get_impact for who uses a provider."
 
 // ownInstructions is added where people can have their own projects watched.
-const ownInstructions = " When the user names a website or an API of their own (\"watch myapp.com\"), call watch: we check it and email them when it " +
+const ownInstructions = " To be told when a service such as Claude or OpenAI has a problem, call alert_me with its name; add_alert_place sends alerts to " +
+	"Slack, Discord, Google Chat or a webhook, and my_alerts says what is set and whether it would arrive. When the user names a website or an API of their own (\"watch myapp.com\"), call watch: we check it and email them when it " +
 	"stops answering. my_services says how their projects do beside what the services they use report. These need the user to sign in once; the others need nothing. " +
-	"This connection cannot write to the user first: alerts reach them by email, or by Slack, Discord, Google Chat or a webhook they connect on the website."
+	"If one of them fails because the user is not signed in, say so and tell them where: their app offers it in the chat, or in its settings for connectors. " +
+	"Never ask them for a password or a sign-in code. " +
+	"This connection cannot write to the user first: alerts reach them by email, or by Slack, Discord, Google Chat or a webhook. Nothing can be deleted here; stop_watching pauses."
+
+// signupInstructions is added where an agent can open an account by itself.
+const signupInstructions = " When nobody is there to sign in, such as in a scheduled job, create_account opens an account of your own and gives you a key: " +
+	"then add_alert_place, alert_me and my_alerts work with it."
 
 func (s *Server) instructions() string {
-	if s.ownOn() {
-		return instructions + ownInstructions
+	switch {
+	case s.signupOn():
+		return instructions + ownInstructions + s.byHand() + signupInstructions
+	case s.ownOn():
+		return instructions + ownInstructions + s.byHand()
 	}
 
 	return instructions
+}
+
+// byHand is the way without an app, for one that can't sign a person in.
+func (s *Server) byHand() string {
+	return " A website can also be added without an app, at " + strings.TrimRight(s.BaseURL, "/") + account.WatchPath + "."
+}
+
+// signInFirst is what a call without a token is told.
+func (s *Server) signInFirst() string {
+	say := "The user has to sign in to OpenSI Health once to use this tool: their app offers it in the chat, or in its settings for connectors."
+	if s.signupOn() {
+		return say + " If nobody is there to sign in, create_account opens an account of your own."
+	}
+
+	return say
 }
 
 func (s *Server) call(ctx context.Context, m message) (any, error) {
@@ -302,7 +344,7 @@ func (s *Server) call(ctx context.Context, m message) (any, error) {
 	case "ping":
 		return struct{}{}, nil
 	case "tools/list":
-		return map[string]any{"tools": s.tools()}, nil
+		return map[string]any{"tools": s.tools(ctx)}, nil
 	case "tools/call":
 		var p struct {
 			Name      string          `json:"name"`
@@ -313,9 +355,36 @@ func (s *Server) call(ctx context.Context, m message) (any, error) {
 			return nil, &rpcError{codeInvalidParams, "tools/call needs a tool name"}
 		}
 
+		if p.Name == toolCreate && s.signupOn() {
+			return s.createAccount(ctx, p.Arguments), nil
+		}
+
 		if own, ok := ownHandlers[p.Name]; ok && s.ownOn() {
-			who, err := s.Account.AppSession(ctx, bearer(httpx.From(ctx)))
+			// The argument is there where an agent has or can get a key.
+			key, arguments := "", p.Arguments
+			if s.Account.AgentsHere(ctx) {
+				key, arguments = keyIn(p.Arguments)
+			}
+
+			token := bearer(httpx.From(ctx))
+			if key != "" {
+				// Two accounts at once is a mistake somewhere, and a guess
+				// would change the wrong one. A sign-in that ended is none.
+				if token != "" && token != key {
+					if _, err := s.Account.AppSession(ctx, token); err == nil {
+						return toolError("This app is signed in to an account already, and " + keyArg + " names another. Leave " + keyArg + " out."), nil
+					}
+				}
+
+				token = key
+			}
+
+			who, err := s.Account.AppSession(ctx, token)
 			if errors.Is(err, account.ErrNoApp) {
+				if key != "" || account.IsAgentKey(token) {
+					return toolError("That key is not valid: it is mistyped, its account ended, or the person who took it over disconnected you."), nil
+				}
+
 				return nil, errSignIn
 			}
 
@@ -327,7 +396,19 @@ func (s *Server) call(ctx context.Context, m message) (any, error) {
 				return toolError("That is a lot of calls in a minute. Please wait a little."), nil
 			}
 
-			return own(s, ctx, who, p.Arguments), nil
+			if !slices.ContainsFunc(own.scopes, who.May) {
+				if who.Unclaimed {
+					return s.needsPerson(ctx, who), nil
+				}
+
+				return nil, errAllowMore
+			}
+
+			if p.Name != toolAlerts && !s.Account.MayChange(who) {
+				return toolError("That is a lot of changes for one account. Please try again later. my_alerts still works."), nil
+			}
+
+			return own.run(s, ctx, who, arguments), nil
 		}
 
 		run, ok := handlers[p.Name]

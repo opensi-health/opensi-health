@@ -20,6 +20,7 @@ type Entry struct {
 	State   State
 	Fit     string
 	Terms   string
+	Until   time.Time // when it lapses, for one that settles by itself
 }
 
 // NewSite is a site started lately, for a person to look at.
@@ -34,7 +35,8 @@ type NewSite struct {
 
 // Overview is what /admin/sites shows.
 type Overview struct {
-	Open  []Entry
+	Open  []Entry // what waits for a person
+	Self  []Entry // what settles by itself, the one that ends first at the top
 	New   []NewSite
 	Trial Trial
 
@@ -65,7 +67,15 @@ func (s *Service) Overview() Overview {
 			e.Tracked, e.State, e.Fit, e.Terms = true, st.shown(), st.Fit, st.Terms
 		}
 
-		o.Open = append(o.Open, e)
+		if s.forPerson(v) {
+			o.Open = append(o.Open, e)
+		} else {
+			if v.Why == store.ReviewHeld {
+				e.Until = s.lapses(v)
+			}
+
+			o.Self = append(o.Self, e)
+		}
 	}
 
 	order := map[string]int{store.ReviewReport: 0, store.ReviewHeld: 1, store.ReviewFit: 2}
@@ -85,6 +95,14 @@ func (s *Service) Overview() Overview {
 		}
 
 		return a.Host < b.Host
+	})
+
+	sort.Slice(o.Self, func(i, j int) bool {
+		if a, b := o.Self[i], o.Self[j]; !a.Until.Equal(b.Until) {
+			return a.Until.Before(b.Until)
+		}
+
+		return o.Self[i].Host < o.Self[j].Host
 	})
 
 	for _, st := range s.sites {

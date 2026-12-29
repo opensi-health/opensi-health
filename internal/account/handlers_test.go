@@ -101,6 +101,10 @@ type fakeAlerts struct {
 	// removed are the removals that can be taken back, by what Undo takes.
 	removed map[uint64]store.Removed
 	sent    []store.SentAlert
+	// paused are the rules that are paused, by ID: a rule a test writes down
+	// is on.
+	// pausedChannels is the same of channels.
+	paused, pausedChannels map[uint64]bool
 }
 
 func (f *fakeAlerts) Rules(_ context.Context, teamID uint64) ([]store.AlertRule, error) {
@@ -110,6 +114,7 @@ func (f *fakeAlerts) Rules(_ context.Context, teamID uint64) ([]store.AlertRule,
 
 	for _, r := range f.rules {
 		if r.TeamID == teamID {
+			r.Enabled = !f.paused[r.ID]
 			out = append(out, r)
 		}
 	}
@@ -118,7 +123,15 @@ func (f *fakeAlerts) Rules(_ context.Context, teamID uint64) ([]store.AlertRule,
 }
 
 func (f *fakeAlerts) AddRule(_ context.Context, in RuleInput) error {
-	if err := CanAddAlert(in.Plan, len(f.rules)); err != nil {
+	for _, r := range f.rules {
+		if r.TeamID == in.TeamID && r.ServiceID == in.ServiceID && f.paused[r.ID] {
+			delete(f.paused, r.ID)
+
+			return nil
+		}
+	}
+
+	if err := CanAddAlert(in.Plan, len(f.rules)-len(f.paused)); err != nil {
 		return err
 	}
 
@@ -209,6 +222,7 @@ func (f *fakeAlerts) Channels(_ context.Context, teamID uint64) ([]store.AlertCh
 
 	for _, c := range f.channels {
 		if c.TeamID == teamID {
+			c.Enabled = !f.pausedChannels[c.ID]
 			out = append(out, c)
 		}
 	}
@@ -225,7 +239,11 @@ func (f *fakeAlerts) AddChannel(_ context.Context, in ChannelInput) (string, err
 	c := store.AlertChannel{ID: f.next, TeamID: in.TeamID, Kind: in.Kind, Name: in.Name, Target: in.Email, Enabled: true}
 
 	secret := ""
-	if in.Kind == ChannelWebhook {
+
+	switch in.Kind {
+	case ChannelSlack, ChannelDiscord:
+		c.Target = PlaceOf(in.URL)
+	case ChannelWebhook:
 		c.Target, secret = "hooks.example.com "+Mask(in.URL), "generated-signing-secret"
 	}
 
@@ -823,6 +841,12 @@ func TestBillingSectionWithoutKeys(t *testing.T) {
 	out, err := r.req(r.h.Checkout, ex, "")
 	if statusOf(err) != http.StatusBadRequest || !strings.Contains(html(t, out), "Pro is not on sale yet.") {
 		t.Fatalf("checkout without keys: %v", err)
+	}
+
+	// Whatever comes of it, the account is marked before anything is asked of
+	// a payment provider, so that it is not removed while it may be paid for.
+	if team := r.repo.sessions[HashToken(cookie)].TeamID; r.repo.agent.checkouts[team].IsZero() {
+		t.Error("a payment page may open for an account, and nothing says so")
 	}
 }
 

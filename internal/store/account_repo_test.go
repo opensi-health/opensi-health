@@ -54,6 +54,7 @@ var system = map[string]string{
 	"MatchingRules":          "dispatcher: finds every team's rules for a service",
 	"matchingRules":          "MatchingRules and TeamMatchingRules, which adds `r.team_id = ?`",
 	"ChannelsOfTeams":        "dispatcher: the channels of the teams whose rules matched, by team_id IN (...)",
+	"NotDue":                 "dispatcher: the ids of every team's alerts and places set up since a change",
 	"DigestDue":              "digest cron: reads every team's alerts kept for the daily digest",
 	"AlertEmailsSince":       "dispatcher: counts the site's alert emails against the daily cap",
 	"SubscriptionByExternal": "billing webhook: finds the team by the provider's ID",
@@ -1119,8 +1120,8 @@ func TestSeatOrderIsOneExpression(t *testing.T) {
 	}
 
 	s, m = mock(t)
-	m.ExpectQuery(`m\.created_at, ` + seat + `\s+FROM team_members m JOIN teams t`).WithArgs(uint64(9)).
-		WillReturnRows(sqlmock.NewRows([]string{"id", "name", "plan", "role", "created_at", "seat"}))
+	m.ExpectQuery(`m\.created_at, ` + seat + `,\s+EXISTS \(SELECT 1 FROM agent_accounts a WHERE a\.team_id = t\.id\)\s+FROM team_members m JOIN teams t`).WithArgs(uint64(9)).
+		WillReturnRows(sqlmock.NewRows([]string{"id", "name", "plan", "role", "created_at", "seat", "taken"}))
 
 	if _, err := s.Memberships(ctx, 9); err != nil {
 		t.Fatal(err)
@@ -1133,12 +1134,12 @@ func TestSeatOrderIsOneExpression(t *testing.T) {
 func TestMemberships(t *testing.T) {
 	ctx := context.Background()
 	query := `SELECT t\.id, t\.name, t\.plan, m\.role, m\.created_at, .+\s+FROM team_members m JOIN teams t ON t\.id = m\.team_id\s+WHERE m\.user_id = \? ORDER BY \(m\.role = 'owner'\) DESC, m\.created_at, m\.team_id`
-	cols := []string{"id", "name", "plan", "role", "created_at", "seat"}
+	cols := []string{"id", "name", "plan", "role", "created_at", "seat", "taken"}
 
 	s, m := mock(t)
 	m.ExpectQuery(query).WithArgs(uint64(9)).WillReturnRows(sqlmock.NewRows(cols).
-		AddRow(4, "Bob's team", "pro", "owner", "2026-09-01 08:00:00.000", 1).
-		AddRow(3, "Ada's team", "free", "member", atSQL, 2))
+		AddRow(4, "Bob's team", "pro", "owner", "2026-09-01 08:00:00.000", 1, false).
+		AddRow(3, "Ada's team", "free", "member", atSQL, 2, true))
 
 	list, err := s.Memberships(ctx, 9)
 	if err != nil || len(list) != 2 {
@@ -1146,7 +1147,7 @@ func TestMemberships(t *testing.T) {
 	}
 
 	own := Membership{TeamID: 4, Name: "Bob's team", Plan: "pro", Role: RoleOwner, JoinedAt: time.Date(2026, 9, 1, 8, 0, 0, 0, time.UTC), Seat: 1}
-	if list[0] != own || list[1] != (Membership{TeamID: 3, Name: "Ada's team", Plan: "free", Role: RoleMember, JoinedAt: at, Seat: 2}) {
+	if list[0] != own || list[1] != (Membership{TeamID: 3, Name: "Ada's team", Plan: "free", Role: RoleMember, JoinedAt: at, Seat: 2, Taken: true}) {
 		t.Fatalf("Memberships = %+v", list)
 	}
 
@@ -1167,7 +1168,7 @@ func TestMemberships(t *testing.T) {
 
 	// A row that cannot be read is an error, not a shorter list.
 	s, m = mock(t)
-	m.ExpectQuery(query).WithArgs(uint64(9)).WillReturnRows(sqlmock.NewRows(cols).AddRow("not a number", "x", "y", "z", atSQL, 1))
+	m.ExpectQuery(query).WithArgs(uint64(9)).WillReturnRows(sqlmock.NewRows(cols).AddRow("not a number", "x", "y", "z", atSQL, 1, false))
 
 	if list, err := s.Memberships(ctx, 9); list != nil || err == nil {
 		t.Fatalf("Memberships with an unreadable row = %v, %v", list, err)

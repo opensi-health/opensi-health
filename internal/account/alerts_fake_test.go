@@ -3,6 +3,7 @@ package account
 import (
 	"context"
 	"slices"
+	"strings"
 
 	"github.com/opensi-health/opensi-health/internal/httpx"
 	"github.com/opensi-health/opensi-health/internal/status"
@@ -42,6 +43,50 @@ func (f *fakeAlerts) RenameChannel(_ context.Context, teamID, id uint64, name st
 	}
 
 	return httpx.NotFound("That channel is not here any more.")
+}
+
+func (f *fakeAlerts) PauseRules(_ context.Context, teamID uint64, _ Plan, ids []uint64, paused bool) error {
+	for _, r := range f.rules {
+		if r.TeamID == teamID && slices.Contains(ids, r.ID) {
+			f.paused = switched(f.paused, r.ID, paused)
+		}
+	}
+
+	return nil
+}
+
+func (f *fakeAlerts) PauseChannel(_ context.Context, teamID, id uint64, paused bool) error {
+	for _, c := range f.channels {
+		if c.TeamID == teamID && c.ID == id {
+			f.pausedChannels = switched(f.pausedChannels, id, paused)
+		}
+	}
+
+	return nil
+}
+
+func switched(m map[uint64]bool, id uint64, paused bool) map[uint64]bool {
+	if m == nil {
+		m = map[uint64]bool{}
+	}
+
+	if delete(m, id); paused {
+		m[id] = true
+	}
+
+	return m
+}
+
+func (f *fakeAlerts) ChannelAt(_ context.Context, teamID uint64, kind, rawURL string) (store.AlertChannel, bool, error) {
+	for _, c := range f.channels {
+		if c.TeamID == teamID && c.Kind == kind && strings.HasSuffix(c.Target, Mask(rawURL)) {
+			c.Enabled = !f.pausedChannels[c.ID]
+
+			return c, true, nil
+		}
+	}
+
+	return store.AlertChannel{}, false, nil
 }
 
 func (f *fakeAlerts) keep(r store.Removed) uint64 {

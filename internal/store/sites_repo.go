@@ -75,8 +75,12 @@ type SiteReview struct {
 	N         int
 	CreatedAt time.Time
 	ClosedAt  time.Time
-	Verdict   string // "yes", "no"
+	Verdict   string    // "yes", "no" or VerdictLapsed
+	HeldFrom  time.Time // from when its wait is counted, where that is later
 }
+
+// VerdictLapsed is that of a name nobody showed to be theirs in time.
+const VerdictLapsed = "lapsed"
 
 // Who asked us not to check a site.
 const (
@@ -318,7 +322,7 @@ func (s *Store) EndSiteOutage(ctx context.Context, outage uint64, at time.Time) 
 // SiteReviews reads the review list, settled entries included.
 func (s *Store) SiteReviews(ctx context.Context) ([]SiteReview, error) {
 	rows, err := s.DB.QueryContext(ctx,
-		`SELECT host, why, said, n, created_at, closed_at, COALESCE(verdict, '') FROM site_reviews ORDER BY id`)
+		`SELECT host, why, said, n, created_at, closed_at, COALESCE(verdict, ''), held_from FROM site_reviews ORDER BY id`)
 	if err != nil {
 		return nil, err
 	}
@@ -328,15 +332,15 @@ func (s *Store) SiteReviews(ctx context.Context) ([]SiteReview, error) {
 
 	for rows.Next() {
 		var (
-			r               SiteReview
-			created, closed Time
+			r                     SiteReview
+			created, closed, held Time
 		)
 
-		if err := rows.Scan(&r.Host, &r.Why, &r.Said, &r.N, &created, &closed, &r.Verdict); err != nil {
+		if err := rows.Scan(&r.Host, &r.Why, &r.Said, &r.N, &created, &closed, &r.Verdict, &held); err != nil {
 			return nil, err
 		}
 
-		r.CreatedAt, r.ClosedAt = created.Time, closed.Time
+		r.CreatedAt, r.ClosedAt, r.HeldFrom = created.Time, closed.Time, held.Time
 		out = append(out, r)
 	}
 
@@ -366,6 +370,14 @@ func (s *Store) SettleSiteReview(ctx context.Context, host, why, verdict string,
 	return err
 }
 
+// LapseSiteReview closes an open entry as lapsed, if it still says what it
+// did. It reports whether it closed it.
+func (s *Store) LapseSiteReview(ctx context.Context, host, why, said string, now time.Time) (bool, error) {
+	return affected(s.DB.ExecContext(ctx,
+		`UPDATE site_reviews SET closed_at = ?, verdict = ? WHERE host = ? AND why = ? AND said = ? AND closed_at IS NULL`,
+		T(now), VerdictLapsed, host, why, said))
+}
+
 // ForgetSiteReviews removes the entries of these kinds that the review list
 // holds on a host.
 func (s *Store) ForgetSiteReviews(ctx context.Context, host string, whys ...string) error {
@@ -379,6 +391,14 @@ func (s *Store) ForgetSiteReviews(ctx context.Context, host string, whys ...stri
 	}
 
 	_, err := s.DB.ExecContext(ctx, `DELETE FROM site_reviews WHERE host = ? AND why IN (?`+strings.Repeat(`, ?`, len(whys)-1)+`)`, args...)
+
+	return err
+}
+
+// ForgetSiteClaim removes the entry of a host that somebody said fits, unless
+// it says keep.
+func (s *Store) ForgetSiteClaim(ctx context.Context, host, keep string) error {
+	_, err := s.DB.ExecContext(ctx, `DELETE FROM site_reviews WHERE host = ? AND why = ? AND said <> ?`, host, ReviewFit, keep)
 
 	return err
 }

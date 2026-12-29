@@ -38,8 +38,8 @@ func TestI52CreateAlertRulesIsOneInsert(t *testing.T) {
 	m.ExpectBegin()
 	m.ExpectQuery(regexp.QuoteMeta(`SELECT id FROM teams WHERE id = ? FOR UPDATE`)).WithArgs(uint64(2)).
 		WillReturnRows(sqlmock.NewRows([]string{"id"}).AddRow(2))
-	m.ExpectQuery(regexp.QuoteMeta(`SELECT service_id, kind FROM alert_rules WHERE team_id = ?`)).WithArgs(uint64(2)).
-		WillReturnRows(sqlmock.NewRows([]string{"service_id", "kind"}))
+	m.ExpectQuery(regexp.QuoteMeta(`SELECT service_id, kind, enabled FROM alert_rules WHERE team_id = ?`)).WithArgs(uint64(2)).
+		WillReturnRows(sqlmock.NewRows([]string{"service_id", "kind", "enabled"}))
 	m.ExpectExec(`INSERT IGNORE INTO alert_rules .* VALUES ` + regexp.QuoteMeta(strings.TrimSuffix(strings.Repeat(`(?, ?, ?, ?, ?, ?, ?),`, 71), ","))).
 		WithArgs(args...).WillReturnResult(sqlmock.NewResult(1001, 71))
 	m.ExpectQuery(`SELECT service_id, id FROM alert_rules WHERE team_id = \? AND kind = \?`).WillReturnRows(read)
@@ -57,7 +57,7 @@ func TestI56CreateAlertRulesPastTheLimit(t *testing.T) {
 
 	m.ExpectBegin()
 	m.ExpectQuery(`FOR UPDATE`).WillReturnRows(sqlmock.NewRows([]string{"id"}).AddRow(2))
-	m.ExpectQuery(`SELECT service_id, kind`).WillReturnRows(sqlmock.NewRows([]string{"service_id", "kind"}).AddRow(1, "status").AddRow(9, "status"))
+	m.ExpectQuery(`SELECT service_id, kind`).WillReturnRows(sqlmock.NewRows([]string{"service_id", "kind", "enabled"}).AddRow(1, "status", true).AddRow(9, "status", true).AddRow(8, "status", false))
 	m.ExpectRollback()
 
 	_, err := s.CreateAlertRules(context.Background(), statusRules(2, 3), 3, at)

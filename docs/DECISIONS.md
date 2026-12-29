@@ -319,12 +319,12 @@ a badge. Decided:
 |---|---|
 | Who can see it is the one question of the form | Public and private are two different things to two different people; everything else can wait |
 | Public pages are for Super Intelligence apps and what they run on. That is decided by whole words in the page's title, description and first heading, never by a model | It can be explained to the visitor, costs nothing and answers the same way twice |
-| Where those words don't say so, an owner who shows that the site is theirs and names a service it runs on gets the page at once. Anyone else can ask a person | Many small apps have a title that says what they do, not what they are made with |
+| Where those words don't say so, an owner who shows that the site is theirs and names a service it runs on gets the page at once. Anyone else can have all of its home page read; where that doesn’t settle it, a person looks | Many small apps have a title that says what they do, not what they are made with |
 | The words, the ordinary names and the domains of the catalog's services are data (`catalog/fits.yaml`) | They grow from what people add, without a change of code |
 | The page never says "Operational", "up" or "uptime" of our own check, and says that OpenSI Health runs it | We open one page from one server. That shows that a website responds, not that the app works |
 | The name of a page comes from its owner or a reviewer of ours, and what the app runs on from its owner only | What a stranger says of somebody's app could be false, and the page would repeat it |
 | A name on a page can't be close to the name of a service of the catalog. The address always stands with it | A page of ours must not lend trust to a copy |
-| An address that looks like a known name, and one in another script, waits for a person. Known names that are also everyday words (`names` and `common` in `fits.yaml`) count as a whole word between dots or hyphens. Under a listed domain the part in front is looked at | As above |
+| An address close to a name people know can get its page once its owner has shown that it is theirs. It waits 7 days for that, and some then wait for a person | As above |
 | A new name on a page that a person has looked at puts it back on the review list, with no link and no listing | The person said yes to the old name |
 | Whoever added a page can take it down from the same browser for 30 days (the browser whose request put it in the queue, not one that sent the same address after it), until its owner or a person of ours has confirmed it | It was theirs to make; nobody should need a DNS record to undo a click |
 | An owner shows that a site is theirs with a tag in the head of the home page, a file or a DNS record (`internal/proof`). Only the head counts | A tag is the easiest for apps made with a builder. What visitors write on a site stands in the body |
@@ -334,8 +334,8 @@ a badge. Decided:
 | No alerts on public pages: "Tell me" leads to the private watch, with the address filled in | One kind of alert to understand, to limit and to stop |
 | 100 new pages a day, 75 of them for anyone, the next 15 for people who are signed in and the last 10 for owners who have shown that a site is theirs | Owners always have room |
 | An IPv6 /48 has three times the limits of one visitor, who is a /64, and a visitor has 3 submissions in the queue at a time | Limits count networks, not single addresses |
-| Asking a person for a look takes a place of the visitor's day | A review counts as one of the day's places |
-| Reports never close by themselves. The list is bounded by having one entry a page, and by keeping the latest 300 of pages that are gone; a report never keeps a new name off the list | A report nobody has read is not settled. When a list is full, what is dropped must not be what is still on show |
+| As much as possible settles by itself, and the operators get one email a day at most for the rest | A list that somebody has to look at every day is not looked at. What is left is what a rule can't tell |
+| A report has us look again and never takes a page down. One that says the page is off topic closes where its website says otherwise; the others wait for a person. The list is bounded by having one entry a page, and by keeping the latest 300 of pages that are gone; a report never keeps a new name off the list | A report nobody has read is not settled. When a list is full, what is dropped must not be what is still on show |
 | "Answers with an error" and "Not answering" are two sentences for one state | A website that says 502 does answer. For alerts, counts and the data API nothing changes |
 | 1,000 pages at most (`SITES_MAX`), 200 of them every 5 minutes and the rest once an hour | Known load on a small server; a full site says so in plain words |
 | "Only me" sends the same form on to `/watch`, which checks the address before it asks for a sign-in. A host picked on a private service reaches `/add` in a cookie of 10 minutes (`opensi_draft`), never in the address | Addresses end up in logs, statistics and referrers |

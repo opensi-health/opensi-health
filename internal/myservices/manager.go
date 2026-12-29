@@ -255,7 +255,7 @@ func (m *Manager) read(ctx context.Context, teamID uint64, plan string, in Input
 
 	address, err := netguard.Address(in.Address, m.o.Own...)
 	if err != nil {
-		return v, httpx.BadRequest(sentence(err.Error()))
+		return v, badAddress(err)
 	}
 
 	v.Address = address
@@ -287,6 +287,18 @@ func minutes(d time.Duration) string {
 
 	return strconv.Itoa(int(d/time.Minute)) + " minutes"
 }
+
+// badAddress words what is wrong with an address for the person who typed it.
+func badAddress(err error) error {
+	if errors.Is(err, netguard.ErrOwnHost) {
+		return ErrOurs
+	}
+
+	return httpx.BadRequest(sentence(err.Error()))
+}
+
+// ErrOurs refuses our own website, with the reason and what to do instead.
+var ErrOurs = httpx.BadRequest("We can’t watch our own website for you: while it is down, our alerts may not go out. Give the address of another website or API.")
 
 // sentence makes an error's text one: a capital at the start, a stop at the
 // end.

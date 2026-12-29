@@ -85,7 +85,7 @@ func aiApps(mcpURL string, mine bool) []aiApp {
 
 	return []aiApp{
 		{Slug: "claude", Name: "Claude", Mark: "Cl", Link: link["Claude"], Press: "Our address is filled in. Press Add there.",
-			SignIn: "The first time, Claude shows a Connect button. You sign in once.",
+			SignIn: "Claude asks you to sign in when you first ask it to watch something. You do that once.",
 			Need:   "Claude’s Free plan takes one connector of your own. On Team and Enterprise an Owner adds it."},
 		{Slug: "chatgpt", Name: "ChatGPT", Mark: "Ch", Link: "https://chatgpt.com/plugins", Press: "ChatGPT has no link that fills this in, so it takes a few presses, on the web:",
 			Steps: []string{

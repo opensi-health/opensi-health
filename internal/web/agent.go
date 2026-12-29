@@ -55,6 +55,19 @@ type Reading struct {
 // same services.
 func Listed(v *engine.Service) bool { return v != nil && present(v) && !noSource(v) }
 
+// Asked is the service as an answer to asked may tell of it: of a product that
+// the official page leaves out, nothing the page says is left, no incident of
+// the page's own product either.
+func Asked(v *engine.Service, asked string) *engine.Service {
+	if asked == "" {
+		return v
+	}
+
+	view, _ := askedView(v, asked)
+
+	return view
+}
+
 // ReadingOf is a service's reading at now. asked is the slug it was asked
 // for by, which may name an app of the provider; "" is the service itself.
 func ReadingOf(c *catalog.Catalog, v *engine.Service, asked string, now time.Time, monitoringDegraded bool) Reading {

@@ -108,7 +108,7 @@ func (d *Dispatcher) Resume(ctx context.Context, incidentOf func(uint64) (incide
 		// One that is not to be had, as when it was never stored, has nothing
 		// to say.
 		inc, ok := incidentOf(id)
-		if !ok || inc.Detail.Sample || inc.Detail.Other != "" || inc.Detail.LongRunning || inc.Open() && !inc.Current.Bad() {
+		if !ok || inc.Detail.Sample || inc.Detail.Other != "" || inc.Detail.LongRunning || inc.Open() && (!inc.Current.Bad() || inc.Recovering()) {
 			continue
 		}
 
@@ -147,7 +147,9 @@ func (d *Dispatcher) resume(ctx context.Context, inc *incident.Incident, rows []
 	type to struct{ rule, channel uint64 }
 
 	there := map[to]job{}
-	for _, j := range d.jobs(ctx, inc.ServiceID, matches, func(account.Plan) bool { return true }) {
+	// The rows of a team whose channels can't be read wait for the next run.
+	all, unread := d.jobs(ctx, inc.ServiceID, matches, func(account.Plan) bool { return true }, callLimit)
+	for _, j := range all {
 		there[to{j.match.RuleID, j.channel.ID}] = j
 	}
 
@@ -159,7 +161,11 @@ func (d *Dispatcher) resume(ctx context.Context, inc *incident.Incident, rows []
 		}
 	}
 
-	heard := d.lastHeardAll(ctx, still, inc.ID, abandoned)
+	// Without this a channel could be told twice, so it all waits.
+	heard, err := d.lastHeardAll(ctx, still, inc.ID, abandoned)
+	if err != nil {
+		return err
+	}
 
 	var jobs []job
 
@@ -216,7 +222,7 @@ func (d *Dispatcher) resume(ctx context.Context, inc *incident.Incident, rows []
 
 	d.sendAll(ctx, jobs, inc.ID, turn)
 
-	return nil
+	return unread
 }
 
 // resumed says what to tell, of an incident as it is now, a channel with an

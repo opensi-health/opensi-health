@@ -28,6 +28,8 @@ func TestATitleInTwoLanguagesIsShownInEnglish(t *testing.T) {
 		"API 性能异常（10:00 - 11:00）":                                     "",
 		"API 性能异常（2026-12-29 10:00 UTC）":                              "",
 		"API 性能异常（deepseek-chat, deepseek-reasoner）":                  "",
+		"API 性能异常（All issues resolved）":                               "",
+		"API 性能异常（API not down）":                                      "",
 		"API 性能异常（Elevated error rates）":                              "Elevated error rates",
 	} {
 		if got := englishHalf(title); got != want {

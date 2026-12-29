@@ -2,9 +2,13 @@ package notify
 
 import (
 	"context"
+	"math"
 	"slices"
 	"sync"
 	"time"
+
+	"github.com/opensi-health/opensi-health/internal/account"
+	"github.com/opensi-health/opensi-health/internal/store"
 )
 
 // What the delivery log could not take in time is asked of it again, after
@@ -107,6 +111,15 @@ func (d *Dispatcher) claimLate(ctx context.Context, missed []job, subjectID uint
 				return !d.unclaimed.wanted(aboutIncident{j.channel.ID, subjectID}, names[j.channel.ID], false)
 			})
 
+			// What was paused since is not claimed. Where that can't be asked,
+			// nothing is this time.
+			var ok bool
+			if missed, ok = d.stillOn(ctx, missed, event); !ok {
+				turn.done()
+
+				continue
+			}
+
 			abreast(len(missed), func(i int) { d.claimNow(ctx, &missed[i], subjectID, event) })
 
 			// What is claimed waits no more, before the next call has its turn.
@@ -125,6 +138,77 @@ func (d *Dispatcher) claimLate(ctx context.Context, missed []job, subjectID uint
 			d.o.Logger.Errorf("notify: %d alerts about incident %d could not be claimed", len(missed), subjectID)
 		}
 	}()
+}
+
+// stillOn leaves in the jobs about one service whose alert and place are still
+// on, each with the place as it is now. ok is false where that could not all be
+// asked, and jobs are then as they were.
+func (d *Dispatcher) stillOn(ctx context.Context, jobs []job, event string) (on []job, ok bool) {
+	if len(jobs) == 0 {
+		return jobs, true
+	}
+
+	kind := store.RuleStatus
+	if event == store.RuleDrift {
+		kind = store.RuleDrift
+	}
+
+	rctx, cancel := context.WithTimeout(ctx, callLimit)
+	matches, err := d.repo.MatchingRules(rctx, jobs[0].service, kind, math.MaxUint8)
+
+	cancel()
+
+	if err != nil {
+		d.o.Logger.Errorf("notify: the alerts of service %d: %v", jobs[0].service, err)
+
+		return jobs, false
+	}
+
+	type to struct{ rule, channel uint64 }
+
+	now, err := d.jobs(ctx, jobs[0].service, matches, func(account.Plan) bool { return true }, callLimit)
+	if err != nil {
+		return jobs, false
+	}
+
+	there := map[to]store.AlertChannel{}
+	for _, j := range now {
+		there[to{j.match.RuleID, j.channel.ID}] = j.channel
+	}
+
+	on = jobs[:0]
+
+	for _, j := range jobs {
+		// The address may have been moved since.
+		if c, ok := there[to{j.match.RuleID, j.channel.ID}]; ok {
+			j.channel = c
+			on = append(on, j)
+		}
+	}
+
+	return on, true
+}
+
+// queuedLong is how long a claimed alert may wait for its turn and still be
+// sent without asking whether it is paused.
+const queuedLong = time.Second
+
+// pausedMeanwhile says whether a send queued since a time was taken by a
+// pause. Where that can't be asked, it is sent.
+func (d *Dispatcher) pausedMeanwhile(ctx context.Context, id uint64, queued time.Time) bool {
+	if time.Since(queued) < d.recheck {
+		return false
+	}
+
+	ctx, cancel := context.WithTimeout(ctx, callLimit)
+	defer cancel()
+
+	paused, err := d.repo.PausedDelivery(ctx, id)
+	if err != nil {
+		d.o.Logger.Errorf("notify: asking for delivery %d: %v", id, err)
+	}
+
+	return paused
 }
 
 // pause waits, and no longer once the process is told to stop, which it

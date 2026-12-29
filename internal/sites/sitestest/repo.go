@@ -226,11 +226,36 @@ func (r *Repo) SettleSiteReview(_ context.Context, host, why, verdict string, no
 	return r.Fail
 }
 
+func (r *Repo) LapseSiteReview(_ context.Context, host, why, said string, now time.Time) (bool, error) {
+	defer r.lock()()
+
+	v, ok := r.Reviews[host+"|"+why]
+	if !ok || !v.ClosedAt.IsZero() || v.Said != said || r.Fail != nil {
+		return false, r.Fail
+	}
+
+	v.ClosedAt, v.Verdict = now, store.VerdictLapsed
+	r.Reviews[host+"|"+why] = v
+
+	return true, nil
+}
+
 func (r *Repo) ForgetSiteReviews(_ context.Context, host string, whys ...string) error {
 	defer r.lock()()
 
 	for _, w := range whys {
 		delete(r.Reviews, host+"|"+w)
+	}
+
+	return r.Fail
+}
+
+func (r *Repo) ForgetSiteClaim(_ context.Context, host, keep string) error {
+	defer r.lock()()
+
+	k := host + "|" + store.ReviewFit
+	if v, ok := r.Reviews[k]; ok && v.Said != keep {
+		delete(r.Reviews, k)
 	}
 
 	return r.Fail

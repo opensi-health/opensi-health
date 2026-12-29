@@ -24,7 +24,22 @@
 
 <h2 id="mcp">Connect the MCP server</h2>
 <p>The address is <code>{{.D.MCPURL}}</code>. It takes 60 messages a minute from each IP address. <code>list_services</code>, <code>get_status</code>, <code>get_incidents</code> and <code>get_impact</code> only read and need no account.</p>
-{{if .MyServices}}<p>With a sign-in, an app can also watch your own website or API: <code>watch</code>, <code>my_services</code>, <code>stop_watching</code> and <code>send_test_alert</code>. The first call to one of them answers 401 and names our sign-in (OAuth 2.1 with PKCE; clients register themselves), so there is no key to copy. Which app do you use? <a href="/ai">Connect it</a>.</p>
+{{if .MyServices}}<p>With a sign-in, an app can also watch your own website or API and set your alerts: <code>watch</code>, <code>my_services</code>, <code>alert_me</code>, <code>add_alert_place</code>, <code>my_alerts</code>, <code>stop_watching</code> and <code>send_test_alert</code>. The first call to one of them answers 401 and names our sign-in (OAuth 2.1 with PKCE; clients register themselves), so there is no key to copy. Which app do you use? <a href="/ai">Connect it</a>.</p>
+{{end}}
+{{if .AgentSignup}}{{$a := .Agents}}<h3 id="agents">Accounts an agent opens</h3>
+<p>Where nobody is there to sign in, such as in a scheduled job, an agent calls <code>create_account</code> with its name and gets a key at once. It sends the key with each call, as the header <code>Authorization: Bearer</code> or as the argument <code>account_key</code>.</p>
+<pre class="code">curl -s {{.D.MCPURL}} \
+  -H 'Content-Type: application/json' \
+  -d '{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"create_account","arguments":{"name":"Nightly job"}}}'</pre>
+<p>With the key it can call <code>alert_me</code>, <code>add_alert_place</code>, <code>my_alerts</code>, <code>stop_watching</code> and <code>send_test_alert</code>. The answer also holds a claim link. A person who opens it and signs in takes the account over, and can then add email and websites of their own. Until then:</p>
+<ul>
+<li>It has alerts about {{$a.Services}} services, as on Free, and up to {{$a.Places}} places they go to: Slack, Discord, Google Chat or a webhook. It sends no email.</li>
+<li>It can make {{$a.Changes}} changes an hour and {{$a.ChangesDay}} a day. An address that keeps failing is paused.</li>
+<li>It ends {{$a.IdleDays}} days after the key was last used if it has no place, and {{$a.KeptDays}} days after the key was last used or an alert last arrived if it has one. A place that is not paused is told {{$a.NoticeDays}} days before. Everything in it is then removed.</li>
+<li>One address can open {{$a.Hour}} accounts an hour and {{$a.Day}} a day, one network {{$a.Range}} a day, and all agents together {{$a.All}} a day. Services that many people share have limits of their own. We keep at most {{$a.Kept}} accounts that nobody has taken over. When they fill up, we may remove one that has no place and was not used for a day.</li>
+<li>New places are limited too: {{$a.NewPlaces}} tries an hour for one account, and fewer in all when many agents add them at once.</li>
+</ul>
+<p>Nothing can be deleted with a key. Whoever has an agent do this is responsible for it: see the <a href="/terms#agents">terms</a>.</p>
 {{end}}
 {{range .D.Setups}}<h3>{{.Client}}</h3>
 <p>{{.Where}}</p>

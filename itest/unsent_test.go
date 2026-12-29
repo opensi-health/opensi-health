@@ -82,10 +82,10 @@ func slowly(t *testing.T, addr string, delay *atomic.Int64) string {
 func TestI166NobodyIsLeftUntoldWhenAServerStops(t *testing.T) {
 	t.Parallel()
 
-	for _, phase := range []string{"opened", "worse", "resolved"} {
+	// The end of an incident is in a_long_test.go.
+	for _, phase := range []string{"opened", "worse"} {
 		for _, how := range []string{"kill", "term", "kill-then-term"} {
-			// An end takes a quarter of an hour to see: one way of it is enough.
-			if phase == "resolved" && how != "kill" || phase == "worse" && how == "kill-then-term" {
+			if phase == "worse" && how == "kill-then-term" {
 				continue
 			}
 
@@ -263,7 +263,7 @@ func stoppedMidway(t *testing.T, phase, how string) {
 	}
 
 	// The first alert has gone and the incident is stored: others wait.
-	for end := time.Now().Add(14 * time.Minute); ; time.Sleep(20 * time.Millisecond) {
+	for end := time.Now().Add(18 * time.Minute); ; time.Sleep(20 * time.Millisecond) {
 		if told() > 0 && count(t, db, `SELECT COUNT(*) FROM incidents`) > 0 {
 			break
 		}

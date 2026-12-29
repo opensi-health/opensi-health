@@ -41,7 +41,9 @@ type Repo interface {
 	SiteReviews(ctx context.Context) ([]store.SiteReview, error)
 	AskSiteReview(ctx context.Context, host, why, said string, now time.Time) error
 	SettleSiteReview(ctx context.Context, host, why, verdict string, now time.Time) error
+	LapseSiteReview(ctx context.Context, host, why, said string, now time.Time) (bool, error)
 	ForgetSiteReviews(ctx context.Context, host string, whys ...string) error
+	ForgetSiteClaim(ctx context.Context, host, keep string) error
 	SiteFits(ctx context.Context) ([]string, error)
 	AddSiteFit(ctx context.Context, domain string, now time.Time) error
 	RemoveSiteFit(ctx context.Context, domain string) error
@@ -81,9 +83,11 @@ type Service struct {
 	queue chan job
 	tally tally
 
-	mu    sync.Mutex
-	ready bool
-	sites map[string]*site
+	mu     sync.Mutex
+	ready  bool
+	loaded time.Time // when it became ready
+	reread int       // how often the review list has been read again
+	sites  map[string]*site
 	// results are the answers to submissions, for resultFor.
 	results map[string]Result
 	nos     map[string]string // host -> owner | robots
@@ -95,6 +99,7 @@ type Service struct {
 	tries   Trial
 	pages   map[string]cachedPage
 	retried map[string]time.Time // held names whose filter was asked again
+	looked  map[string]int       // reported pages looked at again, after how many reports
 	unended []store.SiteOutage   // ends the database has not taken yet
 
 	down map[string]time.Time // when who added a page took it down
@@ -170,7 +175,7 @@ func New(o Options) *Service {
 	s := &Service{
 		o: o, queue: make(chan job, queueDepth), sites: map[string]*site{}, results: map[string]Result{}, nos: map[string]string{},
 		fits: map[string]bool{}, listed: map[string]bool{}, reviews: map[reviewKey]*store.SiteReview{},
-		broken: map[uint32]bool{}, pages: map[string]cachedPage{}, retried: map[string]time.Time{},
+		broken: map[uint32]bool{}, pages: map[string]cachedPage{}, retried: map[string]time.Time{}, looked: map[string]int{},
 		down: map[string]time.Time{}, waiting: map[sum]int{},
 		proofs: make(chan struct{}, maxProofs),
 	}
@@ -263,7 +268,7 @@ func (s *Service) Load(ctx context.Context) error {
 	}
 
 	s.mu.Lock()
-	s.ready = true
+	s.ready, s.loaded = true, now
 	s.mu.Unlock()
 
 	for _, ev := range untold {
@@ -418,6 +423,7 @@ const (
 	DoesntFit
 	Held
 	Refused
+	Lapsed // nobody showed in time that it is theirs
 	SaidNo // a person looked and decided against it
 	OwnerNo
 	LimitDay
@@ -427,6 +433,7 @@ const (
 	FullSite   // no more sites are kept
 	FullDomain // the registered domain has its share
 	FullDay    // the day's places are used up; the last are for owners
+	FullAsked  // no more is taken for a person to look at
 )
 
 // Result is what a visitor is told.
@@ -448,17 +455,47 @@ type Result struct {
 	Code       int             // NotReached, TurnsAway
 	Leaves     bool            // DoesntFit: the home page only leads elsewhere
 	Unread     bool            // DoesntFit: the home page's text could not be read
-	Why        string          // Held: "name", "filter", or "fit" for a site somebody asked about
+	Whole      bool            // DoesntFit: all of the home page was read
+	Firm       bool            // DoesntFit: a person of ours looked at it
+	Why        string          // Held, Lapsed: one of the ways to wait, below
+	Until      time.Time       // Held: when it lapses, zero for never
 }
+
+// The ways a held name waits. One that looks like a known name waits for its
+// owner. One whose owner has shown that it is theirs can still wait for a
+// person of ours. waitLater is an owner's name that has to be sent again: the
+// filter did not answer.
+const (
+	waitName   = "name"
+	waitOwner  = "owner"
+	waitFilter = "filter"
+	waitLater  = "later"
+	waitUnsure = "unsure"
+)
 
 type job struct {
 	host     string
+	whole    bool // read all of its home page: somebody says that it fits
+	report   bool // look again at a page somebody reported
 	who      Visitor
 	system   bool     // asked again by ourselves: it is no visitor's
 	reviewed bool     // a person found that it fits: no limit applies
 	name     string   // its owner sent it: what they call it, and
 	uses     []string // the services they say it uses
 	places   []place  // what it takes up of its visitor's share of the queue
+}
+
+// passes reports whether a job is taken in although the name waited, or waited
+// in vain.
+func (j job) passes(r Result) bool {
+	switch r.Outcome {
+	case Held:
+		return j.owner() && r.Why != waitOwner
+	case Lapsed:
+		return j.owner() || r.Why == waitFilter || r.Why == waitUnsure
+	}
+
+	return false
 }
 
 // owner reports whether the site's own owner sent it.
@@ -478,7 +515,7 @@ func (s *Service) Submit(ctx context.Context, raw string, who Visitor) Result {
 func (s *Service) submit(ctx context.Context, j job) Result {
 	now := s.now()
 
-	if r, ok := s.known(j.host, now); ok {
+	if r, ok := s.known(j.host, now); ok && !j.passes(r) {
 		return r
 	}
 
@@ -504,8 +541,9 @@ func (s *Service) submit(ctx context.Context, j job) Result {
 		return Result{Outcome: LimitHour, Host: j.host}
 	}
 
+	// An owner's word on the name is weighed once its website has been read.
 	s.mu.Lock()
-	looks := !j.reviewed && s.suspect(j.host)
+	looks := !j.reviewed && !j.owner() && s.suspect(j.host)
 	full := s.full(j, now)
 	s.mu.Unlock()
 
@@ -519,7 +557,7 @@ func (s *Service) submit(ctx context.Context, j job) Result {
 	}
 
 	if looks {
-		return s.hold(ctx, j, j.host, "name", now)
+		return s.hold(ctx, j, j.host, waitName, now)
 	}
 
 	r := Result{Outcome: Checking, Host: j.host, At: now}
@@ -648,7 +686,11 @@ func (s *Service) known(host string, now time.Time) (Result, bool) {
 	if v := s.reviews[reviewKey{host, store.ReviewHeld}]; v != nil {
 		switch {
 		case v.ClosedAt.IsZero() && !above:
-			r.Outcome, r.Why = Held, v.Said
+			r.Outcome, r.Why, r.Until = Held, v.Said, s.lapses(v)
+
+			return r, true
+		case v.Verdict == store.VerdictLapsed && !above:
+			r.Outcome, r.Why = Lapsed, v.Said
 
 			return r, true
 		case v.Verdict == "no":
@@ -660,12 +702,21 @@ func (s *Service) known(host string, now time.Time) (Result, bool) {
 
 	if v := s.reviews[reviewKey{host, store.ReviewFit}]; v != nil {
 		switch {
+		case v.ClosedAt.IsZero() && !above && v.Said == waitUnsure:
+			r.Outcome, r.Why = Held, v.Said
+
+			return r, true
+		case v.Verdict == store.VerdictLapsed && !above:
+			r.Outcome, r.Why = Lapsed, v.Said
+
+			return r, true
 		case v.ClosedAt.IsZero() && !above:
-			r.Outcome, r.Why = Held, "fit"
+			// It is read again within minutes: tidy.
+			r.Outcome = Checking
 
 			return r, true
 		case v.Verdict == "no":
-			r.Outcome = DoesntFit
+			r.Outcome, r.Firm = DoesntFit, true
 
 			return r, true
 		}
@@ -829,8 +880,7 @@ func (s *Service) used(st *site, now time.Time) bool {
 	return st.owned() || now.Sub(st.OpenedOn) < 8*24*time.Hour && !st.OpenedOn.IsZero()
 }
 
-// hold puts a name on the review list. It takes one of the visitor's places
-// of the day, as a site that starts does.
+// hold puts a name on the review list.
 func (s *Service) hold(ctx context.Context, j job, host, said string, now time.Time) Result {
 	if s.packed(host, store.ReviewHeld) {
 		return Result{Outcome: FullSite, Host: host, Site: host, At: now}
@@ -840,9 +890,106 @@ func (s *Service) hold(ctx context.Context, j job, host, said string, now time.T
 		return Result{Outcome: LimitDay, Host: host}
 	}
 
+	k := reviewKey{host, store.ReviewHeld}
+
+	s.mu.Lock()
+	v := s.reviews[k]
+	first := v == nil || !v.ClosedAt.IsZero()
+	was := ""
+	if !first {
+		was = v.Said
+	}
+	s.mu.Unlock()
+
+	switch {
+	// It waits for a person from now on.
+	case said == waitOwner && !first && was != waitOwner:
+		s.forget(ctx, host, store.ReviewHeld)
+	// That stays so.
+	case was == waitOwner:
+		said = waitOwner
+	}
+
 	s.review(ctx, host, store.ReviewHeld, said, now)
 
-	return Result{Outcome: Held, Host: host, Site: host, At: now, Why: said}
+	r := Result{Outcome: Held, Host: host, Site: host, At: now, Why: said, Sent: first && !j.system}
+
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	if v := s.reviews[k]; v != nil {
+		r.Until = s.lapses(v)
+	}
+
+	return r
+}
+
+// askPerson puts before a person a website whose home page didn't settle
+// whether it fits.
+func (s *Service) askPerson(ctx context.Context, j job, host string, now time.Time) Result {
+	switch {
+	case s.packed(host, store.ReviewFit):
+		return Result{Outcome: FullSite, Host: host, Site: host, At: now}
+	case s.askedEnough(host):
+		return Result{Outcome: FullAsked, Host: host, Site: host, At: now}
+	}
+
+	if !j.system && !s.tally.take(j.who, now) {
+		return Result{Outcome: LimitDay, Host: host}
+	}
+
+	s.review(ctx, host, store.ReviewFit, waitUnsure, now)
+
+	return Result{Outcome: Held, Host: host, Site: host, At: now, Why: waitUnsure}
+}
+
+// askedEnough reports whether a person has as many websites of this kind to
+// look at as we take, in all or of this one's domain.
+func (s *Service) askedEnough(host string) bool {
+	domain, _ := netguard.Domain(host)
+
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	all, ofDomain := 0, 0
+
+	for k, v := range s.reviews {
+		if k.why != store.ReviewFit || v.Said != waitUnsure || !v.ClosedAt.IsZero() {
+			continue
+		}
+
+		if k.host == host {
+			return false // it is on the list already
+		}
+
+		all++
+
+		if d, _ := netguard.Domain(k.host); d == domain {
+			ofDomain++
+		}
+	}
+
+	return all >= MaxUnsure || ofDomain >= DomainHosts
+}
+
+// lapses is when a held name gets a no by itself, or zero for one that waits
+// for a person.
+func (s *Service) lapses(v *store.SiteReview) time.Time {
+	// Nobody can show that a website is theirs without a secret to check by.
+	if v.Said == waitOwner || v.Said == waitName && !s.CanProve() {
+		return time.Time{}
+	}
+
+	if v.Said == waitUnsure {
+		return v.CreatedAt.Add(UnsureDays * 24 * time.Hour)
+	}
+
+	from := v.CreatedAt
+	if v.HeldFrom.After(from) {
+		from = v.HeldFrom
+	}
+
+	return from.Add(HeldDays * 24 * time.Hour)
 }
 
 // packed reports whether the review list takes no more names. One that is on
@@ -870,8 +1017,8 @@ func (s *Service) packed(host, why string) bool {
 func (s *Service) review(ctx context.Context, host, why, said string, now time.Time) {
 	// The gravest word about a page stays until somebody has looked.
 	s.mu.Lock()
-	if v := s.reviews[reviewKey{host, why}]; v != nil && v.ClosedAt.IsZero() && v.Said == harmful {
-		said = harmful
+	if v := s.reviews[reviewKey{host, why}]; v != nil && v.ClosedAt.IsZero() && (v.Said == harmful || said == offTopic) {
+		said = v.Said
 	}
 	s.mu.Unlock()
 
@@ -901,47 +1048,51 @@ func (s *Service) review(ctx context.Context, host, why, said string, now time.T
 	delete(s.results, host)
 }
 
-// harmful is what somebody says of a page that does harm.
-const harmful = "harmful"
+// What somebody says of a page.
+const (
+	harmful  = "harmful"
+	offTopic = "off_topic"
+	wrong    = "wrong"
+)
 
 // What a person may say when they ask us to look again, and report.
 var (
 	againWords  = []string{"is", "runs"}
-	reportWords = []string{harmful, "off_topic", "name", "wrong"}
+	reportWords = []string{harmful, offTopic, "name", wrong}
 )
 
-// Again is a visitor who says that a site fits. It is put before a person and
-// takes one of the visitor's places of the day, as a name that is held does;
-// limited is set when the visitor has asked too often.
-func (s *Service) Again(ctx context.Context, raw, said string, who Visitor) (r Result, limited bool) {
+// Again is a visitor who says that a site fits, although its title and
+// description don't. We then read all of its home page, and that settles it.
+func (s *Service) Again(ctx context.Context, raw, said string, who Visitor) Result {
 	host, err := netguard.Host(raw, s.o.Own...)
 	if err != nil || !slices.Contains(againWords, said) {
-		return Result{Outcome: NotAddress}, false
+		return Result{Outcome: NotAddress}
 	}
 
 	host = netguard.Key(host)
-	now := s.now()
 
-	// Only a site we found not to fit can be asked about.
-	if got := s.Look(host); got.Outcome != DoesntFit {
-		return got, false
+	// Only a site we found not to fit can be asked about, and once.
+	if got := s.Look(host); got.Outcome != DoesntFit || got.Firm || got.Whole {
+		return got
 	}
 
-	if !s.tally.try(who.Addr, now) {
-		return Result{Outcome: LimitHour, Host: host}, true
+	s.mu.Lock()
+	was, ok := s.results[host]
+	delete(s.results, host)
+	s.mu.Unlock()
+
+	r := s.submit(ctx, job{host: host, who: who, whole: true})
+
+	// It was not taken in: what we found before still stands.
+	if ok && (r.Outcome.later() || r.Outcome == LimitHour) {
+		s.mu.Lock()
+		if _, newer := s.results[host]; !newer {
+			s.results[host] = was
+		}
+		s.mu.Unlock()
 	}
 
-	if s.packed(host, store.ReviewFit) {
-		return Result{Outcome: FullSite, Host: host, Site: host, At: now}, true
-	}
-
-	if !s.tally.take(who, now) {
-		return Result{Outcome: LimitDay, Host: host}, true
-	}
-
-	s.review(ctx, host, store.ReviewFit, said, now)
-
-	return Result{Outcome: Held, Host: host, Site: host, At: now, Why: "fit"}, false
+	return r
 }
 
 // Report is a visitor who says that something is wrong with a page. It only
@@ -976,6 +1127,15 @@ func (s *Service) Report(ctx context.Context, raw, said string, who Visitor) (ok
 	}
 
 	s.review(ctx, host, store.ReviewReport, said, now)
+
+	// The page may say what was so an hour ago.
+	if said == wrong {
+		s.mu.Lock()
+		if st := s.sites[host]; st != nil && st.StoppedAt.IsZero() {
+			st.due = now
+		}
+		s.mu.Unlock()
+	}
 
 	return true, false
 }

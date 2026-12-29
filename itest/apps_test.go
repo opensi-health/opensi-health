@@ -295,7 +295,7 @@ func (a *oneApp) press(b *browser, what string) url.Values {
 		t.Fatalf("/oauth/consent answers %d", page.code)
 	}
 
-	done := b.post("/oauth/consent", url.Values{"csrf": {page.field(t, "csrf")}, "ask": {page.field(t, "ask")}, "do": {what}})
+	done := b.post("/oauth/consent", url.Values{"csrf": {page.field(t, "csrf")}, "ask": {page.field(t, "ask")}, "scopes": {page.field(t, "scopes")}, "do": {what}})
 
 	to, ok := strings.CutPrefix(done.header.Get("Refresh"), "0; url=")
 	if done.code != http.StatusOK || !ok || !strings.HasPrefix(to, a.redirect+"?") {

@@ -171,6 +171,33 @@ func (l looks) likeLabels(name, whole string) bool {
 	return false
 }
 
+// spells reports whether a host spells a known name.
+func (l looks) spells(host string) bool {
+	host = strings.ToLower(bare(host))
+	name := withoutSuffix(host)
+	whole := letters(host)
+
+	if _, shared := netguard.Domain(host); shared != "" {
+		whole = letters(name)
+	}
+
+	words := append(strings.FieldsFunc(name, func(r rune) bool { return r == '.' || r == '-' }), strings.Split(name, ".")...)
+
+	for _, form := range []func(string) string{func(s string) string { return s }, undone.Replace} {
+		for _, w := range append(words, name) {
+			if l.holds(form(letters(w))) {
+				return true
+			}
+		}
+
+		if w := form(whole); l.holds(w) || in(l.short, w) || in(l.common, w) {
+			return true
+		}
+	}
+
+	return false
+}
+
 func in(list []string, s string) bool {
 	for _, x := range list {
 		if x == s {

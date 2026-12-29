@@ -310,7 +310,7 @@ func (d *Dispatcher) endStatus(ctx context.Context, a myservices.Alert) string {
 		}
 
 		switch status {
-		case "", store.DeliveryLeft: // says nothing of whether it was sent
+		case "", store.DeliveryLeft, store.DeliveryPaused: // says nothing of whether it was sent
 		case store.DeliveryFailed:
 			found = status
 		default:
@@ -352,7 +352,7 @@ func (d *Dispatcher) heard(ctx context.Context, a myservices.Alert, first time.T
 			d.o.Logger.Errorf("notify: reading a delivery of service %d: %v", a.ServiceID, err)
 		case status == store.DeliverySent || status == store.DeliveryDigest || status == store.DeliveryDigested:
 			has = true
-		case status != store.DeliveryLeft && !d.tries.gaveUp(key):
+		case status != store.DeliveryLeft && status != store.DeliveryPaused && !d.tries.gaveUp(key):
 			return false
 		}
 	}

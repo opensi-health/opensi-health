@@ -4,7 +4,10 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"sync"
 	"time"
+
+	"github.com/go-sql-driver/mysql"
 )
 
 // Pro given for free. Every statement here is system: a row belongs to an
@@ -145,6 +148,25 @@ type FreeProGift struct {
 // failure in between nothing is given. A letter whose form is stored was given
 // before: then its ID comes back and nothing is given.
 func (s *Store) GiveFreePros(ctx context.Context, g FreeProGift, now time.Time, limit int) (given []FreePro, letter uint64, err error) {
+	// One at a time here. MySQL may still end one that met another writer:
+	// once more, from the start, it reads what that one gave.
+	giving.Lock()
+	defer giving.Unlock()
+
+	for range 2 {
+		if given, letter, err = s.giveFreePros(ctx, g, now, limit); !deadlock(err) {
+			break
+		}
+	}
+
+	return given, letter, err
+}
+
+// giving lets one list be given at a time: two that find few rows to lock end
+// each other over and over.
+var giving sync.Mutex
+
+func (s *Store) giveFreePros(ctx context.Context, g FreeProGift, now time.Time, limit int) (given []FreePro, letter uint64, err error) {
 	err = s.inTx(ctx, func(tx *sql.Tx) error {
 		// Locks what is open, so that two of these are counted one after the
 		// other. Everything below reads what is there now.
@@ -170,9 +192,7 @@ func (s *Store) GiveFreePros(ctx context.Context, g FreeProGift, now time.Time, 
 			if err != nil {
 				// The key takes two spellings, with and without an accent, for
 				// one address. That is no reason to leave out the others.
-				var there uint64
-
-				if taken, _ := found(tx.QueryRowContext(ctx, `SELECT id FROM free_pro WHERE open_email = ?`, email).Scan(&there)); taken {
+				if duplicate(err) {
 					continue
 				}
 
@@ -206,6 +226,13 @@ func (s *Store) GiveFreePros(ctx context.Context, g FreeProGift, now time.Time, 
 	}
 
 	return given, letter, nil
+}
+
+// duplicate says that a unique key refused a row. The transaction goes on.
+func duplicate(err error) bool {
+	var e *mysql.MySQLError
+
+	return errors.As(err, &e) && e.Number == 1062
 }
 
 // openFreePros reads and locks the addresses that have a free Pro.

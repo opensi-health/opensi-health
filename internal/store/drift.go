@@ -213,13 +213,15 @@ func (s *Store) Seeded(ctx context.Context) (bool, error) {
 }
 
 // AdminCounts returns the account numbers shown on /admin. It is the only
-// query that reads across teams, and it returns counts only.
+// query that reads across teams, and it returns counts only. An account that
+// an agent opened counts once a person has taken it over.
 func (s *Store) AdminCounts(ctx context.Context) (users int, byPlan map[string]int, err error) {
-	if err = s.DB.QueryRowContext(ctx, `SELECT COUNT(*) FROM users`).Scan(&users); err != nil {
+	if err = s.DB.QueryRowContext(ctx, `SELECT COUNT(*) FROM users WHERE email NOT LIKE '%@`+AgentEmailDomain+`'`).Scan(&users); err != nil {
 		return 0, nil, err
 	}
 
-	rows, err := s.DB.QueryContext(ctx, `SELECT plan, COUNT(*) FROM teams WHERE owner_id IS NOT NULL GROUP BY plan`)
+	rows, err := s.DB.QueryContext(ctx, `SELECT plan, COUNT(*) FROM teams t WHERE owner_id IS NOT NULL
+		AND NOT EXISTS (SELECT 1 FROM agent_accounts a WHERE a.team_id = t.id AND a.claimed_at IS NULL) GROUP BY plan`)
 	if err != nil {
 		return 0, nil, err
 	}

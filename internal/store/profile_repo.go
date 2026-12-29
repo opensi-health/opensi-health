@@ -283,7 +283,7 @@ const othersUse = `EXISTS (SELECT 1 FROM team_members o JOIN users x ON x.id = o
 // with one to the new address beside it.
 func moveEmailChannels(ctx context.Context, tx *sql.Tx, change AlertEmailChange, now time.Time) ([]uint64, error) {
 	rows, err := tx.QueryContext(ctx,
-		`SELECT c.id, c.team_id, c.target, `+othersUse+`
+		`SELECT c.id, c.team_id, c.target, c.enabled, `+othersUse+`
 		 FROM alert_channels c JOIN team_members m ON m.team_id = c.team_id AND m.user_id = ?
 		 WHERE c.kind = 'email' AND c.target IN (?, ?) ORDER BY c.team_id, c.id FOR UPDATE OF c`,
 		change.UserID, change.UserID, change.From, change.To)
@@ -294,12 +294,14 @@ func moveEmailChannels(ctx context.Context, tx *sql.Tx, change AlertEmailChange,
 
 	type channel struct {
 		id, team uint64
+		on       bool
 		shared   bool
 	}
 
 	var old []channel
 
 	there := map[uint64]uint64{} // a team's channel to the new address
+	off := map[uint64]bool{}     // and whether that one is paused
 
 	for rows.Next() {
 		var (
@@ -307,14 +309,14 @@ func moveEmailChannels(ctx context.Context, tx *sql.Tx, change AlertEmailChange,
 			target string
 		)
 
-		if err := rows.Scan(&c.id, &c.team, &target, &c.shared); err != nil {
+		if err := rows.Scan(&c.id, &c.team, &target, &c.on, &c.shared); err != nil {
 			return nil, err
 		}
 
 		// The column compares without case and accents; an address is exact.
 		switch target {
 		case change.To:
-			there[c.team] = c.id
+			there[c.team], off[c.team] = c.id, !c.on
 		case change.From:
 			old = append(old, c)
 		}
@@ -358,12 +360,31 @@ func moveEmailChannels(ctx context.Context, tx *sql.Tx, change AlertEmailChange,
 			there[c.team] = uint64(id)
 		}
 
+		// A channel that works is not given up for one that is paused.
+		if c.on && off[c.team] {
+			if _, err := tx.ExecContext(ctx, `UPDATE alert_channels SET enabled = 1 WHERE team_id = ? AND id = ?`, c.team, there[c.team]); err != nil {
+				return nil, err
+			}
+
+			off[c.team] = false
+		}
+
 		// An alert sent only to the old channel goes to the new one.
 		if err := chosenToo(ctx, tx, c.team, c.id, there[c.team]); err != nil {
 			return nil, err
 		}
 
 		if !c.shared {
+			// What waits, for the daily email or to be sent, goes with the
+			// address, unless the new one has it already.
+			if _, err := tx.ExecContext(ctx, `UPDATE alert_deliveries d
+				 LEFT JOIN alert_deliveries n ON n.team_id = d.team_id AND n.channel_id = ? AND n.rule_id = d.rule_id
+				   AND n.incident_id = d.incident_id AND n.service_id = d.service_id AND n.subject = d.subject AND n.event = d.event AND n.status <> ?
+				 SET d.channel_id = ? WHERE d.team_id = ? AND d.channel_id = ? AND d.status IN (?, ?) AND n.id IS NULL`,
+				there[c.team], DeliveryPaused, there[c.team], c.team, c.id, DeliveryDigest, DeliveryPending); err != nil {
+				return nil, err
+			}
+
 			if _, err := tx.ExecContext(ctx, `DELETE FROM alert_channels WHERE team_id = ? AND id = ?`, c.team, c.id); err != nil {
 				return nil, err
 			}

@@ -151,27 +151,32 @@ func TestWhatDoesNotFitGetsNoPageAndCanBeAskedAbout(t *testing.T) {
 		t.Errorf("something was stored: %v %v", r.repo.Sites, r.repo.Reviews)
 	}
 
-	got, limited := r.Again(bg, "tulipshop.com", "runs", visitor)
-	if limited {
-		t.Fatal("limited")
-	}
-
-	r.wants(got, Held)
-	r.wants(r.Look("tulipshop.com"), Held)
-
-	// A person says yes: it is tracked, and the domain is remembered.
-	if !r.Keep(bg, "tulipshop.com", "") {
-		t.Fatal("not kept")
-	}
-
+	// Its whole home page doesn't say so either, and that is the end of it.
+	r.wants(r.Again(bg, "tulipshop.com", "is", visitor), Checking)
 	r.drain()
-	r.one("tulipshop.com")
 
-	if !r.repo.Fits["tulipshop.com"] {
-		t.Error("the domain is not remembered")
+	if got := r.Look("tulipshop.com"); got.Outcome != DoesntFit || !got.Whole {
+		t.Errorf("%+v", got)
 	}
 
-	// And no: removed, and then it reads as "doesn't fit".
+	r.wants(r.Again(bg, "tulipshop.com", "is", visitor), DoesntFit)
+
+	if len(r.repo.Reviews) != 0 {
+		t.Errorf("a person is asked: %v", r.repo.Reviews)
+	}
+
+	// The rest of the page says it: it gets one, with what was found.
+	r.net.Site("tulipshop.com", app200(`</head><body><script>var a = "AI"</script><h2>An AI plans your garden</h2><p>Ask our AI gardener.</p><p>Built on large language models.</p>`))
+	r.pass(resultFor + time.Minute)
+	r.wants(r.submit("tulipshop.com"), DoesntFit)
+	r.wants(r.Again(bg, "tulipshop.com", "is", visitor), Checking)
+	r.drain()
+
+	if st := r.one("tulipshop.com"); st.Fit != FitTerms || !strings.Contains(st.Terms, "AI") {
+		t.Errorf("%+v", st.Site)
+	}
+
+	// A person says no: removed, and then it reads as "doesn't fit".
 	if !r.Remove(bg, "tulipshop.com") {
 		t.Fatal("not removed")
 	}
@@ -185,29 +190,65 @@ func TestWhatDoesNotFitGetsNoPageAndCanBeAskedAbout(t *testing.T) {
 	}
 
 	// Only what was found not to fit can be asked about, and only so.
-	if got, _ := r.Again(bg, "never-asked.com", "is", visitor); got.Outcome == Held {
-		t.Error("a name nobody submitted went on the list")
-	}
-
-	if got, _ := r.Again(bg, "tulipshop.com", "<script>", visitor); got.Outcome != NotAddress {
-		t.Error("any words were taken")
-	}
+	r.wants(r.Again(bg, "never-asked.com", "is", visitor), NoResult)
+	r.wants(r.Again(bg, "tulipshop.com", "is", visitor), DoesntFit)
+	r.wants(r.Again(bg, "tulipshop.com", "<script>", visitor), NotAddress)
 }
 
-// Nobody looks for 14 days: a held name is closed as "no", and a question
-// about the rule is forgotten.
-func TestAnEntryNobodyHandlesCloses(t *testing.T) {
+// Nobody shows in 7 days that a held name is theirs: it lapses, whoever sent
+// it can read so, and its owner can still add it.
+func TestAHeldNameLapses(t *testing.T) {
+	r := newRig(t)
+	r.net.Site("groq-planes.com", page200("Paper planes, by AI"))
+	r.wants(r.submit("groq-planes.com"), Held)
+
+	began := r.now()
+	if got := r.Look("groq-planes.com"); !got.Until.Equal(began.Add(HeldDays * 24 * time.Hour)) {
+		t.Errorf("it lapses at %v", got.Until)
+	}
+
+	// Asking for it again does not keep it waiting longer.
+	r.pass(6 * 24 * time.Hour)
+	r.wants(r.submit("groq-planes.com", other), Held)
+	r.tidy(bg, r.now())
+	r.wants(r.Look("groq-planes.com"), Held)
+
+	r.pass(25 * time.Hour)
+	r.tidy(bg, r.now())
+	r.restart()
+	r.wants(r.Look("groq-planes.com"), Lapsed)
+	r.wants(r.submit("groq-planes.com", other), Lapsed)
+
+	if o := r.Overview(); len(o.Open)+len(o.Self) != 0 {
+		t.Errorf("it is still on the list: %+v", o)
+	}
+
+	r.wants(r.owner("groq-planes.com", "", uses2, visitor), Started)
+
+	// One nobody comes back for is forgotten in the end.
+	r.wants(r.submit("groq-recipes.com"), Held)
+	r.pass(HeldDays * 24 * time.Hour)
+	r.tidy(bg, r.now())
+	r.wants(r.Look("groq-recipes.com"), Lapsed)
+	r.pass(lapsedFor)
+	r.tidy(bg, r.now())
+	r.wants(r.Look("groq-recipes.com"), NoResult)
+}
+
+// A question that was put before a person by the version before is answered by
+// reading the whole home page.
+func TestAnOldQuestionIsAnsweredByItself(t *testing.T) {
 	r := newRig(t)
 	r.net.Site("tulipshop.com", page200("Tulips"))
-	r.wants(r.submit("tulipshop.com"), DoesntFit)
-	r.Again(bg, "tulipshop.com", "is", visitor)
-	r.wants(r.submit("chatgtp.com"), Held)
-
-	r.pass(15 * 24 * time.Hour)
+	_ = r.repo.AskSiteReview(bg, "tulipshop.com", store.ReviewFit, "is", r.now())
+	r.restart()
+	r.wants(r.Look("tulipshop.com"), Checking)
 	r.tidy(bg, r.now())
+	r.drain()
 
-	r.wants(r.Look("chatgtp.com"), SaidNo)
-	r.wants(r.Look("tulipshop.com"), NoResult)
+	if got := r.Look("tulipshop.com"); got.Outcome != DoesntFit || !got.Whole || len(r.repo.Reviews) != 0 {
+		t.Errorf("%+v, and on the list: %v", got, r.repo.Reviews)
+	}
 }
 
 func TestTheCatalogsOwnWebsitesAreAlreadyTracked(t *testing.T) {

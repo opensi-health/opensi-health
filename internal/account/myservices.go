@@ -447,30 +447,38 @@ func channelNames(picks []uint64, chans []store.AlertChannel) string {
 		return "No channel yet"
 	}
 
-	var names []string
+	var names, stopped []string
 
 	for _, c := range chans {
-		if len(picks) > 0 && !slices.Contains(picks, c.ID) {
+		if len(picks) > 0 && !slices.Contains(picks, c.ID) || c.Left {
 			continue
 		}
 
-		if n := ChannelLabel(c.Kind, c.Target); !slices.Contains(names, n) {
+		n := ChannelLabel(c.Kind, c.Target)
+
+		switch {
+		case !c.Enabled && !slices.Contains(stopped, n+" (paused)"):
+			stopped = append(stopped, n+" (paused)")
+		case c.Enabled && !slices.Contains(names, n):
 			names = append(names, n)
 		}
 	}
 
-	if len(names) == 0 {
-		return "Nowhere"
+	switch {
+	case len(names) > 0:
+		return strings.Join(append(names, stopped...), ", ")
+	case len(stopped) > 0:
+		return "Nowhere, paused"
 	}
 
-	return strings.Join(names, ", ")
+	return "Nowhere"
 }
 
 func pickChannels(chans []store.AlertChannel, on []uint64) []channelPick {
 	out := make([]channelPick, 0, len(chans))
 
 	for _, c := range chans {
-		label := ChannelName(c)
+		label := pausedName(c)
 		if c.Target != "" {
 			label += " · " + c.Target
 		}

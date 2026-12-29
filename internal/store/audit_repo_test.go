@@ -133,6 +133,8 @@ func TestAuditPageNamesItsActorsInOneStatement(t *testing.T) {
 	m.ExpectQuery(exact(auditUsers+`(?, ?, ?)`)).WithArgs(uint64(4), uint64(9), uint64(77)).
 		WillReturnRows(sqlmock.NewRows([]string{"id", "name", "email"}).
 			AddRow(9, "Ada", "ada@example.com").AddRow(4, "", "bob@example.com"))
+	// 77 is nobody any more: it may have been an agent.
+	m.ExpectQuery(exact(auditAgentsSQL + `(?)`)).WithArgs(uint64(77)).WillReturnRows(sqlmock.NewRows([]string{"id", "name", "email"}))
 
 	got, _, err := s.AuditByTeam(context.Background(), 2, 0, 0, 20)
 	if err != nil || len(got) != 7 {

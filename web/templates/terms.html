@@ -16,7 +16,16 @@
 {{if .Can "private_probes"}}<li>Private probes may only target services and keys you are allowed to use.</li>{{end}}
 {{if .MyServices}}<li>Watch only websites and APIs that are yours or that you may check. An app you connect acts for you: what it adds or stops counts as yours.</li>{{end}}
 </ul>
-{{if and $paid (not .Selling)}}<h2>Paid plans</h2>
+{{if .AgentSignup}}<h2 id="agents">Accounts opened by software agents</h2>
+<p>A software agent, such as a coding assistant, can open an account here for the person or company it works for. An agent cannot agree to these terms itself. Whoever has an agent use OpenSI Health is responsible for what it does here, as if they had done it, and should read these terms. A person who takes over the account with its claim link agrees to them by taking it over.</p>
+<ul>
+<li>Until a person takes it over, the account has the limits stated in the <a href="/docs/api#agents">API documentation</a>, and it ends by itself as stated there. Everything in it is then removed.</li>
+<li>Whoever holds the claim link can take the account over. Keep it like a password.</li>
+<li>Send alerts only to addresses that are yours, or whose owner has agreed.</li>
+<li>Do not open several accounts to get around a limit.</li>
+<li>We may switch off or remove an account that nobody has taken over, if it is used to disturb others or this service.</li>
+</ul>
+{{end}}{{if and $paid (not .Selling)}}<h2>Paid plans</h2>
 <p>Plans renew monthly until cancelled. You can cancel at any time; the plan stays active until the end of the paid period.</p>{{end}}
 {{if .Selling}}<h2 id="purchases">Purchases</h2>
 <p>OpenSI Health is run by {{.Seller}}. Payments are taken by Dodo Payments, our merchant of record, which is the seller of record for the purchase and handles sales tax. Its own terms apply to the payment.</p>

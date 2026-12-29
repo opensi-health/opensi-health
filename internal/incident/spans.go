@@ -50,6 +50,39 @@ func (i *Incident) CountStart() time.Time {
 	return i.StartedAt
 }
 
+// ClosedOn is when a closed incident was written to be over: the time of its
+// closing line, or else ResolvedAt. It is zero while it is open.
+func (i *Incident) ClosedOn() time.Time {
+	if i.Open() {
+		return time.Time{}
+	}
+
+	for _, e := range slices.Backward(i.Detail.Timeline) {
+		if e.Tone == ToneOK && !e.At.Before(i.ResolvedAt) {
+			return e.At
+		}
+	}
+
+	return i.ResolvedAt
+}
+
+// ReopenedOn is when an incident that was closed was last taken up again: the
+// time of the line that says so, or else ReopenedAt. It is zero for one that
+// never was.
+func (i *Incident) ReopenedOn() time.Time {
+	if i.Detail.ReopenedAt.IsZero() {
+		return time.Time{}
+	}
+
+	for _, e := range slices.Backward(i.Detail.Timeline) {
+		if e.Text == reopenedLine {
+			return e.At
+		}
+	}
+
+	return i.Detail.ReopenedAt
+}
+
 // LongSince orders long-running events: when the provider says one began, or
 // else when we first read it.
 func (i *Incident) LongSince() time.Time {

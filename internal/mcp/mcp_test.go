@@ -444,6 +444,7 @@ func TestI15AnAnswerSaysWhereItComesFromAndNeverClaimsAModelCall(t *testing.T) {
 		t.Fatal(err)
 	}
 
+	// None of these is a plain row, so each has its source.
 	got := map[string]string{}
 	for _, s := range list.Services {
 		got[s.Slug] = s.Source

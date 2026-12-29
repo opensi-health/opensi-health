@@ -235,6 +235,8 @@ func (h *Handlers) approvedForTeam(ctx *gofr.Context, team uint64, in GuestInput
 
 	had := map[uint64]bool{}
 
+	defer h.addingPlace(s.TeamID)()
+
 	before, err := h.d.Alerts.Channels(ctx, s.TeamID)
 	if err != nil {
 		return fail(err)

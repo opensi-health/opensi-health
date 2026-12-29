@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -21,11 +22,36 @@ type people struct {
 	in    account.WatchInput
 	err   error
 	tests []account.Tested
+	// What the tools of alerts answer, and what the connection covers.
+	scope string
+	now   account.AlertsNow
+	set   account.AlertsSet
+	place account.PlaceAdded
+	// signup: agents can open accounts. unclaimed: "good" is one's key.
+	signup, unclaimed, tooMany bool
+	agents                     bool // there are accounts of agents
+	stopped                    string
 }
+
+func (p *people) AgentSignupOn() bool { return p.signup }
+
+func (p *people) AgentsHere(context.Context) bool { return p.signup || p.agents }
+
+func (p *people) OpenAgentAccount(_ context.Context, name string) (account.AgentOpened, error) {
+	p.calls = append(p.calls, "open "+name)
+
+	return account.AgentOpened{Key: "opensi_agent_k", Claim: "https://health.example/claim?token=c", Ends: now.Add(72 * time.Hour)}, p.err
+}
+
+func (p *people) Unclaimed(context.Context, *account.Session) (string, time.Time, error) {
+	return "https://health.example/claim?token=c", now.Add(72 * time.Hour), nil
+}
+
+func (p *people) MayChange(*account.Session) bool { return !p.tooMany }
 
 func (*people) AppsOn() bool { return true }
 
-func (*people) AppSession(_ context.Context, token string) (*account.Session, error) {
+func (p *people) AppSession(_ context.Context, token string) (*account.Session, error) {
 	if token == "broken" {
 		return nil, errors.New("the database is away: secret-host")
 	}
@@ -34,7 +60,7 @@ func (*people) AppSession(_ context.Context, token string) (*account.Session, er
 		return nil, account.ErrNoApp
 	}
 
-	return &account.Session{UserID: 7, TeamID: 3, Email: "ada@example.com"}, nil
+	return &account.Session{UserID: 7, TeamID: 3, Email: "ada@example.com", Scope: p.scope, Unclaimed: p.unclaimed}, nil
 }
 
 func aProject(change func(*account.Watched)) account.Watched {
@@ -56,13 +82,28 @@ func (p *people) Watch(_ context.Context, _ *account.Session, in account.WatchIn
 		return account.Watched{}, p.err
 	}
 
-	return p.list.Projects[0], nil
+	return p.placed(p.list.Projects[0]), nil
+}
+
+// placed gives a project that says nothing of places those of the account.
+func (p *people) placed(w account.Watched) account.Watched {
+	if x := w.Places; len(x.Channels)+len(x.Paused) == 0 {
+		w.Places = account.Places{Channels: p.list.Channels, Emails: p.list.Emails, Paused: p.list.Paused, MailOnly: p.list.MailOnly}
+	}
+
+	return w
 }
 
 func (p *people) WatchList(context.Context, *account.Session) (account.WatchList, error) {
 	p.calls = append(p.calls, "list")
 
-	return p.list, nil
+	out := p.list
+	out.Projects = nil
+	for _, w := range p.list.Projects {
+		out.Projects = append(out.Projects, p.placed(w))
+	}
+
+	return out, nil
 }
 
 func (p *people) StopWatching(_ context.Context, _ *account.Session, what string) (myservices.View, error) {
@@ -77,11 +118,48 @@ func (p *people) TestAlerts(context.Context, *account.Session) ([]account.Tested
 	return p.tests, p.err
 }
 
+func (p *people) AlertMe(_ context.Context, _ *account.Session, names []string, serious *bool) (account.AlertsSet, error) {
+	call := "alert " + strings.Join(names, "+")
+	if serious != nil {
+		call += " " + strconv.FormatBool(*serious)
+	}
+
+	p.calls = append(p.calls, call)
+
+	return p.set, p.err
+}
+
+func (p *people) MyAlerts(context.Context, *account.Session) (account.AlertsNow, error) {
+	return p.now, nil
+}
+
+func (p *people) AddPlace(_ context.Context, _ *account.Session, address, name, code string) (account.PlaceAdded, error) {
+	p.calls = append(p.calls, "place "+address+" "+name+" "+code)
+
+	return p.place, p.err
+}
+
+func (p *people) StopAlertsAbout(_ context.Context, _ *account.Session, name string) (account.ServiceRef, error) {
+	p.calls = append(p.calls, "stop alerts "+name)
+
+	return account.ServiceRef{Slug: "claude", Name: "Claude"}, p.err
+}
+
+func (p *people) StopPlace(_ context.Context, _ *account.Session, what string) (string, error) {
+	p.calls = append(p.calls, "stop place "+what)
+
+	if p.stopped != "" {
+		return p.stopped, p.err
+	}
+
+	return "hooks.slack.com …abcd", p.err
+}
+
 func newPeople(t *testing.T) (*fixture, *people) {
 	t.Helper()
 
 	f := newFixture(t)
-	p := &people{list: account.WatchList{
+	p := &people{scope: account.AllScopes, list: account.WatchList{
 		Projects: []account.Watched{aProject(nil)}, Limit: 20, Every: 5 * time.Minute, Channels: []string{"Email"}, Emails: []string{"ada@example.com"},
 		MailOnly: true, Mail: account.OwnMail{Limit: 4},
 	}}
@@ -119,14 +197,14 @@ func (f *fixture) as(t *testing.T, token, name string, arguments any) (int, call
 func TestP3OwnProjectsNeedASignIn(t *testing.T) {
 	f, p := newPeople(t)
 
-	for _, tl := range mine {
+	for _, tl := range slices.Concat(mine, alerting) {
 		for token, want := range map[string]string{
-			"": `Bearer resource_metadata="https://opensi.health/.well-known/oauth-protected-resource/mcp", scope="projects"`,
+			"": `Bearer resource_metadata="https://opensi.health/.well-known/oauth-protected-resource/mcp", scope="projects alerts"`,
 			"stale": `Bearer error="invalid_token", error_description="the token has expired or was withdrawn", ` +
-				`resource_metadata="https://opensi.health/.well-known/oauth-protected-resource/mcp", scope="projects"`,
+				`resource_metadata="https://opensi.health/.well-known/oauth-protected-resource/mcp", scope="projects alerts"`,
 		} {
 			code, res, ex := f.as(t, token, tl.Name, map[string]any{"address": "myapp.example", "project": "myapp.example"})
-			if code != 401 || ex.ResponseHeader("WWW-Authenticate") != want || !res.IsError || res.Content[0].Text != "Sign in to OpenSI Health to use this tool." {
+			if code != 401 || ex.ResponseHeader("WWW-Authenticate") != want || !res.IsError || !strings.HasPrefix(res.Content[0].Text, "The user has to sign in to OpenSI Health once to use this tool: ") {
 				t.Errorf("%s with token %q: HTTP %d, %q, %+v", tl.Name, token, code, ex.ResponseHeader("WWW-Authenticate"), res)
 			}
 		}
@@ -162,7 +240,7 @@ func TestTheListOfOwnTools(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if len(list.Tools) != len(tools)+len(mine) || len(ownHandlers) != len(mine) {
+	if len(list.Tools) != len(tools)+len(mine)+len(alerting) || len(ownHandlers) != len(mine)+len(alerting) {
 		t.Fatalf("%d tools listed, %d handlers", len(list.Tools), len(ownHandlers))
 	}
 
@@ -176,7 +254,7 @@ func TestTheListOfOwnTools(t *testing.T) {
 			t.Errorf("%s: %+v", tl.Name, tl.Annotations)
 		}
 
-		if wantRead := !own || tl.Name == toolMine; tl.Annotations.ReadOnlyHint != wantRead {
+		if wantRead := !own || tl.Name == toolMine || tl.Name == toolAlerts; tl.Annotations.ReadOnlyHint != wantRead {
 			t.Errorf("%s says read-only: %v", tl.Name, tl.Annotations.ReadOnlyHint)
 		}
 	}
@@ -287,5 +365,30 @@ func TestOnePersonsCallsAreLimited(t *testing.T) {
 		if c.IsError != (i == 2) {
 			t.Errorf("call %s: %+v", strconv.Itoa(i+1), c)
 		}
+	}
+}
+
+// An app that can't start the sign-in by itself is told what to say: where the
+// person signs in, that nothing secret is asked for in the chat, and the way
+// without an app. Where nobody can have an account, none of it is there.
+func TestAnAppIsToldWhereToSignIn(t *testing.T) {
+	f, p := newPeople(t)
+
+	for _, signup := range []bool{false, true} {
+		p.signup = signup
+
+		for _, want := range []string{"their app offers it in the chat, or in its settings for connectors", "Never ask them for a password or a sign-in code.", "without an app, at https://opensi.health/watch."} {
+			if !strings.Contains(f.instructions(), want) {
+				t.Errorf("signup %v: the instructions lack %q", signup, want)
+			}
+		}
+
+		if got := strings.Contains(f.signInFirst(), "create_account"); got != signup {
+			t.Errorf("signup %v: %q", signup, f.signInFirst())
+		}
+	}
+
+	if got := newFixture(t).instructions(); got != instructions {
+		t.Errorf("without accounts: %q", got)
 	}
 }

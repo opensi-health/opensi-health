@@ -59,7 +59,7 @@
 {{if $p.Stopped.IsZero}}
 <section class="stack" id="badge" aria-labelledby="badge-h">
 <div class="stack sm"><h2 id="badge-h">Badge</h2>
-<p>For your site or your README. It shows what this page says now.</p></div>
+<p>For the app’s website or README. It shows what this page says now.</p></div>
 <p id="badge-now"><img src="/site/{{$p.Host}}/badge.svg?is={{$p.State.Slug}}" alt="{{$d.BadgeAlt}}" height="22"></p>
 <div class="line" data-script hidden><button type="button" class="{{if $d.Mine}}btn{{else}}btn2{{end}}" data-copy="{{$d.BadgeHTML}}">Copy for a website</button><button type="button" class="btn2" data-copy="{{$d.BadgeMarkdown}}">Copy for a README</button></div>
 <details class="folded" id="badge-code"><summary class="go">Show the code {{icon "down"}}</summary><div class="stack sm"><p class="small">For a website</p><pre class="code" tabindex="0">{{$d.BadgeHTML}}</pre><p class="small">For a README</p><pre class="code" tabindex="0">{{$d.BadgeMarkdown}}</pre></div></details>
@@ -69,8 +69,8 @@
 <section class="stack lg" aria-labelledby="yours-h">
 {{if $d.Mine}}<div class="stack sm"><h2 id="yours-h">You added this page</h2>
 <p>From this browser you can take it down again until {{date $d.MineUntil}}.</p></div>
-<div class="line">{{if $d.Prove}}<a href="/site/{{$p.Host}}/owner" class="btn2">Set its name and what it runs on</a>{{end}}
-<form method="post" action="/site/{{$p.Host}}/remove"><button type="submit" class="btn2">Take the page down</button></form></div>
+<form method="post" action="/site/{{$p.Host}}/remove"><button type="submit" class="btn2">Take the page down</button></form>
+{{if $d.Prove}}<div class="stack sm"><h3>Is the app yours?</h3><p>Then you can set its name and say what it runs on.</p><div><a href="/site/{{$p.Host}}/owner" class="btn2">It’s mine</a></div></div>{{end}}
 {{else if $d.Proved}}<div class="stack sm"><h2 id="yours-h">Your app</h2><p>You showed us that {{$p.Host}} is yours.</p></div>
 <div><a href="/site/{{$p.Host}}/owner" class="btn2">Change this page</a></div>
 {{else}}<div class="stack sm"><h2 id="yours-h">Is it yours?</h2>

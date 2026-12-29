@@ -1110,7 +1110,9 @@ html[data-theme="dark"]:has(> body.app) { background: #0c1416; }
 /* A phone's page starts sooner: its one button stands beside its name, the
    search beside its button, and a fact is one line. */
 .app .bt.open > svg.i { display: none; }
-.app .df .away { order: -1; margin-right: auto; }
+.app .df .away { order: -2; margin-right: auto; }
+.app .df .stop { order: -1; margin-right: auto; }
+.app .df:has(> .stop) > .away { margin-right: 0; }
 @media (max-width: 719px) {
   .app .testbar .wide, .app .ph span.over { display: none; }
   .app .ph:has(> .acts > :is(:only-child, .bt-p)) { position: relative; }

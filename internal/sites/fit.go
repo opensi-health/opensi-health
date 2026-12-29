@@ -28,6 +28,9 @@ const (
 type head struct {
 	Title string
 	Rest  []string // description, og:title, og:description, first h1
+	// Names and Password are more of what was read, which takenFor uses.
+	Names    []string
+	Password bool
 }
 
 // Terms that count only in capitals: "ai" and "rag" are words of other
@@ -150,6 +153,12 @@ func readHead(body []byte, kind string) head {
 				if s := metaText(t); s != "" {
 					h.Rest = append(h.Rest, cut(s))
 				}
+
+				if s := metaName(t); s != "" {
+					h.Names = append(h.Names, cut(s))
+				}
+			case t.DataAtom == atom.Input:
+				h.Password = h.Password || asksPassword(t)
 			case tt == html.StartTagToken && (t.DataAtom == atom.Title && !title || t.DataAtom == atom.H1 && !first):
 				into = t.DataAtom
 				text.Reset()
@@ -170,6 +179,10 @@ func readHead(body []byte, kind string) head {
 				h.Title, title = s, true
 			} else {
 				h.Rest, first = append(h.Rest, s), true
+			}
+
+			if s != "" {
+				h.Names = append(h.Names, s)
 			}
 
 			into = 0
@@ -196,6 +209,114 @@ func metaText(t html.Token) string {
 	}
 
 	return ""
+}
+
+// metaName is what a meta tag says the site is called, or "".
+func metaName(t html.Token) string {
+	var name, content string
+
+	for _, a := range t.Attr {
+		switch strings.ToLower(a.Key) {
+		case "name", "property":
+			name = strings.ToLower(strings.TrimSpace(a.Val))
+		case "content":
+			content = a.Val
+		}
+	}
+
+	switch name {
+	case "og:title", "og:site_name", "application-name", "twitter:title":
+		return content
+	}
+
+	return ""
+}
+
+func asksPassword(t html.Token) bool {
+	return slices.ContainsFunc(t.Attr, func(a html.Attribute) bool {
+		return strings.EqualFold(a.Key, "type") && strings.EqualFold(strings.TrimSpace(a.Val), "password")
+	})
+}
+
+// enoughTexts is a number of texts that judgeWhole uses.
+const enoughTexts = 3
+
+// enoughOwn is another number of texts that judgeWhole uses.
+const enoughOwn = 2
+
+// judgeWhole applies the rule to the text of a home page, where somebody told
+// us that the site fits. unsure says that a person has to say whether it does.
+func judgeWhole(body []byte, kind string) (ok, unsure bool, terms []string) {
+	r, err := charset.NewReader(bytes.NewReader(body), kind)
+	if err != nil {
+		r = bytes.NewReader(body)
+	}
+
+	var (
+		z     = html.NewTokenizer(io.LimitReader(r, 1<<20))
+		skip  atom.Atom
+		read  = map[string]bool{}
+		all   []string
+		own   int
+		other = map[atom.Atom]int{}
+		deep  int
+	)
+
+	for {
+		switch z.Next() {
+		case html.ErrorToken:
+			enough := len(read) >= enoughTexts
+
+			return enough && own >= enoughOwn, enough && own < enoughOwn, all
+		case html.StartTagToken:
+			name, _ := z.TagName()
+
+			switch a := atom.Lookup(name); a {
+			case atom.A, atom.H1, atom.H2, atom.H3, atom.H4, atom.H5, atom.H6, atom.Article, atom.Nav, atom.Aside:
+				other[a]++
+				deep++
+			case atom.Script, atom.Style, atom.Noscript, atom.Template, atom.Iframe:
+				if skip == 0 {
+					skip = a
+				}
+			}
+		case html.EndTagToken:
+			name, _ := z.TagName()
+
+			a := atom.Lookup(name)
+			if a == skip {
+				skip = 0
+			}
+
+			if other[a] > 0 {
+				other[a]--
+				deep--
+			}
+		case html.TextToken:
+			if skip != 0 {
+				continue
+			}
+
+			text := cut(squeeze(string(z.Text())))
+
+			got := found(text)
+			if len(got) == 0 || read[text] {
+				continue
+			}
+
+			read[text] = true
+
+			if deep == 0 {
+				own++
+			}
+
+			for _, t := range got {
+				if !slices.Contains(all, t) {
+					all = append(all, t)
+				}
+			}
+		}
+	}
 }
 
 func cut(s string) string {

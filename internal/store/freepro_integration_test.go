@@ -600,3 +600,68 @@ func TestFreeProToManyOnRealMySQL(t *testing.T) {
 		t.Fatalf("the claim is %+v, %v", f, err)
 	}
 }
+
+// Two lists given at the same moment: the limit holds, and each list is given
+// whole or not at all.
+func TestFreeProGivenTwiceAtOnceOnRealMySQL(t *testing.T) {
+	st, db := itStore(t)
+	ctx := context.Background()
+	now := time.Date(2026, 12, 30, 12, 0, 0, 0, time.UTC)
+	ends := time.Date(2027, 3, 30, 0, 0, 0, 0, time.UTC)
+
+	for round := range 40 {
+		// Room for one of the two lists, or for both.
+		limit := []int{4, 6}[round%2]
+
+		for _, table := range []string{"free_pro", "written_mails", "written_messages"} {
+			if _, err := db.ExecContext(ctx, `DELETE FROM `+table); err != nil {
+				t.Fatal(err)
+			}
+		}
+
+		var (
+			wg    sync.WaitGroup
+			start = make(chan struct{})
+			given [2]int
+			errs  [2]error
+		)
+
+		for i := range 2 {
+			gift := FreeProGift{Ends: ends, Letter: Written{Form: fmt.Sprintf("form-%d-%d", round, i), Feature: WrittenGift, Subject: "s", Body: "b"}}
+			for j := range 3 {
+				gift.Emails = append(gift.Emails, fmt.Sprintf("p%d%d@example.com", i, j))
+			}
+
+			wg.Go(func() {
+				<-start
+
+				list, _, err := st.GiveFreePros(ctx, gift, now, limit)
+				given[i], errs[i] = len(list), err
+			})
+		}
+
+		close(start)
+		wg.Wait()
+
+		total := 0
+
+		for i := range 2 {
+			switch {
+			case errs[i] == nil && given[i] == 3:
+				total += 3
+			case errors.Is(errs[i], ErrFreeProChanged) && given[i] == 0:
+			default:
+				t.Fatalf("round %d, limit %d: %d given, %v", round, limit, given[i], errs[i])
+			}
+		}
+
+		var open, mails int
+		if err := db.QueryRowContext(ctx, `SELECT (SELECT COUNT(*) FROM free_pro WHERE open_email IS NOT NULL), (SELECT COUNT(*) FROM written_mails)`).Scan(&open, &mails); err != nil {
+			t.Fatal(err)
+		}
+
+		if want := min(limit/3*3, 6); total != want || open != want || mails != want {
+			t.Fatalf("round %d, limit %d: %d told, %d open, %d emails wait, want %d", round, limit, total, open, mails, want)
+		}
+	}
+}

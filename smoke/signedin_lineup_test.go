@@ -523,10 +523,12 @@ const lineupJS = `(function () {
 	all(".db, .side, .tw, .plist").forEach(function (e) { e.scrollTop = 0; e.scrollLeft = 0; });
 
 	/* 9. Nothing is said twice. The rows of a log are data, as a table's are:
-	   one person can do two things in a minute with somebody else's between. */
+	   one person can do two things in a minute with somebody else's between.
+	   So are the people of a waitlist: two can join on the same day. */
+	var people = location.pathname === "/admin/waitlist" ? ".ops > .op, " : "";
 	var said = {};
 	all("p, li, small, .help, .sub").forEach(function (e) {
-		if (e.closest("table, #rows, .names, .dd, .topbar") || e.querySelector("p, li, small, .help, .sub")) return;
+		if (e.closest(people + "table, #rows, .names, .dd, .topbar") || e.querySelector("p, li, small, .help, .sub")) return;
 		(e.innerText || "").split(/[.\n]\s+|\.$/).forEach(function (x) {
 			x = x.replace(/\s+/g, " ").trim();
 			if (x.length < 24) return;

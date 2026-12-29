@@ -76,13 +76,18 @@ func (g *Guests) Address(ctx context.Context, raw string) (string, error) {
 // the address, which nothing else about an address of one's own shows.
 // Nothing is sent to an address that could not be saved afterwards.
 func (g *Guests) SendCode(ctx context.Context, target, code string) error {
-	// As long as the signing secret and the link will be.
-	long := strings.Repeat("x", 64)
-	if _, err := g.seal(endpoint{URL: target, Secret: long, Manage: g.link(long)}); err != nil {
+	if err := g.room(ctx, target); err != nil {
 		return err
 	}
 
-	if err := g.room(ctx, target); err != nil {
+	return g.SendAccountCode(ctx, target, code)
+}
+
+// SendAccountCode is SendCode for a place of an account.
+func (g *Guests) SendAccountCode(ctx context.Context, target, code string) error {
+	// As long as the signing secret and the link will be.
+	long := strings.Repeat("x", 64)
+	if _, err := g.seal(endpoint{URL: target, Secret: long, Manage: g.link(long)}); err != nil {
 		return err
 	}
 
@@ -140,6 +145,25 @@ func (g *Guests) seal(ep endpoint) ([]byte, error) {
 	}
 
 	return sealed, err
+}
+
+// Greet sends the test alert to an address that is not stored yet, once. An
+// address of Slack, Discord or Google Chat is a secret of its channel, so one
+// that takes the message is ready.
+func (g *Guests) Greet(ctx context.Context, kind, target string) error {
+	msg, err := testMessage(g.d.o.BaseURL, g.d.o.Now(), false, false)
+	if err != nil {
+		return err
+	}
+
+	sending, cancel := context.WithTimeout(ctx, g.d.guestTimeout)
+	defer cancel()
+
+	if err := g.d.sendTo(sending, kind, endpoint{URL: target}, msg); err != nil {
+		return refused(err)
+	}
+
+	return nil
 }
 
 // refused is a send that failed, in words for the person at the form.

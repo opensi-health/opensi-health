@@ -8,6 +8,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -92,6 +93,24 @@ func (m mortalMail) Send(ctx context.Context, msg account.Message) error {
 	return m.to.Send(ctx, msg)
 }
 
+// A process that has ended can still have a goroutine that asks the time while
+// the test moves it on.
+var clocks sync.RWMutex
+
+func setClock(clock *time.Time, t time.Time) {
+	clocks.Lock()
+	defer clocks.Unlock()
+
+	*clock = t
+}
+
+func readClock(clock *time.Time) time.Time {
+	clocks.RLock()
+	defer clocks.RUnlock()
+
+	return *clock
+}
+
 // run is one run of the program: it can end after any write or send.
 type run struct {
 	*server
@@ -107,7 +126,7 @@ func newRun(t *testing.T, r *rig, clock *time.Time, row *incident.Incident, live
 	l.left.Store(lives)
 
 	d := NewDispatcher(mortalRepo{r.repo, l}, r.cipher, mortalMail{r.mail, l}, Options{
-		BaseURL: "https://health.example/", Now: func() time.Time { return *clock }, HTTP: &http.Client{Timeout: time.Second},
+		BaseURL: "https://health.example/", Now: func() time.Time { return readClock(clock) }, HTTP: &http.Client{Timeout: time.Second},
 		Backoff: time.Millisecond,
 		// The day's cap is not what is tried here.
 		EmailCap: -1,
@@ -137,7 +156,7 @@ func newRun(t *testing.T, r *rig, clock *time.Time, row *incident.Incident, live
 
 // read is a reading at a minute, and the flush after it.
 func (n *run) read(minute int, o incident.Observation) {
-	*n.clock = t0.Add(time.Duration(minute) * time.Minute)
+	setClock(n.clock, t0.Add(time.Duration(minute)*time.Minute))
 	n.see(minute, o)
 
 	if !n.l.over() && n.inc.ID != 0 {
@@ -220,7 +239,7 @@ func TestI166NobodyIsLeftUntoldByAProcessThatEnds(t *testing.T) {
 			}
 
 			minute++ // a restart takes a while
-			clock = t0.Add(time.Duration(minute) * time.Minute)
+			setClock(&clock, t0.Add(time.Duration(minute)*time.Minute))
 			n = newRun(t, r, &clock, &row, lives)
 			minute += 2
 			n.read(minute, reading())
@@ -322,7 +341,7 @@ func TestI166WhatAStoppingProcessHoldsBackIsSentByTheNext(t *testing.T) {
 			t.Fatalf("%s: %d emails from a process that stops", name, r.mail.count())
 		}
 
-		clock = t0.Add(4 * time.Minute)
+		setClock(&clock, t0.Add(4*time.Minute))
 		n = newRun(t, r.rig, &clock, &row, 1<<30)
 		n.d.o.HTTP = &http.Client{Transport: r.out}
 
@@ -336,7 +355,7 @@ func TestI166WhatAStoppingProcessHoldsBackIsSentByTheNext(t *testing.T) {
 			t.Fatalf("%s: sent at once", name)
 		}
 
-		clock = t0.Add(6 * time.Minute)
+		setClock(&clock, t0.Add(6*time.Minute))
 		n.resume()
 		n.resume()
 
@@ -387,7 +406,7 @@ func TestI166AnEndOrAnOldClaimIsNotNews(t *testing.T) {
 		over := n.inc
 		n = newRun(t, r, &clock, &row, 1<<30)
 		n.inc = over
-		clock = t0.Add(16*time.Minute + c.late)
+		setClock(&clock, t0.Add(16*time.Minute+c.late))
 		n.d.started = clock.Add(-2 * time.Minute)
 		n.resume()
 

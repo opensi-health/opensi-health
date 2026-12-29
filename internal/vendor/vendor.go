@@ -85,6 +85,7 @@ type Incident struct {
 	FirstReadAt time.Time
 	ReadAt      time.Time
 	storedAt    time.Time // the ReadAt that was last given to be stored
+	loaded      bool      // from the store, and not read since: see ReadSinceStart
 
 	// partial is set on a reading that may lack updates the vendor posted: a
 	// feed that gives only the newest state, or an entry for each update and
@@ -105,6 +106,11 @@ func (i *Incident) Key() string { return i.Page + "/" + i.VendorID }
 
 // Open reports whether the vendor has not closed the incident.
 func (i *Incident) Open() bool { return i.ResolvedAt.IsZero() }
+
+// ReadSinceStart reports whether the record was read since this process
+// started. Until then ReadAt is a time it was read, and may not be the last:
+// that is stored once a day (saveEvery).
+func (i *Incident) ReadSinceStart() bool { return !i.loaded }
 
 // Is reports whether the page calls the incident by that id.
 func (i *Incident) Is(id string) bool {

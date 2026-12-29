@@ -75,13 +75,17 @@ func (s *Store) OperatorWork(ctx context.Context, now time.Time) (OperatorWork, 
 		}
 	}
 
-	if err := s.byKind(ctx, w.Places, `SELECT kind, COUNT(*) FROM alert_channels WHERE enabled = 1 GROUP BY kind`); err != nil {
+	if err := s.byKind(ctx, w.Places, `SELECT kind, COUNT(*) FROM alert_channels c WHERE enabled = 1 AND `+notUnclaimed+` GROUP BY kind`); err != nil {
 		return w, err
 	}
 
 	return w, s.byKind(ctx, w.AlertsFailed, `SELECT c.kind, COUNT(*) FROM alert_deliveries d JOIN alert_channels c ON c.id = d.channel_id
-		 WHERE d.status = ? AND d.created_at >= ? AND d.event <> 'test' GROUP BY c.kind`, DeliveryFailed, day)
+		 WHERE d.status = ? AND d.created_at >= ? AND d.event <> 'test' AND `+notUnclaimed+` GROUP BY c.kind`, DeliveryFailed, day)
 }
+
+// notUnclaimed leaves out the places of accounts that agents opened and nobody
+// has taken over: anyone can add one, so they say nothing of the site's health.
+const notUnclaimed = `NOT EXISTS (SELECT 1 FROM agent_accounts a WHERE a.team_id = c.team_id AND a.claimed_at IS NULL)`
 
 // stuckMost is how many owners the overview names.
 const stuckMost = 3

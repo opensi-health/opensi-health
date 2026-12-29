@@ -1073,7 +1073,7 @@ func TestOnePersonWasPromisedOneEmail(t *testing.T) {
 // Who was promised one email is not offered, ticked, accepted
 // or sent to, and both pages say how many and why.
 func TestN9WhoWasPromisedOneEmailIsNotWrittenTo(t *testing.T) {
-	const two = "2 people were promised one email, when it is ready. They get that one, and nothing before it."
+	const two = "2 people were promised one email, when it is ready. They get that one, and nothing before it, unless you give them Pro."
 
 	r := newWriteRig(t, nil)
 	old := r.old(FeaturePlanPro, "old@example.com", "older@example.com")

@@ -87,7 +87,8 @@ func (d *Dispatcher) handleOngoing(ctx context.Context, teamID uint64, inc incid
 		return
 	}
 
-	jobs := d.jobs(ctx, inc.ServiceID, mine, func(account.Plan) bool { return true })
+	// Where not all can be read, those that can are told; jobs logs it.
+	jobs, _ := d.jobs(ctx, inc.ServiceID, mine, func(account.Plan) bool { return true }, 0)
 
 	// One channel gets one such alert per incident, whichever rule led to it.
 	seen := map[uint64]bool{}

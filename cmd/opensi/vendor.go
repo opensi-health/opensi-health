@@ -22,7 +22,7 @@ func loadVendor(ctx context.Context, st *store.Store, book *vendor.Book, now tim
 		return fmt.Errorf("load vendor incidents: %w", err)
 	}
 
-	book.Put(list)
+	book.Load(list)
 
 	return nil
 }

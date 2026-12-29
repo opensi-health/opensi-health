@@ -16,8 +16,15 @@ func (s *Service) work(ctx context.Context, j job) Result {
 	ctx, cancel := context.WithTimeout(ctx, submissionTimeout)
 	defer cancel()
 
+	if j.report {
+		s.lookAgain(ctx, j.host)
+
+		return Result{}
+	}
+
 	r := s.judge(ctx, j)
 	r.Host, r.At = j.host, s.now()
+	r.Sent = false // whoever asks later did not send it
 
 	if r.Site == "" {
 		r.Site = j.host
@@ -26,11 +33,18 @@ func (s *Service) work(ctx context.Context, j job) Result {
 	// A name that waited only for the filter has its answer now.
 	s.mu.Lock()
 	held := s.reviews[reviewKey{j.host, store.ReviewHeld}]
-	waited := r.Outcome != Held && !r.Outcome.later() && held != nil && held.ClosedAt.IsZero() && held.Said == "filter"
+	waited := r.Outcome != Held && !r.Outcome.later() && heldStill(held) && held.Said == waitFilter
+	asked := s.reviews[reviewKey{j.host, store.ReviewFit}]
+	answered := r.Outcome != Held && !r.Outcome.later() && asked != nil && asked.Said == waitUnsure && asked.Verdict == store.VerdictLapsed
 	s.mu.Unlock()
 
 	if waited {
 		s.forget(ctx, j.host)
+	}
+
+	// Nor does one that nobody got to stand, once it has a new answer.
+	if answered {
+		s.forget(ctx, j.host, store.ReviewFit)
 	}
 
 	s.mu.Lock()
@@ -46,10 +60,15 @@ func (s *Service) work(ctx context.Context, j job) Result {
 	return r
 }
 
+// heldStill reports whether a name waits, or waited in vain.
+func heldStill(v *store.SiteReview) bool {
+	return v != nil && (v.ClosedAt.IsZero() || v.Verdict == store.VerdictLapsed)
+}
+
 // later reports an answer that says nothing of the site: there is no place for
 // it now.
 func (o Outcome) later() bool {
-	return o == LimitDay || o == FullVisitors || o == FullHour || o == FullSite || o == FullDay
+	return o == LimitDay || o == FullVisitors || o == FullHour || o == FullSite || o == FullDay || o == FullAsked
 }
 
 // seen is what a submission found at the site, before it is judged.
@@ -120,7 +139,7 @@ func (s *Service) judge(ctx context.Context, j job) Result {
 	// The home page may live under another name of the same domain: that name
 	// passes the same gate.
 	if v.host != j.host {
-		if r, ok := s.known(v.host, s.now()); ok {
+		if r, ok := s.known(v.host, s.now()); ok && !j.passes(r) {
 			return r
 		}
 
@@ -136,7 +155,18 @@ func (s *Service) judge(ctx context.Context, j job) Result {
 	crowded := !j.reviewed && !j.who.SignedIn && !owner && s.crowded(v.host, s.now())
 	s.mu.Unlock()
 
-	fit, matched := "", []string(nil)
+	// The name looks like a known one, and its owner has shown that it is theirs.
+	if owner && v.answered {
+		s.mu.Lock()
+		looks := !j.reviewed && s.suspect(v.host)
+		s.mu.Unlock()
+
+		if looks && s.takenFor(v) {
+			return s.hold(ctx, j, v.host, waitOwner, s.now())
+		}
+	}
+
+	fit, matched, unsure := "", []string(nil), false
 
 	switch {
 	case j.reviewed:
@@ -144,7 +174,12 @@ func (s *Service) judge(ctx context.Context, j job) Result {
 	case listed:
 		fit = FitList
 	case v.answered && !v.leaves:
-		if ok, t := judge(v.head); ok {
+		ok, t := judge(v.head)
+		if !ok && j.whole {
+			ok, unsure, t = judgeWhole(v.a.Body, v.a.Type)
+		}
+
+		if ok {
 			fit, matched = FitTerms, t
 		}
 	}
@@ -174,8 +209,12 @@ func (s *Service) judge(ctx context.Context, j job) Result {
 		return Result{Outcome: NotReached, Reason: v.a.Reason, Code: v.a.Code}
 	}
 
+	if fit == "" && unsure {
+		return s.askPerson(ctx, j, v.host, s.now())
+	}
+
 	if fit == "" {
-		return Result{Outcome: DoesntFit, Site: v.host, Leaves: v.leaves, Unread: v.a.Reason != netguard.Answered}
+		return Result{Outcome: DoesntFit, Site: v.host, Leaves: v.leaves, Unread: v.a.Reason != netguard.Answered, Whole: j.whole}
 	}
 
 	if crowded {
@@ -227,7 +266,7 @@ func (s *Service) gate(ctx context.Context, j job, host string) (Result, bool) {
 	now := s.now()
 
 	s.mu.Lock()
-	looks := !j.reviewed && s.suspect(host)
+	suspect := !j.reviewed && s.suspect(host)
 	said := s.said(host)
 	s.mu.Unlock()
 
@@ -236,20 +275,33 @@ func (s *Service) gate(ctx context.Context, j job, host string) (Result, bool) {
 		return Result{Outcome: OwnerNo}, true
 	}
 
-	if looks {
-		return s.hold(ctx, j, host, "name", now), true
+	if suspect && !j.proved(host) {
+		return s.hold(ctx, j, host, waitName, now), true
 	}
 
 	switch s.filter(ctx, host) {
 	case filterHarmful:
 		return Result{Outcome: Refused}, true
 	case filterSilent:
-		// A name asked about again by ourselves is on the list already.
-		if j.system && !j.reviewed {
-			return Result{Outcome: Held, Why: "filter"}, true
+		// The proof is not kept, so its owner sends it again.
+		if suspect {
+			return Result{Outcome: Held, Site: host, Why: waitLater}, true
 		}
 
-		return s.hold(ctx, j, host, "filter", now), true
+		// A name asked about again by ourselves is on the list already.
+		if j.system && !j.reviewed {
+			r := Result{Outcome: Held, Why: waitFilter}
+
+			s.mu.Lock()
+			if v := s.reviews[reviewKey{host, store.ReviewHeld}]; v != nil {
+				r.Until = s.lapses(v)
+			}
+			s.mu.Unlock()
+
+			return r, true
+		}
+
+		return s.hold(ctx, j, host, waitFilter, now), true
 	}
 
 	refused, read := s.refusedByRobots(ctx, host)
@@ -354,8 +406,7 @@ func (s *Service) start(ctx context.Context, j job, v seen, fit string, matched 
 	st.due = now.Add(s.every(st))
 	delete(s.pages, v.host)
 
-	open := s.reviews[reviewKey{v.host, store.ReviewHeld}]
-	wasHeld := open != nil && open.ClosedAt.IsZero()
+	wasHeld := heldStill(s.reviews[reviewKey{v.host, store.ReviewHeld}])
 	s.mu.Unlock()
 
 	if !j.system {
@@ -454,6 +505,24 @@ func (s *Service) forget(ctx context.Context, host string, whys ...string) {
 
 	for _, why := range whys {
 		delete(s.reviews, reviewKey{host, why})
+	}
+}
+
+// forgetClaim drops somebody's word that a website fits, which is being read
+// again. An entry that asks a person stays, also one that was made meanwhile.
+func (s *Service) forgetClaim(ctx context.Context, host string) {
+	if err := s.o.Repo.ForgetSiteClaim(ctx, host, waitUnsure); err != nil {
+		s.o.Errorf("sites: the review list could not be written: %v", err)
+
+		return
+	}
+
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	k := reviewKey{host, store.ReviewFit}
+	if v := s.reviews[k]; v != nil && v.Said != waitUnsure {
+		delete(s.reviews, k)
 	}
 }
 

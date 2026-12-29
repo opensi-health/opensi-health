@@ -238,6 +238,9 @@ type Deps struct {
 	// PrivateChecks is how many checks a minute the teams' own services ask
 	// for. Nil: My services is off.
 	PrivateChecks func() float64
+	// AgentSignup: an agent can open an account by itself at /mcp
+	// (AGENT_SIGNUP).
+	AgentSignup bool
 	// Analytics: empty PostHogKey means no analytics script and no events.
 	// PostHogHost is where events go, PostHogAssets where the browser library
 	// is loaded from; New reduces both to plain addresses (browserAnalytics).
@@ -504,6 +507,7 @@ type Page struct {
 	AhrefsKey                              string // the Ahrefs Web Analytics site key; empty for no script
 	GoogleTagID                            string // the Google Analytics 4 tag ID; empty for no script
 	MyServices                             bool   // teams can add their own services here (SITES_PRIVATE)
+	AgentSignup                            bool   // an agent can open an account by itself (AGENT_SIGNUP)
 	Consent                                bool   // an analytics library that can set a cookie is on: show the cookie choice
 	MakerName, ContactEmail                string // who makes this instance and where to write; both or neither
 	Selling                                bool   // the paid plans are sold: the refund policy is linked
@@ -567,6 +571,27 @@ func (p *Page) NoAccount() bool { return p.Can("alerts") && storesSecrets(p.caps
 // OwnApp reports whether a visitor can have their own website watched from
 // this page: the switch is on (SITES_PRIVATE) and there is a way to sign in.
 func (p *Page) OwnApp() bool { return p.MyServices && p.Can("signin") }
+
+// AgentRules are the limits of accounts that agents open, as the pages state
+// them.
+type AgentRules struct {
+	Hour, Day, Range, All, Places, Services, Changes, ChangesDay, Kept, NewPlaces int
+	IdleDays, KeptDays, NoticeDays, ClaimMinutes                                  int
+	ClaimCookie                                                                   string
+}
+
+// Agents are those limits, taken from the code that enforces them.
+func (*Page) Agents() AgentRules {
+	days := func(d time.Duration) int { return int(d / (24 * time.Hour)) }
+	k := account.Kept()
+
+	return AgentRules{
+		Hour: account.SignupsPerHour, Day: account.SignupsPerDay, Range: account.SignupsPerRange, All: account.SignupsInAll,
+		Places: account.UnclaimedPlaces, Services: account.LimitsFor(account.Free).MaxAlertServices, Changes: account.UnclaimedChanges, ChangesDay: account.UnclaimedChangesDay, Kept: account.MaxUnclaimed, NewPlaces: account.PlacesPerHour,
+		IdleDays: days(account.UnclaimedIdle), KeptDays: days(account.UnclaimedKept), NoticeDays: days(account.UnclaimedNotice),
+		ClaimCookie: k.ClaimCookie, ClaimMinutes: int(k.ClaimTTL / time.Minute),
+	}
+}
 
 // AlertChannels names the places an alert can be sent to from here: a chat or
 // webhook address is kept only where it can be stored encrypted.
@@ -688,7 +713,7 @@ func (w *Web) page(title, desc, canonical string) *Page {
 		AhrefsKey:   w.ahrefsKey(),
 		GoogleTagID: w.googleTagID(),
 		Consent:     w.setsCookies(),
-		caps:        w.Caps, Issues: w.Issues != nil, MyServices: w.PrivateChecks != nil,
+		caps:        w.Caps, Issues: w.Issues != nil, MyServices: w.PrivateChecks != nil, AgentSignup: w.AgentSignup,
 		owned: w.Owned, sponsors: w.Sponsors,
 		PostHogKey: w.PostHogKey, PostHogHost: w.PostHogHost, PostHogAssets: w.PostHogAssets, PostHogUI: w.postHogUI,
 		Track: w.SitesOn(), Sites: w.SitesOn(), Appointments: w.Appointments,
@@ -1148,6 +1173,11 @@ func (w *Web) Page(ctx *gofr.Context, name string, data map[string]any) (any, er
 		noStats(p)
 
 		data["Contact"] = p.ContactEmail
+	case name == "app_claim":
+		// Whoever has its link can take the account over, so no script that
+		// counts a visit runs here.
+		p.Auth = true
+		p.PostHogKey, p.AhrefsKey, p.GoogleTagID, p.Consent = "", "", "", false
 	case name == "app_consent" || name == "app_connected":
 		// Connecting an app stands on its own too, and one of its pages
 		// holds a code for the app: no script that counts a visit runs here.
@@ -1163,7 +1193,7 @@ func (w *Web) Page(ctx *gofr.Context, name string, data map[string]any) (any, er
 		p.Section = adminSections[name]
 
 		// Other people's words and addresses are on them.
-		if name == "app_owners_admin" || name == "app_waitlist_admin" || name == "app_free_pro" || name == "app_offers" || name == "app_sponsors" || name == "app_write" {
+		if name == "app_owners_admin" || name == "app_waitlist_admin" || name == "app_free_pro" || name == "app_offers" || name == "app_sponsors" || name == "app_write" || name == "app_agents_admin" {
 			noStats(p)
 		}
 	case p.Viewer.SignedIn:
@@ -1366,6 +1396,7 @@ var pageDescs = map[string]string{
 	"app_password":    "Choose the password of your OpenSI Health account.",
 	"app_passkeys":    "The passkeys that sign in to your OpenSI Health account.",
 	"app_github":      "GitHub as a way to sign in to your OpenSI Health account.",
+	"app_claim":       "Take over an OpenSI Health account that an agent opened for you.",
 	"app_consent":     "Let an app watch your own projects in your OpenSI Health account.",
 	"app_connected":   "An app and your OpenSI Health account.",
 	"app_human":       "Find appointment times at Superhealth Koramangala and get an email when a matching slot opens.",
@@ -1394,6 +1425,7 @@ var adminSections = map[string]string{
 	"app_offers":         "admin-offers",
 	"app_sponsors":       "admin-sponsors",
 	"app_write":          "admin-write",
+	"app_agents_admin":   "admin-agents",
 }
 
 var pageNames = map[string]string{
@@ -1403,6 +1435,7 @@ var pageNames = map[string]string{
 	"app_password":    "Your password",
 	"app_passkeys":    "Your passkeys",
 	"app_github":      "GitHub sign-in",
+	"app_claim":       "Take over an account",
 	"app_consent":     "Connect an app",
 	"app_connected":   "Connect an app",
 	"app_connect":     "Set up alerts",

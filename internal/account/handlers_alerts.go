@@ -38,13 +38,15 @@ func sendToView(chans []store.AlertChannel, ids []uint64) sendTo {
 	v := sendTo{All: ids == nil}
 
 	for _, c := range chans {
-		p := pickChannel{ID: c.ID, Name: ChannelName(c), Hint: c.Target, On: slices.Contains(ids, c.ID)}
+		p := pickChannel{ID: c.ID, Name: pausedName(c), Hint: c.Target, On: slices.Contains(ids, c.ID)}
 		if c.Name != "" {
 			p.Hint = ChannelLabel(c.Kind, c.Target) + ", " + c.Target
 		}
 
 		if c.Left {
 			p.Hint += ", left the team"
+		} else if !c.Enabled {
+			p.Hint += ", paused"
 		}
 
 		v.Channels = append(v.Channels, p)
@@ -78,6 +80,7 @@ type editAlert struct {
 	Kind       string
 	Severities []option
 	To         sendTo
+	Paused     bool
 }
 
 // alertEditor fills the panel for the alert the address or the form names,
@@ -97,7 +100,7 @@ func alertEditor(id uint64, views []alertView, rules []store.AlertRule, chans []
 		sev, ids = status.Parse(form.Get("min_severity")), channelsOf(form)
 	}
 
-	e := &editAlert{ID: id, Service: views[view].Service, Kind: rules[at].Kind, To: sendToView(chans, ids)}
+	e := &editAlert{ID: id, Service: views[view].Service, Kind: rules[at].Kind, To: sendToView(chans, ids), Paused: !rules[at].Enabled}
 	e.Severities = severities(sev)
 
 	return e
@@ -269,6 +272,8 @@ func sentResult(s *Session, a store.SentAlert, now time.Time) (text, pill string
 		return "Not sent: over the day’s email limit", "pill-degraded"
 	case store.DeliveryLeft:
 		return "Not sent: this person left the team", "pill-degraded"
+	case store.DeliveryPaused:
+		return "Not sent: paused", "pill-degraded"
 	}
 
 	if now.Sub(a.CreatedAt) > sendingFor {

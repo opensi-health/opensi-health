@@ -308,7 +308,7 @@ func (w *Web) operations(ctx *gofr.Context, p *Page, data map[string]any) {
 	if w.Sites != nil {
 		if n := len(w.Sites.Overview().Open); n > 0 {
 			needs = append(needs, need{Pill: "Sites", Tone: "degraded", Title: Count(n, "website waits", "websites wait") + " for your decision",
-				Text: "Somebody reported them, or asked for a page.", Href: "/admin/sites", Action: "Decide"})
+				Text: "Somebody reported them, or their names can be mixed up with a big company.", Href: "/admin/sites", Action: "Decide"})
 		}
 	}
 

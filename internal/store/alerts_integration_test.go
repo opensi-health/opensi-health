@@ -218,11 +218,12 @@ func TestITRemovedAlertsComeBackAsTheyWere(t *testing.T) {
 		t.Fatalf("alerts put back as a channel: %v, %v", ok, err)
 	}
 
-	// Two of three places are free, and one is taken in between.
+	// One of two places is free, and it is taken in between. Of the two that
+	// come back one is paused, and that one takes no place.
 	itRules(t, s, user, team, 9)
 
 	var over *AlertLimitError
-	if _, ok, err := s.RestoreAlertRules(itCtx, team, undo, at, 3); ok || !errors.As(err, &over) || over.Covered != 2 || over.Adding != 2 {
+	if _, ok, err := s.RestoreAlertRules(itCtx, team, undo, at, 2); ok || !errors.As(err, &over) || over.Covered != 2 || over.Adding != 1 {
 		t.Fatalf("past the limit: %v, %v", ok, err)
 	}
 

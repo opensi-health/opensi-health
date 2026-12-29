@@ -21,6 +21,8 @@ type question struct {
 	Action, Cancel string
 	// User is the member the form of the team page names.
 	User string
+	// Team is the account a question is about, where the answer has to name it.
+	Team string
 }
 
 // asker words the question for a request. An empty name is one it could not

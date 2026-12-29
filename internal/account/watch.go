@@ -43,6 +43,49 @@ type Watched struct {
 	// status for.
 	Uses    []ServiceRef
 	Unknown []string
+	// Places are those its own alerts go to.
+	Places Places
+}
+
+// Places are where alerts go, each kind named once: the working ones, the
+// addresses of email among them, and the paused ones. MailOnly: the only
+// working one is email.
+type Places struct {
+	Channels, Emails, Paused []string
+	MailOnly                 bool
+}
+
+// placesFor are the places of an alert that picked these channels; none picked
+// is all of them.
+func placesFor(picks []uint64, chans []store.AlertChannel) Places {
+	var out Places
+
+	chans = slices.DeleteFunc(slices.Clone(chans), func(c store.AlertChannel) bool {
+		return c.Left || len(picks) > 0 && !slices.Contains(picks, c.ID)
+	})
+
+	for _, c := range chans {
+		if n := ChannelLabel(c.Kind, c.Target); !c.Enabled && !slices.Contains(out.Paused, n) {
+			out.Paused = append(out.Paused, n)
+		}
+	}
+
+	chans = switchedOn(chans)
+	out.MailOnly = len(chans) > 0
+
+	for _, c := range chans {
+		if c.Kind == ChannelEmail {
+			out.Emails = append(out.Emails, c.Target)
+		} else {
+			out.MailOnly = false
+		}
+
+		if n := ChannelLabel(c.Kind, c.Target); !slices.Contains(out.Channels, n) {
+			out.Channels = append(out.Channels, n)
+		}
+	}
+
+	return out
 }
 
 // WatchList is all of a team's projects, with where and how its alerts go.
@@ -56,6 +99,8 @@ type WatchList struct {
 	Emails   []string
 	MailOnly bool
 	Mail     OwnMail
+	// Paused are the places that are paused, by kind.
+	Paused []string
 }
 
 // ErrNoProject is a project that is not there, or not the team's.
@@ -286,19 +331,12 @@ func (h *Handlers) WatchList(ctx context.Context, s *Session) (WatchList, error)
 	}
 
 	chans, err := h.d.Alerts.Channels(ctx, s.TeamID)
-	chans = switchedOn(chans)
-	out.MailOnly = len(chans) > 0
 
-	for _, c := range chans {
-		if c.Kind == ChannelEmail {
-			out.Emails = append(out.Emails, c.Target)
-		} else {
-			out.MailOnly = false
-		}
+	all := placesFor(nil, chans)
+	out.Channels, out.Emails, out.Paused, out.MailOnly = all.Channels, all.Emails, all.Paused, all.MailOnly
 
-		if n := ChannelLabel(c.Kind, c.Target); !slices.Contains(out.Channels, n) {
-			out.Channels = append(out.Channels, n)
-		}
+	for i, w := range out.Projects {
+		out.Projects[i].Places = placesFor(w.View.Channels, chans)
 	}
 
 	return out, err
@@ -375,7 +413,11 @@ type Tested struct {
 	Err          error
 }
 
+var errNoPlaceYet = httpx.BadRequest("There is nowhere to send a test yet. Add a place with add_alert_place first.")
+
 var errNoPlace = httpx.BadRequest("There is nowhere to send a test yet. Watch a project first, and its alerts go to the address you signed in with.")
+
+var errPlacesStopped = httpx.BadRequest("Every place for alerts is paused, so nothing is sent. Start one again first.")
 
 // TestAlerts sends a test to each of the team's channels.
 func (h *Handlers) TestAlerts(ctx context.Context, s *Session) ([]Tested, error) {
@@ -383,12 +425,21 @@ func (h *Handlers) TestAlerts(ctx context.Context, s *Session) ([]Tested, error)
 		return nil, errNoAlerts
 	}
 
-	chans, err := h.d.Alerts.Channels(ctx, s.TeamID)
+	all, err := h.d.Alerts.Channels(ctx, s.TeamID)
 	if err != nil {
 		return nil, err
 	}
 
-	if chans = switchedOn(chans); len(chans) == 0 {
+	chans := switchedOn(all)
+	if len(chans) == 0 {
+		if slices.ContainsFunc(all, func(c store.AlertChannel) bool { return !c.Enabled && !c.Left }) {
+			return nil, errPlacesStopped
+		}
+
+		if s.Unclaimed {
+			return nil, errNoPlaceYet
+		}
+
 		return nil, errNoPlace
 	}
 

@@ -41,7 +41,7 @@ func TestAnAdminSwitchesBetweenTwoMenus(t *testing.T) {
 	w, _ := site(t)
 	admin := Viewer{SignedIn: true, Admin: true, Email: "a@example.com", Team: "a@example.com", Services: true}
 	all := []string{"admin", "admin-issues", "admin-waitlist", "admin-sites", "admin-owners", "admin-write", "admin-digest",
-		"admin-free-pro", "admin-offers", "admin-spend", "admin-config", "admin-audit"}
+		"admin-free-pro", "admin-offers", "admin-spend", "admin-config", "admin-audit", "admin-agents"}
 
 	for _, section := range adminSections {
 		if section != "admin-sponsors" && !slices.Contains(all, section) {
@@ -50,7 +50,7 @@ func TestAnAdminSwitchesBetweenTwoMenus(t *testing.T) {
 	}
 
 	for _, section := range append(all, "admin-none") {
-		p := &Page{Viewer: admin, Section: section, Issues: true, Sites: true}
+		p := &Page{Viewer: admin, Section: section, Issues: true, Sites: true, AgentSignup: true}
 		side, bar := piece(t, w, "sidebar", p), piece(t, w, "shell-bar", p)
 
 		mustHave(t, section, side, `<a href="/app">User</a><a href="/admin" aria-current="true">Admin</a>`, `action="/signout"`)

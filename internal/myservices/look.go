@@ -41,7 +41,7 @@ type Seen struct {
 func (m *Manager) Look(ctx context.Context, raw string) (Seen, error) {
 	address, err := netguard.Address(raw, m.o.Own...)
 	if err != nil {
-		return Seen{}, httpx.BadRequest(sentence(err.Error()))
+		return Seen{}, badAddress(err)
 	}
 
 	outs, err := m.o.Repo.SiteOptOuts(ctx)

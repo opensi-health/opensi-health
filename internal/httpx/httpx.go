@@ -724,6 +724,13 @@ var sharedRange = netip.MustParsePrefix("160.79.104.0/21")
 // SharedShare is how many visitors' worth such a range is allowed.
 const SharedShare = 20
 
+// Shared is the range of an address, if it is in one that is counted as shared.
+func Shared(ip string) (string, bool) {
+	a, err := netip.ParseAddr(ip)
+
+	return sharedRange.String(), err == nil && sharedRange.Contains(a.Unmap())
+}
+
 // Network is what a visitor is counted by: the address, or for IPv6 the /64
 // that one connection has to itself.
 func Network(ip string) string {
@@ -759,8 +766,8 @@ func Site(ip string) string {
 // AllowFrom is Allow for a visitor's address, with room for many people
 // behind a range that is known to be shared.
 func (l *Limiter) AllowFrom(ip string) bool {
-	if a, err := netip.ParseAddr(ip); err == nil && sharedRange.Contains(a.Unmap()) {
-		return l.allow(sharedRange.String(), l.max*SharedShare)
+	if r, ok := Shared(ip); ok {
+		return l.allow(r, l.max*SharedShare)
 	}
 
 	return l.allow(Network(ip), l.max)

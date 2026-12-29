@@ -49,6 +49,8 @@ type Membership struct {
 	Role     string
 	JoinedAt time.Time
 	Seat     int
+	// Taken: an agent opened the account and the person took it over.
+	Taken bool
 }
 
 // Roles of a team member.
@@ -271,7 +273,8 @@ const seatPosition = `(SELECT COUNT(*) FROM team_members o WHERE o.team_id = m.t
 // session opens on is decided by the caller.
 func (s *Store) Memberships(ctx context.Context, userID uint64) ([]Membership, error) {
 	rows, err := s.DB.QueryContext(ctx,
-		`SELECT t.id, t.name, t.plan, m.role, m.created_at, `+seatPosition+`
+		`SELECT t.id, t.name, t.plan, m.role, m.created_at, `+seatPosition+`,
+		   EXISTS (SELECT 1 FROM agent_accounts a WHERE a.team_id = t.id)
 		 FROM team_members m JOIN teams t ON t.id = m.team_id
 		 WHERE m.user_id = ? ORDER BY (m.role = 'owner') DESC, m.created_at, m.team_id`, userID)
 	if err != nil {
@@ -287,7 +290,7 @@ func (s *Store) Memberships(ctx context.Context, userID uint64) ([]Membership, e
 			joined Time
 		)
 
-		if err := rows.Scan(&m.TeamID, &m.Name, &m.Plan, &m.Role, &joined, &m.Seat); err != nil {
+		if err := rows.Scan(&m.TeamID, &m.Name, &m.Plan, &m.Role, &joined, &m.Seat, &m.Taken); err != nil {
 			return nil, err
 		}
 

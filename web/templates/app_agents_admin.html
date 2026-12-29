@@ -1,0 +1,28 @@
+{{define "app_agents_admin"}}{{$ := .}}
+<div class="ph"><div><span class="over">Admin</span><h1>Accounts opened by agents</h1><p>{{if .All}}{{count .All "account" "accounts"}} that nobody has taken over yet. We keep at most {{.Room}}. {{.Recent}} of all that are here were opened in the last 24 hours. At most {{.MostADay}} a day can be.{{else}}Accounts an agent opened by itself, until a person takes them over.{{end}}</p></div>
+{{if and .Unused (not .Asks)}}<a class="bt bt-s" href="{{.Path}}?do=unused">Remove unused ones</a>{{end}}</div>
+{{with .Done}}<div class="toast" role="status">{{.}}</div>{{end}}
+{{if .Error}}<p class="err" role="alert">{{.Error}}</p>{{end}}
+{{if not .On}}<p class="help">Agents can’t open new accounts now: AGENT_SIGNUP is off, or something it needs is not set. The ones here go on.</p>{{end}}
+
+{{if .Asks}}
+<div class="panel open" id="confirm-remove" role="alertdialog" aria-modal="true" aria-labelledby="confirm-title" aria-describedby="confirm-body">
+<a class="scrim" href="{{.Path}}" aria-label="Cancel" tabindex="-1"></a>
+<form class="drawer" method="post" action="{{.Path}}">
+<div class="dh"><h2 id="confirm-title">{{if .One}}Remove this account?{{else}}Remove {{count .Unused "unused account" "unused accounts"}}?{{end}}</h2><a class="ib" href="{{.Path}}" aria-label="Cancel">{{icon "x"}}</a></div>
+<div class="db" id="confirm-body"><input type="hidden" name="csrf" value="{{.CSRF}}"><input type="hidden" name="do" value="{{.Do}}">
+{{with .One}}<input type="hidden" name="id" value="{{.ID}}"><p>“{{.Agent}}” opened it on {{.Opened}}. Its alerts stop, and its key and claim link no longer work. Nobody can bring it back.</p>
+{{else}}<p>These have no place to send alerts to and were not used for a day. Their keys and claim links stop working. Nobody can bring them back.</p>
+<p>An account with a place stays: remove those one by one.</p>{{end}}</div>
+<div class="df"><a class="bt bt-g" href="{{.Path}}" autofocus>Cancel</a><button class="bt bt-d" type="submit">Remove</button></div>
+</form>
+</div>
+{{end}}
+
+<section class="pane ops" id="agents" aria-label="Accounts">
+{{range .Rows}}<div class="op"><div class="t"><b>{{.Agent}}</b><p>Opened {{.Opened}}. {{if .Used}}Used {{.Used}}{{else}}Not used yet{{end}}, {{count .Places "place" "places"}}, {{if .Alert}}last alert {{.Alert}}{{else}}no alert yet{{end}}.</p><small>#{{.ID}}, ends {{.Ends}} if it is not used</small></div>
+<div class="go"><a class="bt bt-g bt-sm" href="{{$.Path}}?do=remove&amp;id={{.ID}}" aria-label="Remove account {{.ID}}">Remove</a></div></div>
+{{else}}{{if not .Error}}<div class="blank"><span class="ic">{{icon "key"}}</span><h3>None right now</h3><p>When an agent opens an account and nobody has taken it over yet, it is listed here.</p></div>{{end}}{{end}}
+{{if gt .All (len .Rows)}}<div class="pane-f"><span class="help">These are the newest {{len .Rows}} of {{.All}}.</span></div>{{end}}
+</section>
+{{end}}

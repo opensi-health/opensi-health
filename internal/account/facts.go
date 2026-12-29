@@ -33,11 +33,16 @@ type KeptFacts struct {
 	// own page.
 	ConnectCookie string
 	ConnectTTL    time.Duration
+	// ClaimCookie waits while a person signs in to take over an account that
+	// an agent opened.
+	ClaimCookie string
+	ClaimTTL    time.Duration
 	// LongestLimit is the longest window of the limiters this package keys
 	// by address: sign-in links (MagicLinkTTL), passwords (pwWindow), refused actions in the audit
 	// log (auditFloodWindow), newsletter sign-ups (newsletterLimitWindow),
-	// setting up and changing alerts (connectWindow), and the emails a
-	// visitor may ask for in a day (mailWindow).
+	// setting up and changing alerts (connectWindow), the emails a
+	// visitor may ask for in a day (mailWindow), and accounts that agents
+	// open (signupWindow).
 	LongestLimit time.Duration
 }
 
@@ -51,7 +56,7 @@ const mailWindow = 24 * time.Hour
 // Kept returns those facts.
 func Kept() KeptFacts {
 	longest := MagicLinkTTL
-	for _, w := range []time.Duration{auditFloodWindow, newsletterLimitWindow, connectWindow, mailWindow, pwWindow} {
+	for _, w := range []time.Duration{auditFloodWindow, newsletterLimitWindow, connectWindow, mailWindow, pwWindow, signupWindow} {
 		if w > longest {
 			longest = w
 		}
@@ -60,7 +65,7 @@ func Kept() KeptFacts {
 	return KeptFacts{
 		SessionCookie: SessionCookie, SessionTTL: SessionTTL, OAuthCookie: oauthCookie, GitHubCookie: githubCookie, OAuthTTL: oauthTTL,
 		GitHubLinkCookie: githubLinkCookie, GitHubWaitCookie: githubWaitCookie,
-		ConnectCookie: stateCookie, ConnectTTL: stateTTL, LinkTTL: MagicLinkTTL, LongestLimit: longest,
+		ConnectCookie: stateCookie, ConnectTTL: stateTTL, ClaimCookie: claimCookie, ClaimTTL: claimTTL, LinkTTL: MagicLinkTTL, LongestLimit: longest,
 		HalfCookie: halfCookie, WatchCookie: watchCookie, WatchTTL: watchTTL, AppTTL: refreshLife,
 		KnownCookie: knownCookie, KnownTTL: knownTTL, ProvedCookie: provedCookie, ProvedTTL: provedTTL,
 	}

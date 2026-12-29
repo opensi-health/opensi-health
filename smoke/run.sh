@@ -10,6 +10,7 @@
 #   bash smoke/run.sh --public-sites   SITES_PUBLIC=on, with a few websites added; runs only TestAdminSitesEnter
 #   bash smoke/run.sh --human   the page at /human on, reading a made-up hospital on 127.0.0.1; runs only TestHumanPage
 #   bash smoke/run.sh --human-admins   the same page, for admins only; runs only TestHumanAdmins
+#   bash smoke/run.sh --agents   AGENT_SIGNUP=on and SITES_PRIVATE=on; runs only TestAgentAccount
 #   bash smoke/run.sh --passkeys   the site at localhost, where browsers give passkeys; runs only TestHidden
 #
 # The default run leaves SITES_PRIVATE unset, as it is at release. --sites
@@ -66,6 +67,8 @@ HUMAN=0
 if [ "$MODE" = "--human" ]; then HUMAN=1; MODE=test; fi
 HUMAN_FOR=on
 if [ "$MODE" = "--human-admins" ]; then HUMAN=1 HUMAN_FOR=admins; MODE=test; fi
+AGENTS=0
+if [ "$MODE" = "--agents" ]; then AGENTS=1; SITES=1; MODE=test; fi
 PASSKEYS=0
 if [ "$MODE" = "--passkeys" ]; then PASSKEYS=1; MODE=test; fi
 PART="" PARTS=""
@@ -144,6 +147,7 @@ OUT="$SMOKE_DIR/out"
 [ "$SITES" = 1 ] && OUT="$SMOKE_DIR/out/sites"
 [ "$PUBLIC_SITES" = 1 ] && OUT="$SMOKE_DIR/out/public-sites"
 [ "$HUMAN" = 1 ] && OUT="$SMOKE_DIR/out/human-$HUMAN_FOR"
+[ "$AGENTS" = 1 ] && OUT="$SMOKE_DIR/out/agents"
 [ -n "$PART" ] && OUT="$SMOKE_DIR/out/part-$PART"
 mkdir -p "$OUT"
 find "$OUT" -mindepth 1 -maxdepth 1 \( -name '*.png' -o -name 'index.json' \) -delete
@@ -345,6 +349,9 @@ fi
 if [ "$HUMAN" = 1 ]; then
 	SERVER_ENV+=("HUMAN_APPOINTMENTS=$HUMAN_FOR" "HUMAN_STAND_IN=http://$HUMAN_ADDR")
 fi
+if [ "$AGENTS" = 1 ]; then
+	SERVER_ENV+=("AGENT_SIGNUP=on")
+fi
 for name in "${BLANK[@]}"; do
 	if [ "$ANALYTICS" = 1 ] && { [ "$name" = POSTHOG_KEY ] || [ "$name" = POSTHOG_HOST ]; }; then continue; fi
 	SERVER_ENV+=("$name=")
@@ -460,6 +467,7 @@ export SMOKE_BILLING="$BILLING"
 export SMOKE_SITES="$SITES"
 export SMOKE_PUBLIC_SITES="$PUBLIC_SITES"
 export SMOKE_HUMAN_ADDR="$HUMAN_ADDR" SMOKE_HUMAN_FOR="$HUMAN_FOR"
+export SMOKE_AGENTS="$AGENTS"
 
 if [ "$MODE" = "--serve" ]; then
 	{
@@ -503,6 +511,11 @@ fi
 if [ "$HUMAN" = 1 ]; then
 	ONLY=(-run "^TestHuman(Page|Admins)\$")
 	say "HUMAN_APPOINTMENTS is $HUMAN_FOR for this run: only the test of that page, with a made-up hospital at $HUMAN_ADDR"
+fi
+
+if [ "$AGENTS" = 1 ]; then
+	ONLY=(-run "^TestAgentAccount\$")
+	say "AGENT_SIGNUP is on for this run: only the test of the accounts agents open"
 fi
 
 if [ "$PASSKEYS" = 1 ]; then

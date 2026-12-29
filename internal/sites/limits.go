@@ -26,9 +26,20 @@ const (
 	SiteOwners = 10
 	SiteHour   = 25
 
+	// HeldDays is how long a held name waits for its owner, or for the filter.
+	HeldDays = 7
+	// UnsureDays is how long a website waits for a person to say whether it
+	// fits.
+	UnsureDays = 30
+	// lapsedFor is how long whoever sent it can read that it lapsed.
+	lapsedFor = 90 * 24 * time.Hour
+
 	// MaxOpen is how many names may wait for a person or the filter. What
 	// comes on top is not taken in.
 	MaxOpen = 300
+	// MaxUnsure is how many of them may be websites whose home page didn't
+	// settle whether they fit.
+	MaxUnsure = 100
 	// maxProofs is how many owners' proofs are read at one time.
 	maxProofs = 4
 
