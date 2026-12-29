@@ -30,7 +30,7 @@ func TestTheDailyEmailCapStopsEmailNotWebhooks(t *testing.T) {
 	r.channel(t, 2, account.ChannelEmail, "two@example.com", "")
 
 	r.d.HandleIncident(context.Background(), event(incident.Opened, status.Major))
-	r.d.HandleIncident(context.Background(), event(incident.Updated, status.Major))
+	r.d.HandleIncident(context.Background(), event(incident.Updated, status.Partial))
 
 	if r.mail.count() != 1 {
 		t.Fatalf("%d emails sent with one left today", r.mail.count())

@@ -1556,6 +1556,9 @@ func lastDelivery(s *Session, c store.AlertChannel) channelView {
 		v.Last, v.Pill = "Failed", "pill-major"
 	case store.DeliveryCapped:
 		v.Last, v.Pill, v.LastError = "Not sent", "pill-degraded", "The day’s email limit was reached."
+		if c.LastError == store.CappedKept {
+			v.LastError = keptEmails
+		}
 	case store.DeliveryLeft:
 		// They are back in the team: the next alert goes out.
 		v.Last, v.Pill = "Not sent", "pill-degraded"

@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 )
@@ -97,6 +98,9 @@ const (
 	// DeliveryCapped is an email alert not sent because the site's emails
 	// for the day were used up. The team's other channels still had it.
 	DeliveryCapped = "capped"
+	// CappedKept is the error of a capped update that found only emails kept
+	// for incidents that open or end.
+	CappedKept = "the site's last alert emails for today are kept for new and resolved incidents"
 	// DeliveryLeft is an email alert not sent because its address belongs to
 	// someone who has left the team.
 	DeliveryLeft = "left"
@@ -552,15 +556,182 @@ func (s *Store) matchingRules(ctx context.Context, where string, serviceID uint3
 	return out, rows.Err()
 }
 
+// LastSaid is the subject of the latest alert of an incident to a channel,
+// however its sending went, and "" where there is none. before, when not 0,
+// looks only at what was claimed before that delivery. A delivery left pending
+// since before abandoned was never sent, and is passed over.
+func (s *Store) LastSaid(ctx context.Context, teamID, channelID, incidentID, before uint64, abandoned time.Time) (string, error) {
+	var subject string
+
+	err := s.DB.QueryRowContext(ctx,
+		`SELECT subject FROM alert_deliveries
+		  WHERE team_id = ? AND channel_id = ? AND incident_id = ? AND event IN ('opened', 'updated', 'resolved', 'ongoing')
+		    AND (status <> ? OR created_at >= ?) AND (? = 0 OR id < ?)
+		  ORDER BY id DESC LIMIT 1`, teamID, channelID, incidentID, DeliveryPending, T(abandoned), before, before).Scan(&subject)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", nil
+	}
+
+	return subject, err
+}
+
+// TeamChannel names a channel with its team.
+type TeamChannel struct{ Team, Channel uint64 }
+
+// askedAtOnce is how many channels one query of LastSaidAll asks about.
+const askedAtOnce = 500
+
+// LastSaidAll is LastSaid of many channels at once, by the channel. One
+// without an alert of the incident is left out.
+func (s *Store) LastSaidAll(ctx context.Context, incidentID uint64, to []TeamChannel, abandoned time.Time) (map[uint64]string, error) {
+	out := map[uint64]string{}
+
+	for part := range slices.Chunk(to, askedAtOnce) {
+		args := make([]any, 0, 2*len(part)+3)
+		for _, c := range part {
+			args = append(args, c.Team, c.Channel)
+		}
+
+		rows, err := s.DB.QueryContext(ctx,
+			`SELECT channel_id, subject FROM alert_deliveries
+			  WHERE (team_id, channel_id) IN (`+strings.TrimSuffix(strings.Repeat("(?,?),", len(part)), ",")+`)
+			    AND incident_id = ? AND event IN ('opened', 'updated', 'resolved', 'ongoing') AND (status <> ? OR created_at >= ?)
+			  ORDER BY id DESC`, append(args, incidentID, DeliveryPending, T(abandoned))...)
+		if err != nil {
+			return out, err
+		}
+
+		if err := firstSubjects(rows, out); err != nil {
+			return out, err
+		}
+	}
+
+	return out, nil
+}
+
+// firstSubjects takes each channel's first subject of rows, and closes them.
+func firstSubjects(rows *sql.Rows, into map[uint64]string) error {
+	defer rows.Close()
+
+	for rows.Next() {
+		var (
+			channel uint64
+			subject string
+		)
+
+		if err := rows.Scan(&channel, &subject); err != nil {
+			return err
+		}
+
+		if _, seen := into[channel]; !seen {
+			into[channel] = subject
+		}
+	}
+
+	return rows.Err()
+}
+
+// Unsent is a delivery about an incident that was claimed and not sent.
+type Unsent struct {
+	ID, RuleID, ChannelID, IncidentID uint64
+	Event, Key, Subject               string
+}
+
+// Unsent is system: the pending deliveries about incidents that were claimed
+// from from on and before before, each the latest of its channel about its
+// incident, the oldest first.
+func (s *Store) Unsent(ctx context.Context, from, before time.Time) ([]Unsent, error) {
+	rows, err := s.DB.QueryContext(ctx,
+		`SELECT d.id, d.rule_id, d.channel_id, d.incident_id, d.event, d.dedupe_key, d.subject FROM alert_deliveries d
+		  WHERE d.status = ? AND d.created_at >= ? AND d.created_at < ? AND d.event IN ('opened', 'updated', 'resolved', 'ongoing')
+		    AND NOT EXISTS (SELECT 1 FROM alert_deliveries n WHERE n.team_id = d.team_id AND n.channel_id = d.channel_id
+		          AND n.incident_id = d.incident_id AND n.event IN ('opened', 'updated', 'resolved', 'ongoing') AND n.id > d.id)
+		  ORDER BY d.id`, DeliveryPending, T(from), T(before))
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	var out []Unsent
+
+	for rows.Next() {
+		var u Unsent
+		if err := rows.Scan(&u.ID, &u.RuleID, &u.ChannelID, &u.IncidentID, &u.Event, &u.Key, &u.Subject); err != nil {
+			return nil, err
+		}
+
+		out = append(out, u)
+	}
+
+	return out, rows.Err()
+}
+
+// Retake is system: it claims a delivery of Unsent again, with what it now
+// tells and the key of that. As in ReclaimDelivery one update decides, so of
+// two servers one has it.
+func (s *Store) Retake(ctx context.Context, id uint64, key, newKey, event, subject string, stale, now time.Time) (bool, error) {
+	res, err := s.DB.ExecContext(ctx,
+		`UPDATE IGNORE alert_deliveries SET created_at = ?, dedupe_key = ?, event = ?, subject = ?
+		  WHERE id = ? AND dedupe_key = ? AND status = ? AND created_at < ?`,
+		T(now), newKey, event, clip(subject, 255), id, key, DeliveryPending, T(stale))
+	if err != nil {
+		return false, err
+	}
+
+	n, err := res.RowsAffected()
+
+	return n == 1, err
+}
+
+// FreeSuperseded is system: a delivery of the key, about an incident, whose
+// channel has a later one about it gives the key up. A later one that was not
+// sent, being pending from before stale, or failed, is not one.
+func (s *Store) FreeSuperseded(ctx context.Context, key string, stale time.Time) (bool, error) {
+	res, err := s.DB.ExecContext(ctx,
+		`UPDATE alert_deliveries d JOIN alert_deliveries n ON n.team_id = d.team_id AND n.channel_id = d.channel_id
+		    AND n.incident_id = d.incident_id AND n.id > d.id AND n.event IN ('opened', 'updated', 'resolved', 'ongoing')
+		    AND n.status NOT IN (?, ?, ?) AND (n.status <> ? OR n.created_at >= ?)
+		    SET d.dedupe_key = SHA2(CONCAT(d.dedupe_key, '/', d.id), 256)
+		  WHERE d.dedupe_key = ?`, DeliveryFailed, DeliveryCapped, DeliveryLeft, DeliveryPending, T(stale), key)
+	if err != nil {
+		return false, err
+	}
+
+	n, err := res.RowsAffected()
+
+	return n > 0, err
+}
+
+// RetakeDelivery is system: it claims again a delivery of the key that is still
+// pending from before stale, and returns it.
+func (s *Store) RetakeDelivery(ctx context.Context, key string, stale, now time.Time) (uint64, bool, error) {
+	res, err := s.DB.ExecContext(ctx,
+		`UPDATE alert_deliveries SET id = LAST_INSERT_ID(id), created_at = ?
+		  WHERE dedupe_key = ? AND status = ? AND created_at < ?`, T(now), key, DeliveryPending, T(stale))
+	if err != nil {
+		return 0, false, err
+	}
+
+	n, err := res.RowsAffected()
+	if err != nil || n != 1 {
+		return 0, false, err
+	}
+
+	id, err := res.LastInsertId()
+
+	return uint64(id), true, err
+}
+
 // ToldOfIncident lists the team's channels whose last word of an incident is
 // that it is open: an alert that arrived, is being sent, or waits for the
 // daily email. A channel that was told that it is over, or that no alert
 // reached, is not among them.
-func (s *Store) ToldOfIncident(ctx context.Context, teamID, incidentID uint64) ([]uint64, error) {
+func (s *Store) ToldOfIncident(ctx context.Context, teamID, incidentID uint64, abandoned time.Time) ([]uint64, error) {
 	rows, err := s.DB.QueryContext(ctx,
 		`SELECT channel_id, event FROM alert_deliveries
 		  WHERE team_id = ? AND incident_id = ? AND event IN ('opened', 'updated', 'resolved', 'ongoing') AND status NOT IN (?, ?, ?)
-		  ORDER BY id DESC`, teamID, incidentID, DeliveryFailed, DeliveryCapped, DeliveryLeft)
+		    AND (status <> ? OR created_at >= ?)
+		  ORDER BY id DESC`, teamID, incidentID, DeliveryFailed, DeliveryCapped, DeliveryLeft, DeliveryPending, T(abandoned))
 	if err != nil {
 		return nil, err
 	}

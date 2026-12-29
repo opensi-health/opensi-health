@@ -419,7 +419,7 @@ func serve() {
 		mine *private
 	)
 
-	acct := &accounts{}
+	acct := &accounts{keep: writer.SaveIncidentNow}
 	// Whether a failed check of somebody's website can be our own fault.
 	uplink := &uplink{}
 	tracked := newSites(s, st, holder, uplink, now, app.Logger())
@@ -699,6 +699,9 @@ func serve() {
 		app.AddCronJob("* * * * *", "my-services", mine.job(&booted))
 	}
 
+	// Alerts an earlier run claimed and did not send go out from here.
+	app.AddCronJob("* * * * *", "resume-alerts", whenBooted(&booted, func(ctx *gofr.Context) { acct.resumeAlerts(ctx) }))
+
 	// Without this the minute in progress and the one before it are lost on
 	// every restart.
 	var parked atomic.Bool
@@ -707,6 +710,18 @@ func serve() {
 	signal.Notify(stopping, os.Interrupt, syscall.SIGTERM)
 
 	app.AddCronJob("* * * * *", "last-flush", lastFlush(&parked, stopping, func(job *gofr.Context) {
+		// The alerts under way are waited for, beside the flush. Neither is on
+		// the job's context, which GoFr has canceled by now.
+		alerts := make(chan struct{})
+
+		go func() {
+			defer close(alerts)
+
+			acct.stopAlerts()
+		}()
+
+		defer func() { <-alerts }()
+
 		if st.DB == nil {
 			return
 		}

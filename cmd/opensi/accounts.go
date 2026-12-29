@@ -33,6 +33,8 @@ import (
 // packages: it adapts their types to what the site, the API and the crons
 // need, so that none of those import each other.
 type accounts struct {
+	// keep stores an incident whose alerts are claimed (notify.Options.Keep).
+	keep    func(context.Context, uint64) error
 	h       *account.Handlers
 	disp    *notify.Dispatcher
 	drift   *drift.Runner
@@ -351,6 +353,7 @@ func (a *accounts) wire(app *gofr.App, s settings, d account.Deps, st *store.Sto
 
 	opts.Social = notify.NewSocial(st, func() bool { return holder.Get().Cost.Flags.SocialPosting }, notify.SocialConfigFrom(app.Config), opts)
 	opts.Silence = st.SilenceGuest
+	opts.Keep = a.keep
 	opts.Upgrade = upgradeLine(a.h.Capabilities().Live(account.FeaturePlanPro), s.baseURL, a.h.Offers.Quote)
 	site.Quote, site.Provider = a.h.Offers.Quote, a.h.Billing.PricingProvider
 
@@ -569,6 +572,46 @@ func (a *accounts) alertAdded(ctx context.Context, teamID uint64, serviceID uint
 
 	send := a.disp.QueueOngoing(teamID, inc)
 	go send(context.WithoutCancel(ctx))
+}
+
+// stopWait is how long a process told to stop waits for the alerts under
+// way. GoFr gives its shutdown 30 seconds.
+const stopWait = 20 * time.Second
+
+// stopAlerts returns when the alerts under way are sent, or after stopWait.
+func (a *accounts) stopAlerts() {
+	if a.disp == nil {
+		return
+	}
+
+	ctx, cancel := context.WithTimeout(context.Background(), stopWait)
+	defer cancel()
+
+	a.disp.Stop(ctx)
+}
+
+// resumeAlerts sends what an earlier run claimed and did not send.
+func (a *accounts) resumeAlerts(ctx context.Context) {
+	if a.disp == nil || a.eng == nil || a.st == nil || a.st.DB == nil {
+		return
+	}
+
+	// GoFr cancels a job's context as soon as it is told to stop, and waits for
+	// the job: a send it has begun is to be finished and marked, not cut off.
+	// stopAlerts is what keeps more from starting.
+	err := a.disp.Resume(context.WithoutCancel(ctx), func(id uint64) (incident.Incident, bool) {
+		// Asked for each: the sends of one can take minutes.
+		if snap := a.eng.Snapshot(); snap != nil {
+			if inc := snap.Incident(id); inc != nil {
+				return *inc, true
+			}
+		}
+
+		return incident.Incident{}, false
+	})
+	if err != nil {
+		a.log.Errorf("alerts left unsent: %v", err)
+	}
 }
 
 // openIncident is the open incident of a service on its own status, not a
@@ -873,10 +916,14 @@ func whenBooted(ready *atomic.Bool, run func(*gofr.Context)) gofr.CronFunc {
 // waitlist and the weekly email. They do nothing unless a mail really leaves
 // (account.Capabilities.Delivers), are bounded per run, resume at the next
 // minute, and stop when stop is closed.
-func (a *accounts) mail(ctx *gofr.Context, stop <-chan struct{}) {
+func (a *accounts) mail(job context.Context, stop <-chan struct{}) {
 	if a.h == nil || a.st == nil || a.st.DB == nil {
 		return
 	}
+
+	// GoFr cancels a job's context as soon as it is told to stop: the email in
+	// flight is not to be cut off with it. stop is what ends the run.
+	ctx := context.WithoutCancel(job)
 
 	if n, err := a.letters.Send(ctx, stop); err != nil {
 		a.log.Errorf("copies of messages to us: %v", err)

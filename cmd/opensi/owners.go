@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"time"
 
 	"gofr.dev/pkg/gofr"
@@ -73,7 +74,7 @@ func (a *accounts) loadOwners(ctx *gofr.Context) {
 }
 
 // mailOwners is the owners' part of the minute job that sends on its own.
-func (a *accounts) mailOwners(ctx *gofr.Context, stop <-chan struct{}) {
+func (a *accounts) mailOwners(ctx context.Context, stop <-chan struct{}) {
 	if a.owners == nil {
 		return
 	}

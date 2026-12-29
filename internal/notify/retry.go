@@ -173,7 +173,8 @@ func (d *Dispatcher) attemptOwn(ctx context.Context, c store.AlertChannel, msg M
 
 // mailError is a send the mail service did not take, in the words the
 // delivery log keeps.
-type mailError struct{ later, unanswered bool }
+// conflict: it has another email under that key.
+type mailError struct{ later, unanswered, conflict bool }
 
 func (mailError) Error() string { return "our mail service did not take the message" }
 
@@ -188,7 +189,7 @@ func newMailError(err error) mailError {
 
 	switch {
 	case errors.As(err, &refused):
-		return mailError{later: refused.Status == 429 || refused.Status >= 500}
+		return mailError{later: refused.Status == 429 || refused.Status >= 500, conflict: refused.Status == 409}
 	case unsent(err):
 		return mailError{later: true}
 	case errors.As(err, &network) || errors.Is(err, context.DeadlineExceeded) ||

@@ -208,8 +208,8 @@ func workNeeds(w store.OperatorWork) []need {
 	}
 
 	if n := w.AlertsCapped; n > 0 {
-		out = append(out, need{Pill: "Alerts", Tone: "degraded", Told: true, Title: Count(n, "alert email", "alert emails") + " not sent: the day’s limit was reached",
-			Text: "The site can send only so many emails a day, so these people did not hear by email."})
+		out = append(out, need{Pill: "Alerts", Tone: "degraded", Told: true, Title: Count(n, "alert email", "alert emails") + " not sent: the day’s email limit",
+			Text: "The site can send only so many alert emails a day, and keeps the last for new and resolved incidents, so these people did not hear by email."})
 	}
 
 	if n := w.WrittenFailed; n > 0 {

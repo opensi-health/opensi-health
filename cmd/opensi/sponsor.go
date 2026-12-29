@@ -123,7 +123,7 @@ func (a *accounts) loadSponsors(ctx *gofr.Context) {
 
 // mailSponsors is the sponsors' part of the minute job that sends on its own:
 // money that is owed back, a look at their websites, then the emails.
-func (a *accounts) mailSponsors(ctx *gofr.Context, stop <-chan struct{}) {
+func (a *accounts) mailSponsors(ctx context.Context, stop <-chan struct{}) {
 	if a.sponsors == nil {
 		return
 	}

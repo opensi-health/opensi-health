@@ -494,8 +494,10 @@ type Failed struct {
 	// Status and Error are what it was before, to go back to.
 	Status, Error string
 	// Key is its dedupe key.
-	Key       string
-	CreatedAt time.Time
+	Key        string
+	Event      string
+	IncidentID uint64
+	CreatedAt  time.Time
 }
 
 // TakeFailed takes one of the team's deliveries that did not arrive to try it
@@ -507,10 +509,10 @@ func (s *Store) TakeFailed(ctx context.Context, teamID, id uint64) (f Failed, ok
 		var created Time
 
 		there, err := found(tx.QueryRowContext(ctx,
-			`SELECT d.channel_id, t.plan, m.body, d.status, d.error, d.dedupe_key, d.created_at
+			`SELECT d.channel_id, t.plan, m.body, d.status, d.error, d.dedupe_key, d.event, d.incident_id, d.created_at
 			 FROM alert_deliveries d JOIN alert_messages m ON m.delivery_id = d.id JOIN teams t ON t.id = d.team_id
 			 WHERE d.id = ? AND d.team_id = ? AND d.status IN (?, ?) FOR UPDATE OF d`, id, teamID, DeliveryFailed, DeliveryCapped).
-			Scan(&f.ChannelID, &f.Plan, &f.Body, &f.Status, &f.Error, &f.Key, &created))
+			Scan(&f.ChannelID, &f.Plan, &f.Body, &f.Status, &f.Error, &f.Key, &f.Event, &f.IncidentID, &created))
 		if err != nil || !there {
 			return err
 		}

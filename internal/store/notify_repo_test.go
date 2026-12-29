@@ -9,6 +9,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/DATA-DOG/go-sqlmock"
 )
@@ -412,21 +413,21 @@ func TestFinishDeliveryBoundaries(t *testing.T) {
 func TestToldOfIncident(t *testing.T) {
 	ctx := context.Background()
 	query := `SELECT channel_id, event FROM alert_deliveries\s+WHERE team_id = \? AND incident_id = \? AND event IN \('opened', 'updated', 'resolved', 'ongoing'\) ` +
-		`AND status NOT IN \(\?, \?, \?\)\s+ORDER BY id DESC`
+		`AND status NOT IN \(\?, \?, \?\)\s+AND \(status <> \? OR created_at >= \?\)\s+ORDER BY id DESC`
 
 	s, m := mock(t)
-	m.ExpectQuery(query).WithArgs(uint64(2), uint64(5), DeliveryFailed, DeliveryCapped, DeliveryLeft).
+	m.ExpectQuery(query).WithArgs(uint64(2), uint64(5), DeliveryFailed, DeliveryCapped, DeliveryLeft, DeliveryPending, sqlmock.AnyArg()).
 		WillReturnRows(sqlmock.NewRows([]string{"channel_id", "event"}).
 			AddRow(11, "updated").AddRow(12, "resolved").AddRow(11, "opened").AddRow(12, "opened").AddRow(13, "ongoing"))
 
-	if got, err := s.ToldOfIncident(ctx, 2, 5); err != nil || !slices.Equal(got, []uint64{11, 13}) {
+	if got, err := s.ToldOfIncident(ctx, 2, 5, time.Time{}); err != nil || !slices.Equal(got, []uint64{11, 13}) {
 		t.Errorf("told = %v, %v; want 11 and 13", got, err)
 	}
 
 	s, m = mock(t)
 	m.ExpectQuery(query).WillReturnError(errors.New("down"))
 
-	if _, err := s.ToldOfIncident(ctx, 2, 5); err == nil {
+	if _, err := s.ToldOfIncident(ctx, 2, 5, time.Time{}); err == nil {
 		t.Error("a failed read says that nobody was told")
 	}
 }

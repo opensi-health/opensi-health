@@ -42,8 +42,13 @@ func (d *Dispatcher) QueueOngoing(teamID uint64, inc incident.Incident) func(con
 
 	// A guest hears this before whatever comes next about the incident.
 	turn := d.events.take(inc.ID)
+	d.busy.Add(1)
 
-	return func(ctx context.Context) { d.handleOngoing(ctx, teamID, inc, turn) }
+	return func(ctx context.Context) {
+		defer d.busy.Add(-1)
+
+		d.handleOngoing(ctx, teamID, inc, turn)
+	}
 }
 
 func (d *Dispatcher) handleOngoing(ctx context.Context, teamID uint64, inc incident.Incident, turn *turn) {
@@ -70,9 +75,12 @@ func (d *Dispatcher) handleOngoing(ctx context.Context, teamID uint64, inc incid
 		return
 	}
 
+	// What came before about the incident is claimed by now.
+	turn.wait()
+
 	// Without this list a channel could be told a second time, so when it
 	// cannot be read nothing is sent.
-	told, err := d.repo.ToldOfIncident(ctx, teamID, inc.ID)
+	told, err := d.repo.ToldOfIncident(ctx, teamID, inc.ID, d.started)
 	if err != nil {
 		d.o.Logger.Errorf("notify: who was told of incident %d: %v", inc.ID, err)
 
@@ -104,5 +112,5 @@ func (d *Dispatcher) handleOngoing(ctx context.Context, teamID uint64, inc incid
 
 	d.run(ctx, once, msg, inc.ID, string(Ongoing), func(j job) string {
 		return ongoingKey(j.channel.ID, inc.ID, period...)
-	}, turn)
+	}, turn, nil, nil)
 }

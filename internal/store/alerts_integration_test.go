@@ -549,6 +549,32 @@ func TestITAFailedAlertIsTakenOnce(t *testing.T) {
 	at2 := at.Add(time.Minute)
 	key := strings.Repeat("f", 64)
 	failed := itSent(t, s, Delivery{TeamID: team, ChannelID: mail, DedupeKey: key}, DeliveryFailed, "server is down", at)
+	// The latest alert of an incident to a channel, whatever became of it.
+	itSent(t, s, Delivery{TeamID: team, ChannelID: mail, IncidentID: 44, Event: "updated", Subject: "X: now degraded", DedupeKey: strings.Repeat("1", 64)}, DeliverySent, "", at)
+	itSent(t, s, Delivery{TeamID: team, ChannelID: mail, IncidentID: 44, Event: "updated", Subject: "X: now a major outage", DedupeKey: strings.Repeat("2", 64)}, DeliveryCapped, CappedKept, at2)
+
+	if got, err := s.LastSaid(itCtx, team, mail, 44, 0, at); got != "X: now a major outage" || err != nil {
+		t.Errorf("LastSaid = %q, %v", got, err)
+	}
+
+	if got, err := s.LastSaid(itCtx, other, mail, 44, 0, at); got != "" || err != nil {
+		t.Errorf("another team's LastSaid = %q, %v", got, err)
+	}
+
+	// Before a delivery, and passing over one left pending.
+	major := itSent(t, s, Delivery{TeamID: team, ChannelID: mail, IncidentID: 45, Event: "updated", Subject: "X: now degraded", DedupeKey: strings.Repeat("3", 64)}, DeliverySent, "", at)
+	pending := itSent(t, s, Delivery{TeamID: team, ChannelID: mail, IncidentID: 45, Event: "updated", Subject: "X: now a major outage", DedupeKey: strings.Repeat("4", 64)}, DeliveryPending, "", at)
+
+	for _, c := range []struct {
+		before    uint64
+		abandoned time.Time
+		want      string
+	}{{0, at, "X: now a major outage"}, {0, at2, "X: now degraded"}, {pending, at, "X: now degraded"}, {major, at, ""}} {
+		if got, err := s.LastSaid(itCtx, team, mail, 45, c.before, c.abandoned); got != c.want || err != nil {
+			t.Errorf("LastSaid before %d, abandoned %v = %q, %v; want %q", c.before, c.abandoned, got, err, c.want)
+		}
+	}
+
 	capped := itSent(t, s, Delivery{TeamID: team, ChannelID: mail}, DeliveryCapped, "used up", at2)
 	sent := itSent(t, s, Delivery{TeamID: team, ChannelID: mail}, DeliverySent, "", at.Add(2*time.Minute))
 	textless := itSent(t, s, Delivery{TeamID: team, ChannelID: mail}, DeliveryFailed, "x", at.Add(3*time.Minute))
@@ -594,7 +620,7 @@ func TestITAFailedAlertIsTakenOnce(t *testing.T) {
 
 			wins.Add(1)
 
-			if f != (Failed{ChannelID: mail, Plan: "pro", Body: body, Status: DeliveryFailed, Error: "server is down", Key: key, CreatedAt: at}) {
+			if f != (Failed{ChannelID: mail, Plan: "pro", Body: body, Status: DeliveryFailed, Error: "server is down", Key: key, Event: "opened", CreatedAt: at}) {
 				t.Errorf("taken as %.300v", f)
 			}
 		}()
@@ -786,5 +812,65 @@ func TestITI64LeavingForgetsRemovedChannels(t *testing.T) {
 
 	if ok, err := s.RestoreAlertChannel(itCtx, p.bobs, elsewhere, at); !ok || err != nil {
 		t.Fatalf("his own team's: %v, %v", ok, err)
+	}
+}
+
+// I166: what was claimed and not sent is found, taken again by one only, and
+// gives its key up once the channel has heard other news since.
+func TestITI166WhatWasNotSent(t *testing.T) {
+	s, _ := itStore(t)
+
+	const team, a, b = 7, 11, 12
+
+	at := time.Date(2026, 12, 26, 12, 0, 0, 0, time.UTC)
+	later := at.Add(2 * time.Minute)
+	key := func(c string) string { return strings.Repeat(c, 64) }
+	row := func(channel uint64, k, event, subject, status string) uint64 {
+		t.Helper()
+
+		return itSent(t, s, Delivery{TeamID: team, RuleID: 3, ChannelID: channel, IncidentID: 90, Event: event, Subject: subject, DedupeKey: key(k)}, status, "", at)
+	}
+
+	row(a, "a", "opened", "X: Partial outage", DeliverySent)
+	old := row(a, "b", "updated", "X: now a major outage", DeliveryPending)
+	row(b, "c", "opened", "X: Partial outage", DeliveryPending)
+	sent := row(b, "d", "updated", "X: now degraded", DeliverySent)
+
+	said, err := s.LastSaidAll(itCtx, 90, []TeamChannel{{team, a}, {team, b}, {team, 99}}, later)
+	if err != nil || len(said) != 2 || said[a] != "X: Partial outage" || said[b] != "X: now degraded" {
+		t.Errorf("LastSaidAll = %v, %v", said, err)
+	}
+
+	unsent, err := s.Unsent(itCtx, at, later)
+	if err != nil || len(unsent) != 1 || unsent[0].ID != old || unsent[0].Key != key("b") || unsent[0].RuleID != 3 {
+		t.Fatalf("Unsent = %+v, %v", unsent, err)
+	}
+
+	for _, want := range []bool{true, false} {
+		got, err := s.Retake(itCtx, old, key("b"), key("e"), "updated", "X: now degraded", later, later)
+		if err != nil || got != want {
+			t.Errorf("Retake = %v, %v; want %v", got, err, want)
+		}
+	}
+
+	if id, got, err := s.RetakeDelivery(itCtx, key("e"), later, later); got || err != nil {
+		t.Errorf("RetakeDelivery of a fresh claim = %d, %v, %v", id, got, err)
+	}
+
+	if id, got, err := s.RetakeDelivery(itCtx, key("e"), later.Add(time.Minute), later.Add(time.Minute)); !got || id != old || err != nil {
+		t.Errorf("RetakeDelivery = %d, %v, %v; want %d", id, got, err, old)
+	}
+
+	// The latest of its channel keeps its key; an earlier one gives it up.
+	if got, err := s.FreeSuperseded(itCtx, key("d"), later); got || err != nil {
+		t.Errorf("the latest: %v, %v", got, err)
+	}
+
+	if got, err := s.FreeSuperseded(itCtx, key("c"), later); !got || err != nil {
+		t.Errorf("an earlier one: %v, %v", got, err)
+	}
+
+	if _, fresh, err := s.InsertDelivery(itCtx, Delivery{TeamID: team, RuleID: 3, ChannelID: b, IncidentID: 90, Event: "updated", DedupeKey: key("c")}, later); !fresh || err != nil {
+		t.Errorf("the key is not free: %v, %v (row %d)", fresh, err, sent)
 	}
 }

@@ -379,3 +379,28 @@ func TestRetryWhenStorageFails(t *testing.T) {
 		t.Fatalf("left as %+v, %d texts", d, r.repo.kept())
 	}
 }
+
+// I166: an update that found only the day's kept emails is recorded as that,
+// and sending it again keeps to the same.
+func TestI166SendingAnUpdateAgainKeepsTheReserve(t *testing.T) {
+	r := newRig(t)
+	ctx := context.Background()
+
+	r.team(1, "pro", 7)
+	ch := r.channel(t, 1, account.ChannelEmail, "ada@example.com", "")
+	// The channel has heard of the incident: what comes is an update.
+	r.repo.emailsToday = 0
+	r.d.HandleIncident(ctx, event(incident.Opened, status.Partial))
+	r.d.o.Now = func() time.Time { return t0.Add(24 * time.Hour) }
+	r.repo.emailsToday = DailyEmailCap - 20
+	r.d.HandleIncident(ctx, event(incident.Updated, status.Major))
+
+	d := r.repo.lastOf(ch)
+	if d.status != store.DeliveryCapped || d.err != store.CappedKept || r.mail.count() != 1 {
+		t.Fatalf("recorded as %+v, %d emails", d, r.mail.count())
+	}
+
+	if _, err := r.d.Retry(ctx, 1, d.id); err == nil || err.Error() != store.CappedKept || d.err != store.CappedKept || r.mail.count() != 1 {
+		t.Fatalf("sent again: %v, %+v", err, d)
+	}
+}

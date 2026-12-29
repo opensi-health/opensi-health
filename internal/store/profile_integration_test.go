@@ -781,7 +781,7 @@ func TestITI64WhoLeftIsReadFromTheLog(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if told, err := s.ToldOfIncident(itCtx, p.adas, 5); err != nil || len(told) != 0 {
+	if told, err := s.ToldOfIncident(itCtx, p.adas, 5, at); err != nil || len(told) != 0 {
 		t.Errorf("told = %v, %v", told, err)
 	}
 

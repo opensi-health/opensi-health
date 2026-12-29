@@ -422,6 +422,20 @@ func lastedText(inc *incident.Incident, now time.Time) string {
 	return Span(inc.Duration(now))
 }
 
+// levelHeard is the level the subject of an incident's alert says, and NoData
+// where it says none: an end, or no alert.
+func levelHeard(subject string) status.Status {
+	s := strings.TrimSuffix(subject, ", already in progress")
+
+	for _, l := range []status.Status{status.Degraded, status.Partial, status.Major} {
+		if strings.HasSuffix(s, ": "+l.Label()) || strings.HasSuffix(s, ": now "+l.Shown()) {
+			return l
+		}
+	}
+
+	return status.NoData
+}
+
 func incidentMessage(ev incident.Event, link, baseURL string, now time.Time) (Message, error) {
 	inc := &ev.Incident
 
