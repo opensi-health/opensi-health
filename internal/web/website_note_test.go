@@ -413,8 +413,8 @@ func TestAProviderWithNoSourceIsComingSoon(t *testing.T) {
 			t.Errorf("/embed/%s reads %q", slug, text)
 		}
 
-		if _, line, label, st, err := w.shareText(s, slug); err != nil || label != "Coming soon" || line != "No status source yet" || st != status.NoData {
-			t.Errorf("%s: the share image says %q and %q in the colour of %s (%v)", slug, label, line, st.Slug(), err)
+		if img := w.shareOfService(s, v, time.Now()); img.State != "Coming soon" || img.Line != "No status source yet" || img.Status != status.NoData {
+			t.Errorf("%s: the share image says %q and %q in the colour of %s", slug, img.State, img.Line, img.Status.Slug())
 		}
 
 		// A search for its name says on the directory that we have no status

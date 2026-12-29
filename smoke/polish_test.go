@@ -2,9 +2,11 @@ package smoke
 
 import (
 	"fmt"
+	"net/url"
 	"os"
 	"os/exec"
 	"regexp"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -150,6 +152,65 @@ func TestFocusGoesIntoPanels(t *testing.T) {
 	})
 }
 
+// reach is where a row's button is to be pressed: in the row, or on a phone in
+// the panel that a press on the row opens.
+func (p *tab) reach(sel string) string {
+	p.t.Helper()
+
+	if !p.is(fmt.Sprintf(`(function(){
+		var b = document.querySelector(%q), row = b && b.closest("tr"), open = row && row.querySelector("a.open");
+		if (!open || b.checkVisibility()) return false;
+		open.id = "opens-the-row";
+		return true;
+	})()`, sel)) {
+		return sel
+	}
+
+	p.clickThrough("open the row", "#opens-the-row")
+
+	return ".panel.open .away"
+}
+
+// On a phone a press anywhere on an alert or a channel opens it, the box beside
+// an alert only picks it, and Enter in the panel saves and never removes.
+func TestAPressOnARowOpensIt(t *testing.T) {
+	for _, w := range []int64{390, 360, 320} {
+		p := open(t, sized(w, 844))
+		addr := email(fmt.Sprintf("rows%d", w))
+		p.signIn(addr)
+		p.must("/app/alerts", url.Values{"service": p.services(2)})
+
+		for _, list := range [][3]string{{"/app/alerts", "#alerts", "#edit-alert"}, {"/app/channels", "#channels", "#edit-channel"}} {
+			p.goTo(list[0])
+
+			if !p.is(`[...document.querySelectorAll(` + strconv.Quote(list[1]+" tbody tr") + `)].every(function (row) {
+				var r = row.getBoundingClientRect(), hit = document.elementFromPoint(r.left + r.width / 2, r.top + 24), a = row.querySelector("a.open");
+				return r.top > innerHeight - 90 || (hit === a && a.getBoundingClientRect().width >= 44 && r.right <= innerWidth);
+			})`) {
+				failf(t, "%s at %dpx: a press on a row does not open it", list[0], w)
+			}
+
+			p.shot(fmt.Sprintf("rows of %s at %d", list[0], w))
+			p.clickThrough("open the row", list[1]+" tbody tr:first-child a.open")
+
+			if !p.has(list[2]+".open") || !p.is(`document.querySelector(`+strconv.Quote(list[2]+" button[type=submit]")+`).textContent.trim() === "Save"`) {
+				failf(t, "%s at %dpx: the row did not open its panel, or Enter would not save", list[0], w)
+			}
+		}
+
+		p.fill("the name", "#rename", "On call")
+		p.run("Enter", waitFor, chromedp.KeyEvent(kb.Enter))
+		p.until("the channel has its name", `!document.querySelector("#edit-channel.open") && document.querySelector("#channels").textContent.indexOf("On call") > 0`)
+
+		p.goTo("/app/alerts")
+		p.click("the box", `#alerts tbody tr:first-child td.ck input`)
+
+		if !p.is(`document.querySelector('#alerts tbody tr:first-child td.ck input').checked && location.search === ""`) {
+			failf(t, "at %dpx: the box beside an alert does more than pick it", w)
+		}
+	}
+}
+
 // On a phone the message after a removal lies on no button.
 func TestToastCoversNoButton(t *testing.T) {
 	for _, w := range []int64{390, 320} {
@@ -159,7 +220,7 @@ func TestToastCoversNoButton(t *testing.T) {
 		twoChannels(t, addr)
 
 		p.goTo("/app/channels")
-		p.clickThrough("Remove", `#channels button[aria-label^="Remove the"]`)
+		p.clickThrough("Remove", p.reach(`#channels button[aria-label^="Remove the"]`))
 		p.submit("yes", `#ask button[type="submit"]`, 200)
 
 		for _, at := range []string{"0", "200", "100000"} {

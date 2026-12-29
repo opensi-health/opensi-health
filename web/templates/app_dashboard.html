@@ -145,7 +145,7 @@
 {{if .Channels}}<div class="tw"><table class="t st li"><thead><tr><th scope="col">Channel</th><th scope="col">Destination</th><th scope="col">Last alert</th><th scope="col" class="r"><span class="sr">Actions</span></th></tr></thead><tbody>
 {{range .Channels}}<tr><td data-l="Channel" class="r-name"><span class="svc">{{$logo := logo .Kind}}{{if $logo}}<img class="mark logo" src="{{$logo}}" width="36" height="36" alt="">{{else}}<span class="mark n">{{if eq .Kind "email"}}{{icon "mail"}}{{else}}{{icon "send"}}{{end}}</span>{{end}}<span>{{if .Called}}{{.Called}}<span class="r-d"><br><span class="faint">{{.Name}}</span></span>{{else}}{{.Name}}{{end}}<small class="r-m brk">{{if .Called}}{{.Name}}, {{end}}{{.Target}}</small></span></span></td><td data-l="Destination" class="mono to r-w">{{.Target}}</td>
 <td data-l="Last alert" class="last r-now{{if eq .Last "Nothing sent yet"}} r-w{{end}}"><span class="pill {{.Pill}}">{{dot .Pill}}{{.Last}}</span>{{with .LastAt}} <small class="at">{{.}}</small>{{end}}{{with .LastError}}<small class="why">{{.}}</small>{{end}}</td>
-<td class="r"><div class="row-acts">{{if and $.CanTest (not .Left)}}<form method="post" action="/app/channels/{{.ID}}/test" class="inline"><input type="hidden" name="csrf" value="{{$.CSRF}}"><button class="bt bt-s bt-sm" type="submit" aria-label="Send a test alert to the {{or .Called .Name}} channel {{.Target}}">Send test</button></form>{{end}}<a class="bt bt-g bt-sm" href="/app/channels?edit={{.ID}}" aria-label="Rename the {{or .Called .Name}} channel {{.Target}}">Rename</a><form method="post" action="/app/channels/{{.ID}}/delete" class="inline"><input type="hidden" name="ask" value="1"><input type="hidden" name="csrf" value="{{$.CSRF}}"><button class="ib" type="submit" aria-label="Remove the {{or .Called .Name}} channel {{.Target}}" title="Remove">{{icon "x"}}</button></form></div></td></tr>{{end}}
+<td class="r"><div class="row-acts">{{if and $.CanTest (not .Left)}}<form method="post" action="/app/channels/{{.ID}}/test" class="inline"><input type="hidden" name="csrf" value="{{$.CSRF}}"><button class="bt bt-s bt-sm" type="submit" aria-label="Send a test alert to the {{or .Called .Name}} channel {{.Target}}">Send test</button></form>{{end}}<a class="bt bt-g bt-sm open" href="/app/channels?edit={{.ID}}" aria-label="Edit the {{or .Called .Name}} channel {{.Target}}"><span>Edit</span>{{icon "next"}}</a><form method="post" action="/app/channels/{{.ID}}/delete" class="inline"><input type="hidden" name="ask" value="1"><input type="hidden" name="csrf" value="{{$.CSRF}}"><button class="ib" type="submit" aria-label="Remove the {{or .Called .Name}} channel {{.Target}}" title="Remove">{{icon "x"}}</button></form></div></td></tr>{{end}}
 </tbody></table></div>
 {{if not .Alerts}}<div class="pane-f" id="no-alert"><span class="sub">No alert is set, so nothing is sent yet.</span> <a href="/app/alerts#add-alert">Pick your services</a></div>{{end}}
 {{else}}<div class="blank"><span class="ic">{{icon "send"}}</span>{{if .Alerts}}<h3>No channel, so no alert is sent</h3><p>Add your email, Slack, Discord, Google Chat or a webhook to get your alerts again.</p>{{else}}<h3>No channels yet</h3><p>Your first alert adds your {{if .Session.AlertEmail}}alert{{else}}sign-in{{end}} email by itself. Slack, Discord and others you add here.</p>{{end}}<div class="acts">{{if .AddSlack}}<a class="bt bt-s" href="/connect/slack">Add to Slack</a>{{end}}{{if .AddDiscord}}<a class="bt bt-s" href="/connect/discord">Add to Discord</a>{{end}}<a class="bt bt-p" href="#add-channel">{{icon "plus"}}Add channel</a></div></div>{{end}}
@@ -177,12 +177,12 @@
 <div class="panel open" id="edit-channel" role="dialog" aria-modal="true" aria-labelledby="edit-channel-title">
 <a class="scrim" href="/app/channels" aria-label="Close" tabindex="-1"></a>
 <form class="drawer" method="post" action="/app/channels/{{.ID}}">
-<div class="dh"><h2 id="edit-channel-title">Rename channel</h2><a class="ib" href="/app/channels" aria-label="Close">{{icon "x"}}</a></div>
+<div class="dh"><h2 id="edit-channel-title">Edit channel</h2><a class="ib" href="/app/channels" aria-label="Close">{{icon "x"}}</a></div>
 <div class="db"><input type="hidden" name="csrf" value="{{$.CSRF}}">
 {{with $.Error}}<p class="err" id="edit-error" role="alert">{{.}}</p>{{end}}
 <p class="sub">{{.Name}}, <span class="mono">{{.Target}}</span></p>
 <div class="fld"><label for="rename">Name</label><input class="in" id="rename" name="name" value="{{.Called}}" maxlength="40" autocomplete="off" autofocus><span class="help">Leave it empty to call it {{.Name}}.</span></div></div>
-<div class="df"><a class="bt bt-g" href="/app/channels">Cancel</a><button class="bt bt-p" type="submit">Save</button></div>
+<div class="df"><a class="bt bt-g" href="/app/channels">Cancel</a><button class="bt bt-p" type="submit">Save</button><button class="bt bt-d away" type="submit" name="ask" value="1" formaction="/app/channels/{{.ID}}/delete" formnovalidate>Remove</button></div>
 </form>
 </div>
 {{end}}
@@ -204,7 +204,7 @@
 <button class="bt bt-s" type="submit">Filter</button>{{if .SentFiltered}}<a class="bt bt-g" href="/app/history">Clear</a>{{end}}
 </form>{{end}}
 {{if .Sent}}<div class="tw"><table class="t st li"><thead><tr><th scope="col">Alert</th><th scope="col" class="x">Service</th><th scope="col">Channel</th><th scope="col">Result</th><th scope="col">Time</th><th scope="col" class="r"><span class="sr">Actions</span></th></tr></thead><tbody>
-{{range .Sent}}{{$row := .}}<tr><td data-l="Alert" class="r-name">{{if .URL}}<a href="{{.URL}}">{{.Subject}}</a>{{else}}{{.Subject}}{{end}}<small class="r-m">{{.Channel}}{{with .Target}}, {{.}}{{end}}</small><small class="r-m">{{.When}}</small><small class="r-m"><span class="pill {{.Pill}}">{{dot .Pill}}{{.Result}}</span></small>{{with .Why}}<small class="r-m">{{.}}</small>{{end}}</td>
+{{range .Sent}}{{$row := .}}<tr><td data-l="Alert" class="r-name">{{if .URL}}<a href="{{.URL}}">{{.Subject}}</a>{{else}}{{.Subject}}{{end}}<small class="r-m">{{.Channel}}{{with .Target}}, {{.}}{{end}}</small><small class="r-m r-st"><span class="pill {{.Pill}}">{{dot .Pill}}{{.Result}}</span> <span>{{.When}}</span></small>{{with .Why}}<small class="r-m">{{.}}</small>{{end}}</td>
 <td data-l="Service" class="x r-w{{if not .Service}} none{{end}}">{{or .Service "—"}}</td>
 <td data-l="Channel" class="r-w">{{.Channel}}{{with .Target}} <span class="mono faint">{{.}}</span>{{end}}</td>
 <td data-l="Result" class="last r-w"><span class="pill {{.Pill}}">{{dot .Pill}}{{.Result}}</span>{{with .Why}}<small class="why{{if ne $row.Result "Failed"}} quiet{{end}}">{{.}}</small>{{end}}</td>
@@ -336,7 +336,7 @@
 </dl></section>
 {{end}}
 {{with .Subscription}}
-<section class="pane"><div class="pane-h"><h2>Subscription</h2><span class="pill {{.Pill}}">{{dot .Pill}}{{.Status}}</span></div><dl class="dl">
+<section class="pane"><div class="pane-h"><h2>Subscription</h2><span class="pill {{.Pill}}">{{dot .Pill}}{{.Status}}</span></div><dl class="dl facts">
 {{with .Note}}<dt>Next</dt><dd id="subscription-note">{{.}}</dd>{{end}}
 {{if ne .Renews "never"}}<dt>Paid through</dt><dd>{{.Renews}}</dd>{{end}}
 {{with $.Pays}}<dt>Price</dt><dd id="pays">{{.}}</dd>{{end}}
@@ -489,10 +489,10 @@
 {{end}}
 {{$drift := false}}{{range $l.Rows}}{{if eq .Kind "drift"}}{{$drift = true}}{{end}}{{end}}
 <div class="tw"><table class="t st li{{if not $compact}} sel{{end}}"><thead><tr>{{if not $compact}}<th scope="col" class="ck"><label><input type="checkbox" id="bulk-page" hidden><span class="sr">Select every alert on this page</span></label></th>{{end}}<th scope="col">Service</th><th scope="col">Status now</th><th scope="col">Alert me about</th>{{if not $compact}}{{if $drift}}<th scope="col" class="x">Type</th>{{end}}{{if $d.ShowTo}}<th scope="col">Sent to</th>{{end}}<th scope="col" class="r"><span class="sr">Actions</span></th>{{end}}</tr></thead><tbody>
-{{range $l.Rows}}<tr>{{if not $compact}}<td class="ck"><input type="checkbox" name="id" value="{{.ID}}" form="bulk-form" aria-label="Select the {{.Kind}} alert for {{.Service}}"></td>{{end}}<td class="r-name"><span class="svc">{{template "svc-mark" .}}<span>{{.Service}}{{if and $compact (eq .Kind "drift")}} <span class="faint">model drift</span>{{end}}<small class="r-m">{{.MinSeverity}}{{if not $compact}}{{if eq .Kind "drift"}}, model drift{{end}}{{if and $d.ShowTo (not .Nowhere)}}, to {{if eq .To "Every channel"}}every channel{{else}}{{.To}}{{end}}{{end}}{{end}}</small></span></span></td>
-<td data-l="Status now" class="r-now">{{if .Quiet}}<span class="st-now"><span class="pill pill-nodata">Alert not sent</span>{{end}}{{with .Status}}<span class="pill pill-{{.Slug}}">{{dot .Slug}}{{.Label}}</span>{{else}}<span class="sub">Not read</span>{{end}}{{if .Quiet}}</span>{{end}}</td>
+{{range $l.Rows}}<tr>{{if not $compact}}<td class="ck"><input type="checkbox" name="id" value="{{.ID}}" form="bulk-form" aria-label="Select the {{.Kind}} alert for {{.Service}}"></td>{{end}}<td class="r-name"><span class="svc">{{template "svc-mark" .}}<span>{{.Service}}{{if and $compact (eq .Kind "drift")}} <span class="faint">model drift</span>{{end}}<small class="r-m">{{.MinSeverity}}{{if not $compact}}{{if eq .Kind "drift"}}, model drift{{end}}{{if and $d.ShowTo (not .Nowhere) (ne .To "Every channel")}}, to {{.To}}{{end}}{{end}}</small></span></span></td>
+<td data-l="Status now" class="r-now">{{if .Quiet}}<span class="st-now"><span class="pill pill-nodata">Alert not sent</span>{{end}}{{with .Status}}<span class="pill pill-{{.Slug}}">{{dot .Slug}}<span>{{.Label}}</span></span>{{else}}<span class="sub">Not read</span>{{end}}{{if .Quiet}}</span>{{end}}</td>
 <td data-l="Alert me about" class="sub r-w">{{.MinSeverity}}</td>{{if not $compact}}{{if $drift}}<td data-l="Type" class="sub x r-w">{{if eq .Kind "drift"}}Model drift{{else}}Status changes{{end}}</td>{{end}}{{if $d.ShowTo}}<td data-l="Sent to" class="sub{{if not .Nowhere}} r-w{{end}}">{{if .Nowhere}}<span class="pill pill-degraded">{{dot "degraded"}}Nowhere</span>{{else}}{{.To}}{{end}}</td>{{end}}{{end}}
-{{if not $compact}}<td class="r"><div class="row-acts"><a class="bt bt-g bt-sm" href="{{$l.EditURL .ID}}" aria-label="Edit the {{.Kind}} alert for {{.Service}}">Edit</a><form method="post" action="/app/alerts/{{.ID}}/delete{{$l.Query}}" class="inline"><input type="hidden" name="ask" value="1"><input type="hidden" name="csrf" value="{{$d.CSRF}}"><button class="ib" type="submit" aria-label="Remove the {{.Kind}} alert for {{.Service}}" title="Remove">{{icon "x"}}</button></form></div></td>{{end}}</tr>{{end}}
+{{if not $compact}}<td class="r"><div class="row-acts"><a class="bt bt-g bt-sm open" href="{{$l.EditURL .ID}}" aria-label="Edit the {{.Kind}} alert for {{.Service}}"><span>Edit</span>{{icon "next"}}</a><form method="post" action="/app/alerts/{{.ID}}/delete{{$l.Query}}" class="inline"><input type="hidden" name="ask" value="1"><input type="hidden" name="csrf" value="{{$d.CSRF}}"><button class="ib" type="submit" aria-label="Remove the {{.Kind}} alert for {{.Service}}" title="Remove">{{icon "x"}}</button></form></div></td>{{end}}</tr>{{end}}
 </tbody></table></div>
 {{if and (not $compact) (gt $l.Pages 1)}}<div class="pane-f"><span class="help">{{$l.From}} to {{$l.To}} of {{$l.Matching}}</span>
 <nav class="pages" aria-label="Pages of alerts">{{if $l.Prev}}<a class="bt bt-s" href="{{$l.Prev}}" rel="prev">Previous</a>{{end}}{{range $l.Links}}<a class="bt bt-s" href="{{.URL}}" aria-label="Page {{.N}}"{{if .On}} aria-current="page"{{end}}>{{.N}}</a>{{end}}{{if $l.Next}}<a class="bt bt-s" href="{{$l.Next}}" rel="next">Next</a>{{end}}</nav>
@@ -556,7 +556,7 @@
 <p class="sub"><strong>{{.Service}}</strong>, {{if eq .Kind "drift"}}model drift{{else}}status changes{{end}}</p>
 <div class="fld"><label for="edit-sev">Alert me about</label><select class="in" id="edit-sev" name="min_severity">{{range .Severities}}<option value="{{.Value}}"{{if .On}} selected{{end}}>{{.Label}}</option>{{end}}</select></div>
 {{template "send-to" .To}}</div>
-<div class="df"><a class="bt bt-g" href="{{$close}}">Cancel</a><button class="bt bt-p" type="submit">Save</button></div>
+<div class="df"><a class="bt bt-g" href="{{$close}}">Cancel</a><button class="bt bt-p" type="submit">Save</button><button class="bt bt-d away" type="submit" name="ask" value="1" formaction="/app/alerts/{{.ID}}/delete{{$q}}" formnovalidate>Remove</button></div>
 </form>
 </div>{{end}}{{end}}
 

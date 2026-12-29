@@ -282,7 +282,7 @@ func TestFreePlanDashboard(t *testing.T) {
 	// The first alert adds the email channel, as the page promises.
 	p.goTo("/app/channels")
 
-	if got := p.rows("#channels"); len(got) != 1 || got[0] != "Email "+addr+" Nothing sent yet Send test Rename" {
+	if got := p.rows("#channels"); len(got) != 1 || got[0] != "Email "+addr+" Nothing sent yet Send test Edit" {
 		failf(t, "/app/channels after the first alert: the channels are %q, want the visitor's own address", got)
 	}
 
@@ -390,7 +390,7 @@ func TestFreePlanDashboard(t *testing.T) {
 		failf(t, "/app/channels Add channel: at %s with notice %q", p.location(), p.notice())
 	}
 
-	if got := p.rows("#channels"); len(got) != 1 || got[0] != "Email "+addr+" Nothing sent yet Send test Rename" {
+	if got := p.rows("#channels"); len(got) != 1 || got[0] != "Email "+addr+" Nothing sent yet Send test Edit" {
 		failf(t, "/app/channels Add channel: the channels are %q, want email to %s", got, addr)
 	}
 
@@ -1098,6 +1098,13 @@ func TestAdmin(t *testing.T) {
 	}
 
 	guest.shot("admin as a non-admin is the 404 page")
+	guest.goTo("/app")
+
+	if guest.has(".sides") || guest.has(`a[href^="/admin"]`) {
+		failf(t, "/app as a non-admin: the page speaks of the admin's side")
+	}
+
+	guest.goTo("/admin")
 	guest.clean("/admin as a non-admin", "HTTP 404")
 	menuRows(t, guest, "an ordinary person", "Sign out")
 
@@ -1105,14 +1112,15 @@ func TestAdmin(t *testing.T) {
 	p := open(t)
 	p.signIn(adminEmail)
 
-	// The sidebar carries the admin pages and Sign out; the overview does not
-	// repeat them.
+	// The sidebar carries the switch to the admin pages and Sign out; the
+	// overview does not repeat them.
 	if p.has(`main a[href="/admin"]`) || p.has(`main form[action="/signout"]`) {
 		failf(t, "/app: the overview repeats the sidebar's Admin or Sign out")
 	}
 
-	if got := p.str(`[...document.querySelectorAll('.side a[href^="/admin"]')].map(a => a.getAttribute("href")).join(" ")`); got != "/admin /admin/spend /admin/config /admin/issues /admin/waitlist /admin/write /admin/free-pro /admin/offers /admin/sponsors /admin/owners /admin/audit /admin/digest" {
-		failf(t, "/app: the sidebar's admin group links %q", got)
+	links := `[...document.querySelectorAll('.side .nav[href^="/a"]')].map(a => a.getAttribute("href")).join(" ")`
+	if got := p.str(links); strings.Contains(got, "/admin") || !strings.HasPrefix(got, "/app /app/alerts ") {
+		failf(t, "/app: the menu of an admin's own pages links %q", got)
 	}
 
 	if p.has("#test-mode") {
@@ -1121,7 +1129,33 @@ func TestAdmin(t *testing.T) {
 
 	menuRows(t, p, "an admin", "Admin", "Sign out")
 	p.goTo("/app")
-	p.see("sidebar link Operations", p.clickThrough("sidebar link Operations", `.side a[href="/admin"]`), 200, "Operations")
+	p.see("the switch to Admin", p.clickThrough("the switch to Admin", `.side .sides a[href="/admin"]`), 200, "Operations")
+
+	if got := p.str(links); got != "/admin /admin/issues /admin/waitlist /admin/owners /admin/write /admin/digest /admin/free-pro /admin/offers /admin/sponsors /admin/spend /admin/config /admin/audit" {
+		failf(t, "/admin: the menu links %q", got)
+	}
+
+	p.see("the switch to User", p.clickThrough("the switch to User", `.side .sides a[href="/app"]`), 200, "Overview")
+
+	// On a phone the switch is in the top bar, and the bar below changes.
+	for _, w := range []int64{320, 390} {
+		resize(p, w)
+		p.goTo("/app")
+		p.see("the phone's switch to Admin", p.clickThrough("the phone's switch to Admin", `.topbar .sides a[href="/admin"]`), 200, "Operations")
+
+		if got := p.str(`[...document.querySelectorAll('.bbar a')].map(a => a.getAttribute("href")).join(" ")`); !strings.HasPrefix(got, "/admin /admin/issues /admin/waitlist ") || !strings.HasSuffix(got, " #menu") {
+			failf(t, "/admin at %dpx: the bar links %q", w, got)
+		}
+
+		if !p.is(`document.documentElement.scrollWidth <= innerWidth && [...document.querySelectorAll('.topbar .sides a')].every(a => a.getBoundingClientRect().height >= 44) && (function(){ var a = [...document.querySelectorAll('.bbar a')].map(function (e) { var r = document.createRange(); r.selectNodeContents(e.lastChild); return r.getBoundingClientRect(); }); return a.every(function (x, i) { return !i || x.left - a[i - 1].right >= 6; }); })()`) {
+			failf(t, "/admin at %dpx: the switch is small, the page is wider than the screen, or names of the bar touch", w)
+		}
+
+		p.shot(fmt.Sprintf("admin side at %dpx", w))
+		p.see("the phone's switch to User", p.clickThrough("the phone's switch to User", `.topbar .sides a[href="/app"]`), 200, "Overview")
+	}
+
+	resize(p, 1440)
 	p.goTo("/")
 	// Signed in, Admin and Sign out are in the header's "More" menu.
 	p.click("header More", `header details.more summary`)

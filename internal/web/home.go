@@ -508,6 +508,11 @@ func (w *Web) homeOf(p *Page) *Page {
 	}
 
 	p.Desc = fmt.Sprintf("Live status of %s by OpenSI (Open Super Intelligence). %s.", counted, strings.TrimSuffix(says, "."))
+	p.ShareDesc = strings.TrimSuffix(w.shareOfSite(s, p.Now).State, ".") + ". Live, from official status pages and our own checks. Get an alert when one you use breaks."
+	if s.MonitoringDegraded {
+		p.ShareDesc = checksLate
+	}
+
 	p.Nav, p.Live, p.LiveURL, p.City = "status", true, "/", true
 
 	p.JSONLD = append(p.JSONLD, JSONLD(map[string]any{

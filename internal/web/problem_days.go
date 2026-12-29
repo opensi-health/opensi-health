@@ -45,6 +45,7 @@ func (w *Web) problemDays(ctx *gofr.Context) (any, error) {
 		// The page's own "Make a picture", saved: it carries the day it runs
 		// to, so it stays true when the file goes further.
 		p.OG = w.BaseURL + "/static/problem-days.png?v=" + w.version("problem-days.png")
+		p.OGAlt = "A calendar of the days that Claude or OpenAI had a problem posted in " + year + "."
 		p.crumbs(Crumb{"Incidents", "/incidents"}, Crumb{"Problem days", problemDaysPath})
 		p.D = map[string]any{"Y": y, "C": c, "Months": y.Months()}
 

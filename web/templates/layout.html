@@ -30,14 +30,19 @@
 {{if .NoIndex}}<meta name="robots" content="noindex">{{else}}<link rel="canonical" href="{{.Canonical}}">{{end}}
 <meta property="og:site_name" content="OpenSI Health">
 <meta property="og:type" content="website">
-<meta property="og:title" content="{{.Title}}">
-{{if .Desc}}<meta property="og:description" content="{{.Desc}}">{{end}}
+<meta property="og:title" content="{{.SocialTitle}}">
+{{with .SocialDesc}}<meta property="og:description" content="{{.}}">{{end}}
 <meta property="og:url" content="{{.Canonical}}">
 <meta property="og:image" content="{{.OG}}">
-<meta name="twitter:card" content="summary_large_image">
-<meta name="twitter:title" content="{{.Title}}">
+{{with .ShareSize}}<meta property="og:image:type" content="image/png">
+<meta property="og:image:width" content="{{index . 0}}">
+<meta property="og:image:height" content="{{index . 1}}">
+{{end}}{{with .OGAlt}}<meta property="og:image:alt" content="{{.}}">
+<meta name="twitter:image:alt" content="{{.}}">
+{{end}}<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="{{.SocialTitle}}">
 <meta name="twitter:image" content="{{.OG}}">
-{{if .Desc}}<meta name="twitter:description" content="{{.Desc}}">{{end}}
+{{with .SocialDesc}}<meta name="twitter:description" content="{{.}}">{{end}}
 {{if or .Look .Section}}<meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#0c1416" media="(prefers-color-scheme: dark)">
 <script src="{{asset "theme.js"}}"></script>{{else}}<meta name="theme-color" content="#EEF3F1">{{end}}
@@ -78,8 +83,8 @@
 <a href="#" class="menu-scrim" aria-label="Close menu" tabindex="-1"></a>
 {{template "sidebar" .}}
 <div class="main">
-{{if and .Viewer.Admin .Viewer.TestMode}}<div class="testbar" id="test-mode" role="status"><b>Test mode.</b> Payments use Dodo test cards and charge nothing. Only admins see this bar.</div>{{end}}
-<div class="topbar"><a class="ib menu-open" href="#menu" aria-label="Open menu">{{icon "menu"}}</a><a class="brand" href="/app">{{template "logo"}}</a></div>
+{{if and .Viewer.Admin .Viewer.TestMode}}<div class="testbar" id="test-mode" role="status"><b>Test mode.</b> Payments use Dodo test cards<span class="wide"> and charge nothing. Only admins see this bar</span>.</div>{{end}}
+<div class="topbar"><a class="ib menu-open" href="#menu" aria-label="Open menu">{{icon "menu"}}</a><a class="brand" href="{{if .AdminSide}}/admin{{else}}/app{{end}}">{{template "logo"}}</a>{{if .Viewer.Admin}}{{template "sides" .}}{{end}}</div>
 <main class="page" id="main" tabindex="-1">
 {{.Content}}
 </main>
@@ -90,10 +95,28 @@
 </html>{{end}}
 
 {{define "sidebar"}}{{$s := .Section}}
-<aside class="side" aria-label="Dashboard">
-<a class="brand" href="/app">{{template "logo"}}</a>
+<aside class="side" aria-label="{{if .AdminSide}}Admin{{else}}Dashboard{{end}}">
+<a class="brand" href="{{if .AdminSide}}/admin{{else}}/app{{end}}">{{template "logo"}}</a>
 <a class="ib side-x" href="#" aria-label="Close menu">{{icon "x"}}</a>
-<div class="ws"><span class="av" aria-hidden="true">{{initial .Viewer.Team}}</span><span class="t" title="{{.Viewer.Team}}"><b>{{.Viewer.Team}}</b><small>{{.Viewer.Plan}} plan</small></span></div>
+{{if .Viewer.Admin}}{{template "sides" .}}
+{{end}}{{if .AdminSide}}<nav aria-label="Admin" class="contents">
+{{template "sidenav" dict "Href" "/admin" "Label" "Operations" "Icon" "gauge" "On" (eq $s "admin")}}
+{{if .Issues}}{{template "sidenav" dict "Href" "/admin/issues" "Label" "Messages" "Icon" "flag" "On" (eq $s "admin-issues")}}
+{{end}}{{template "sidenav" dict "Href" "/admin/waitlist" "Label" "Waitlist" "Icon" "list" "On" (eq $s "admin-waitlist")}}
+{{if .Sites}}{{template "sidenav" dict "Href" "/admin/sites" "Label" "Sites" "Icon" "search" "On" (eq $s "admin-sites")}}
+{{end}}{{template "sidenav" dict "Href" "/admin/owners" "Label" "Corrections" "Icon" "check" "On" (eq $s "admin-owners")}}
+<div class="grp">Emails and plans</div>
+{{template "sidenav" dict "Href" "/admin/write" "Label" "Emails" "Icon" "send" "On" (eq $s "admin-write")}}
+{{template "sidenav" dict "Href" "/admin/digest" "Label" "Weekly email" "Icon" "mail" "On" (eq $s "admin-digest")}}
+{{template "sidenav" dict "Href" "/admin/free-pro" "Label" "Free Pro" "Icon" "gift" "On" (eq $s "admin-free-pro")}}
+{{template "sidenav" dict "Href" "/admin/offers" "Label" "Offers" "Icon" "tag" "On" (eq $s "admin-offers")}}
+{{if .HasSponsors}}{{template "sidenav" dict "Href" "/admin/sponsors" "Label" "Sponsors" "Icon" "grid" "On" (eq $s "admin-sponsors")}}
+{{end}}<div class="grp">System</div>
+{{template "sidenav" dict "Href" "/admin/spend" "Label" "Spend" "Icon" "coin" "On" (eq $s "admin-spend")}}
+{{template "sidenav" dict "Href" "/admin/config" "Label" "Config" "Icon" "sliders" "On" (eq $s "admin-config")}}
+{{template "sidenav" dict "Href" "/admin/audit" "Label" "Audit log" "Icon" "shield" "On" (eq $s "admin-audit")}}
+</nav>
+{{else}}<div class="ws"><span class="av" aria-hidden="true">{{initial .Viewer.Team}}</span><span class="t" title="{{.Viewer.Team}}"><b>{{.Viewer.Team}}</b><small>{{.Viewer.Plan}} plan</small></span></div>
 <nav aria-label="Dashboard" class="contents">
 {{template "sidenav" dict "Href" "/app" "Label" "Overview" "Icon" "home" "On" (eq $s "overview")}}
 {{template "sidenav" dict "Href" "/app/alerts" "Label" "Alerts" "Icon" "bell" "On" (eq $s "alerts")}}
@@ -106,39 +129,35 @@
 <div class="grp">Account</div>
 {{template "sidenav" dict "Href" "/app/billing" "Label" "Billing" "Icon" "card" "On" (eq $s "billing")}}
 {{template "sidenav" dict "Href" "/app/settings" "Label" "Settings" "Icon" "gear" "On" (eq $s "settings")}}
-{{if .Viewer.Admin}}<div class="grp">Admin <span class="faint">· only admins see this</span></div>
-{{template "sidenav" dict "Href" "/admin" "Label" "Operations" "Icon" "gauge" "On" (eq $s "admin")}}
-{{template "sidenav" dict "Href" "/admin/spend" "Label" "Spend" "Icon" "coin" "On" (eq $s "admin-spend")}}
-{{template "sidenav" dict "Href" "/admin/config" "Label" "Config" "Icon" "sliders" "On" (eq $s "admin-config")}}
-{{if .Issues}}{{template "sidenav" dict "Href" "/admin/issues" "Label" "Messages" "Icon" "flag" "On" (eq $s "admin-issues")}}
-{{end}}{{template "sidenav" dict "Href" "/admin/waitlist" "Label" "Waitlist" "Icon" "list" "On" (eq $s "admin-waitlist")}}
-{{template "sidenav" dict "Href" "/admin/write" "Label" "Emails" "Icon" "send" "On" (eq $s "admin-write")}}
-{{template "sidenav" dict "Href" "/admin/free-pro" "Label" "Free Pro" "Icon" "gift" "On" (eq $s "admin-free-pro")}}
-{{template "sidenav" dict "Href" "/admin/offers" "Label" "Offers" "Icon" "tag" "On" (eq $s "admin-offers")}}
-{{if .HasSponsors}}{{template "sidenav" dict "Href" "/admin/sponsors" "Label" "Sponsors" "Icon" "gauge" "On" (eq $s "admin-sponsors")}}
-{{end}}{{template "sidenav" dict "Href" "/admin/owners" "Label" "Corrections" "Icon" "flag" "On" (eq $s "admin-owners")}}
-{{template "sidenav" dict "Href" "/admin/audit" "Label" "Audit log" "Icon" "shield" "On" (eq $s "admin-audit")}}
-{{template "sidenav" dict "Href" "/admin/digest" "Label" "Weekly email" "Icon" "mail" "On" (eq $s "admin-digest")}}
-{{if .Sites}}{{template "sidenav" dict "Href" "/admin/sites" "Label" "Sites" "Icon" "search" "On" (eq $s "admin-sites")}}{{end}}
-{{end}}</nav>
-<div class="foot">
+</nav>
+{{end}}<div class="foot">
 <a class="nav" href="/">{{icon "ext"}}Status site</a>
-<a class="nav" href="/docs/api">{{icon "book"}}API docs</a>
+{{if not .AdminSide}}<a class="nav" href="/docs/api">{{icon "book"}}API docs</a>
 {{if .Issues}}<a class="nav" href="/contact">{{icon "mail"}}Talk to us</a>
-{{end}}<div class="me"><span class="av" aria-hidden="true">{{initial .Viewer.Email}}</span><span class="t" title="{{.Viewer.Email}}">{{.Viewer.Email}}</span><form method="post" action="/signout"><input type="hidden" name="csrf" value="{{.Viewer.CSRF}}"><button type="submit" class="ib" aria-label="Sign out" title="Sign out">{{icon "out"}}</button></form></div>
+{{end}}{{end}}<div class="me"><span class="av" aria-hidden="true">{{initial .Viewer.Email}}</span><span class="t" title="{{.Viewer.Email}}">{{.Viewer.Email}}</span><form method="post" action="/signout"><input type="hidden" name="csrf" value="{{.Viewer.CSRF}}"><button type="submit" class="ib" aria-label="Sign out" title="Sign out">{{icon "out"}}</button></form></div>
 </div>
 </aside>
 {{end}}
 
+{{/* An admin's two sides: their own pages, and the pages of /admin. Each side
+     has a menu of its own; this is how one goes from one to the other. */}}
+{{define "sides"}}<nav class="sg sides" aria-label="User or Admin"><a href="/app"{{if not .AdminSide}} aria-current="true"{{end}}>User</a><a href="/admin"{{if .AdminSide}} aria-current="true"{{end}}>Admin</a></nav>{{end}}
+
 {{/* Below 1024px: the bar at the bottom. "More" opens the menu, and stands for
      the page when it has no place of its own here. */}}
-{{define "shell-bar"}}{{$s := .Section}}{{$calls := "checks"}}{{if .Viewer.Services}}{{$calls = "services"}}{{end}}<nav class="bbar" aria-label="Dashboard, phone">
+{{define "shell-bar"}}{{$s := .Section}}{{$calls := "checks"}}{{if .Viewer.Services}}{{$calls = "services"}}{{end}}{{if .AdminSide}}{{$mail := "admin-write"}}{{if .Issues}}{{$mail = "admin-issues"}}{{end}}{{$last := "admin-spend"}}{{if .Sites}}{{$last = "admin-sites"}}{{end}}<nav class="bbar bbar-a" aria-label="Admin, phone">
+{{template "look-link" dict "Href" "/admin" "Label" "Operations" "Icon" "gauge" "On" (eq $s "admin")}}
+{{if .Issues}}{{template "look-link" dict "Href" "/admin/issues" "Label" "Messages" "Icon" "flag" "On" (eq $s "admin-issues")}}{{else}}{{template "look-link" dict "Href" "/admin/write" "Label" "Emails" "Icon" "send" "On" (eq $s "admin-write")}}{{end}}
+{{template "look-link" dict "Href" "/admin/waitlist" "Label" "Waitlist" "Icon" "list" "On" (eq $s "admin-waitlist")}}
+{{if .Sites}}{{template "look-link" dict "Href" "/admin/sites" "Label" "Sites" "Icon" "search" "On" (eq $s "admin-sites")}}{{else}}{{template "look-link" dict "Href" "/admin/spend" "Label" "Spend" "Icon" "coin" "On" (eq $s "admin-spend")}}{{end}}
+<a href="#menu"{{if not (eq $s "admin" "admin-waitlist" $mail $last)}} class="on"{{end}}>{{icon "menu"}}More</a>
+</nav>{{else}}<nav class="bbar" aria-label="Dashboard, phone">
 {{template "look-link" dict "Href" "/app" "Label" "Overview" "Icon" "home" "On" (eq $s "overview")}}
 {{template "look-link" dict "Href" "/app/alerts" "Label" "Alerts" "Icon" "bell" "On" (eq $s "alerts")}}
 {{template "look-link" dict "Href" "/app/channels" "Label" "Channels" "Icon" "send" "On" (eq $s "channels")}}
 {{if .Viewer.Services}}{{template "look-link" dict "Href" "/app/services" "Label" "Services" "Icon" "pulse" "On" (eq $s "services")}}{{else}}{{template "look-link" dict "Href" "/app/checks" "Label" "Calls" "Icon" "pulse" "On" (eq $s "checks")}}{{end}}
 <a href="#menu"{{if not (or (eq $s "overview") (eq $s "alerts") (eq $s "channels") (eq $s $calls))}} class="on"{{end}}>{{icon "menu"}}More</a>
-</nav>{{end}}
+</nav>{{end}}{{end}}
 
 {{define "sidenav"}}<a class="nav" href="{{.Href}}"{{if .On}} aria-current="page"{{end}}>{{icon .Icon}}{{.Label}}{{if .Pro}}<span class="badge">Pro</span>{{end}}</a>{{end}}
 

@@ -276,6 +276,24 @@ func TestI87AChannelIsTakenBack(t *testing.T) {
 	contains(t, r.see("/app/alerts", nil), `data-l="Sent to" class="sub r-w">Payments<`)
 }
 
+// The panel of an alert and of a channel saves and removes. Enter presses the
+// first button of a form, so Save comes before Remove, and Remove asks first.
+func TestThePanelsSaveBeforeTheyRemove(t *testing.T) {
+	r := newAlertsRig(t)
+
+	for page, id := range map[string]string{"/app/alerts": "2", "/app/channels": "12"} {
+		body := r.see(page, url.Values{"edit": {id}})
+		_, panel, _ := strings.Cut(body, `<div class="panel open"`)
+		save, remove := strings.Index(panel, `type="submit">Save</button>`), strings.Index(panel, `>Remove</button>`)
+
+		if save < 0 || remove < save || strings.Count(panel[:save], "<button") != 1 {
+			t.Errorf("%s: Save at %d and Remove at %d, want Save to be the first button", page, save, remove)
+		}
+
+		contains(t, panel, `name="ask" value="1" formaction="`+page+"/"+id+`/delete"`)
+	}
+}
+
 // INV-I88: a channel can be named, and is called that wherever it is listed.
 func TestI88AChannelHasAName(t *testing.T) {
 	r := newAlertsRig(t)
@@ -294,7 +312,7 @@ func TestI88AChannelHasAName(t *testing.T) {
 		t.Fatalf("rename: %v, %v", out, err)
 	}
 
-	contains(t, r.see("/app/channels", nil), "On call", "Payments", "Rename the On call channel")
+	contains(t, r.see("/app/channels", nil), "On call", "Payments", "Edit the On call channel")
 
 	out, err := name("13", "Payments")
 	contains(t, refusedPage(t, out, err), `id="edit-error"`, "already have a channel with that name", `value="Payments"`)

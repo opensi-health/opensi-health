@@ -112,6 +112,18 @@ of the section, and of one service. The dashboard's page renders "my-services". 
 <div class="pane stat"><span class="k">Usual time to answer</span><span class="v">{{or $o.Median "None"}}</span><span class="help">On the latest day with an answer</span></div>
 </div>
 
+<section class="pane" aria-labelledby="service-days"><div class="pane-h"><h2 id="service-days">Checks answered, {{$o.Window}}</h2><span class="sub">{{$o.Counts}}</span></div>
+<div class="pane-b">{{if $o.Bars}}<div class="days" aria-hidden="true">{{range $o.Bars}}<i class="{{.Class}}" title="{{.Tip}}"></i>{{end}}</div>
+<details><summary>Day by day {{icon "down"}}</summary><div class="tw"><table class="t"><thead><tr><th scope="col">Day (UTC)</th><th scope="col">Checks answered</th><th scope="col" class="n">Usual time</th></tr></thead><tbody>
+{{range $o.Days}}<tr><td>{{.Day}}</td><td>{{.Answered}}</td><td class="n">{{.Median}}</td></tr>{{end}}</tbody></table></div></details>
+{{end}}
+<p class="help">This counts our checks. Between two checks we can’t see it.</p></div></section>
+
+<section class="pane" aria-labelledby="service-failures"><div class="pane-h"><h2 id="service-failures">When it did not answer</h2></div>
+{{if $o.Outages}}<div class="tw"><table class="t st li"><thead><tr><th scope="col">From</th><th scope="col">Lasted</th><th scope="col">What we saw</th></tr></thead><tbody>
+{{range $o.Outages}}<tr><td data-l="From" class="r-name">{{.Started}}<small class="r-m">{{.Why}}</small></td><td data-l="Lasted" class="r-now">{{.Lasted}}</td><td data-l="What we saw" class="sub r-w">{{.Why}}</td></tr>{{end}}</tbody></table></div>
+{{else}}<div class="pane-b"><p class="sub">{{if $o.Bars}}No outage in the {{$o.Window}}. One missed check on its own does not count.{{else}}No checks yet.{{end}}</p></div>{{end}}</section>
+
 <section class="pane" id="service-mail" aria-labelledby="service-mail-title"><div class="pane-h"><h2 id="service-mail-title">Who gets the alert</h2>
 {{if and $o.CanTest (or $o.Mail.Emails $o.Mail.Others)}}<a class="bt bt-s bt-sm" href="/app/channels">Test it in Channels</a>{{end}}</div>
 <div class="pane-b">{{if $o.Mail.Emails}}<p>Email to {{join $o.Mail.Emails ", "}}{{if $o.Mail.Out}}. <b>Today’s {{$o.Mail.Limit}} emails are used up:</b> until 00:00 UTC, what happens waits for one email tomorrow.{{else}}, at once, up to {{$o.Mail.Limit}} a day{{if $o.Mail.Used}} ({{$o.Mail.Used}} sent today){{end}}.{{end}}</p>{{end}}
@@ -125,18 +137,6 @@ of the section, and of one service. The dashboard's page renders "my-services". 
 <div class="chips picks">{{range $o.Uses.First}}{{template "use-pick" .}}{{end}}</div>
 {{if $o.Uses.Rest}}<details><summary>All the others {{icon "down"}}</summary><div class="chips picks">{{range $o.Uses.Rest}}{{template "use-pick" .}}{{end}}</div></details>{{end}}
 <div><button class="bt {{if $o.Uses.Names}}bt-s{{else}}bt-p{{end}}" type="submit">Save</button></div></form></section>
-
-<section class="pane" aria-labelledby="service-days"><div class="pane-h"><h2 id="service-days">Checks answered, {{$o.Window}}</h2><span class="sub">{{$o.Counts}}</span></div>
-<div class="pane-b">{{if $o.Bars}}<div class="days" aria-hidden="true">{{range $o.Bars}}<i class="{{.Class}}" title="{{.Tip}}"></i>{{end}}</div>
-<details><summary>Day by day {{icon "down"}}</summary><div class="tw"><table class="t"><thead><tr><th scope="col">Day (UTC)</th><th scope="col">Checks answered</th><th scope="col" class="n">Usual time</th></tr></thead><tbody>
-{{range $o.Days}}<tr><td>{{.Day}}</td><td>{{.Answered}}</td><td class="n">{{.Median}}</td></tr>{{end}}</tbody></table></div></details>
-{{else}}<p class="sub">No checks yet.</p>{{end}}
-<p class="help">This counts our checks. Between two checks we can’t see it.</p></div></section>
-
-<section class="pane" aria-labelledby="service-failures"><div class="pane-h"><h2 id="service-failures">When it did not answer</h2></div>
-{{if $o.Outages}}<div class="tw"><table class="t st li"><thead><tr><th scope="col">From</th><th scope="col">Lasted</th><th scope="col">What we saw</th></tr></thead><tbody>
-{{range $o.Outages}}<tr><td data-l="From" class="r-name">{{.Started}}<small class="r-m">{{.Why}}</small></td><td data-l="Lasted" class="r-now">{{.Lasted}}</td><td data-l="What we saw" class="sub r-w">{{.Why}}</td></tr>{{end}}</tbody></table></div>
-{{else}}<div class="pane-b"><p class="sub">No outage in the {{$o.Window}}. One missed check on its own does not count.</p></div>{{end}}</section>
 
 <section class="pane" id="edit-service" aria-labelledby="edit-service-title"><div class="pane-h"><h2 id="edit-service-title">Settings</h2></div>
 <form class="pane-b" method="post" action="{{$o.Edit.Action}}"><input type="hidden" name="csrf" value="{{$d.CSRF}}">

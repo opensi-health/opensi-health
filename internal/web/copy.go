@@ -49,9 +49,6 @@ const (
 	// says it.
 	weTell    = "We tell you when either breaks."
 	weTellOne = "We tell you when one breaks."
-
-	// shareClaim is on the share image of a site with nothing read yet.
-	shareClaim = "Every status in one place."
 )
 
 // heroTitle is the page's title: what the headline says, as the question

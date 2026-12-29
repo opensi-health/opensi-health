@@ -576,6 +576,11 @@ details.pane[open] > summary { border-bottom: 1px solid var(--line); }
 .app .ws .t small { font-size: 13px; }
 .app .me { gap: 8px; padding-right: 0; }
 .app .me .t { font-size: 13px; }
+/* An admin's switch between their own pages and those of /admin. */
+.app .sides { display: grid; grid-template-columns: 1fr 1fr; background: var(--s-none-bg); }
+.app .sides a { justify-content: center; }
+.app .sides [aria-current=true] { font-weight: 600; }
+.app .side .sides { flex: none; margin-bottom: 10px; }
 .app .testbar { font-size: 14px; }
 .app .page { max-width: 1240px; padding: 40px 48px 72px; }
 .app .over { margin-bottom: 6px; font-size: 14px; font-weight: 500; letter-spacing: 0; text-transform: none; }
@@ -852,12 +857,14 @@ details.pane[open] > summary { border-bottom: 1px solid var(--line); }
   .app .bbar { position: fixed; z-index: 40; inset: auto 0 0; display: grid; grid-template-columns: repeat(5, minmax(0, 120px)); justify-content: center; padding: 4px 6px calc(4px + env(safe-area-inset-bottom)); background: var(--bg); border-top: 1px solid var(--line); }
   .app .bbar a { display: grid; justify-items: center; align-content: center; gap: 2px; height: 54px; border-radius: 12px; font-size: 14px; line-height: 1.2; color: var(--sub); text-decoration: none; }
   .app .bbar svg.i { width: 23px; height: 23px; }
+  .app .topbar .sides { display: flex; flex: none; margin-left: auto; }
   .app .bbar [aria-current], .app .bbar .on { color: var(--accent); font-weight: 600; }
   .app .toast { bottom: calc(84px + env(safe-area-inset-bottom)); }
   .app .ask .df .bt { flex: 1; }
 }
 /* A phone: rows fold, figures stack, sides tighten. */
 @media (max-width: 719px) {
+  .app .bbar-a { grid-template-columns: repeat(5, auto); justify-content: stretch; }
   .app .page { padding: 22px 16px calc(88px + env(safe-area-inset-bottom)); }
   .app .topbar { padding-inline: 16px; }
   .app .pane-h { padding: 18px 16px 10px; }
@@ -1017,9 +1024,6 @@ html[data-theme="dark"]:has(> body.app) { background: #0c1416; }
   /* What a row says of its alert, and how the service is. */
   .app .li .st-now { justify-content: flex-end; }
   .app .li.sel .st-now { justify-content: flex-start; }
-  #channels table.st.li tbody tr > td.r { flex: 1 0 100%; }
-  #channels .li .row-acts { justify-content: flex-start; }
-  #channels .li .last > :is(.pill, small.at) { vertical-align: middle; }
 }
 .app .st-now { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; }
 @media (max-width: 359px) {
@@ -1071,13 +1075,6 @@ html[data-theme="dark"]:has(> body.app) { background: #0c1416; }
 
 /* Adding a channel asks only what its kind needs. */
 .drawer:has([name=kind][value=email]:checked) .for-url, .drawer:has([name=kind]:checked):not(:has([name=kind][value=webhook]:checked)) .for-hook { display: none; }
-/* Three ways to add a channel: the usual one takes the whole width of a phone. */
-@media (max-width: 719px) {
-  .app .ph .acts:has(> :nth-child(3)) { flex-wrap: wrap; }
-  .app .ph .acts:has(> :nth-child(3)) > .bt { flex: 1 1 40%; }
-  .app .ph .acts:has(> :nth-child(3)) > .bt-p { flex-basis: 100%; order: -1; }
-}
-
 /* A list (.li) says the same on a phone in less room: the name with one quiet
    line under it (.r-m), its state on the right, and what can be done below. What
    the line says is left out of the row (.r-w), and what a wide row says beside
@@ -1110,6 +1107,60 @@ html[data-theme="dark"]:has(> body.app) { background: #0c1416; }
   .app .li .row-acts { flex-wrap: nowrap; justify-content: flex-end; }
 }
 
+/* A phone's page starts sooner: its one button stands beside its name, the
+   search beside its button, and a fact is one line. */
+.app .bt.open > svg.i { display: none; }
+.app .df .away { order: -1; margin-right: auto; }
+@media (max-width: 719px) {
+  .app .testbar .wide, .app .ph span.over { display: none; }
+  .app .ph:has(> .acts > :is(:only-child, .bt-p)) { position: relative; }
+  .app .ph:has(> .acts > :is(:only-child, .bt-p)) h1 { padding-block: 5px; }
+  .app .ph > .acts:has(> :only-child), .app .ph > .acts > .bt-p:not(:only-child) { position: absolute; top: 0; right: 0; width: auto; }
+  .app .ph > .acts > .bt:not(.bt-p) { flex: 1 1 130px; }
+  .app .filters:has(> .grow) > .grow { flex: 1 1 calc(100% - 90px); min-width: 0; }
+  .app .filters:has(> .grow) > .bt-s { flex: 0 0 auto; }
+  .app .filters:has(> .grow) > .fld:not(.grow) { order: 1; flex: 1 1 calc(50% - 5px); }
+  .app .filters:has(> .grow) > .bt-g { order: 2; }
+  .app .dl.facts { grid-template-columns: auto minmax(0, 1fr); }
+  .app .dl.facts dt { padding: 13px 12px 13px 16px; }
+  .app .dl.facts dd { padding-block: 13px; padding-left: 0; border-top: 1px solid var(--line); text-align: right; overflow-wrap: anywhere; }
+  .app .dl.facts dd:nth-child(2) { border-top: 0; }
+  /* Four buttons under a panel are two rows of two. */
+  .app .df:has(> :nth-child(4)) { display: grid; grid-template-columns: 1fr 1fr; justify-content: normal; }
+  .app .df:has(> :nth-child(4)) > .bt { margin: 0; }
+  .app .li .r-st { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; margin-top: 6px; }
+  /* A letter is written on the page itself: a box in a box leaves it no room. */
+  .app .pane.wr { padding: 0; border: 0; border-radius: 0; background: none; box-shadow: none; }
+  /* An alert is one line, and the whole line opens it. */
+  .app #alerts .li tbody tr { position: relative; gap: 6px 10px; padding-block: 12px; }
+  .app #alerts .li tbody tr:hover, .app #alerts .li tbody tr:active { background: var(--hover); }
+  .app #alerts .li tbody tr > td.ck { position: relative; z-index: 1; align-self: center; padding: 0 !important; }
+  .app #alerts .li td.ck input::after { content: ""; position: absolute; inset: -12px; } /* room for a thumb beside a line that opens */
+  .app #alerts .li tbody tr > td.r-name { flex: 1 1 96px !important; }
+  /* Fine is a tick on the right; anything else says so under the name. */
+  .app #alerts .li tbody tr > td.r-now { order: 1; flex: 1 0 100% !important; margin: 0 !important; padding: 0 0 0 82px !important; }
+  .app #alerts .li tbody tr > td.r-now:has(> .pill-operational) { order: 0; flex: 0 0 auto !important; padding: 0 !important; }
+  .app #alerts .li .r-now > .pill-operational { position: relative; gap: 0; padding: 0; }
+  .app #alerts .li .r-now > .pill-operational > span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .app #alerts .li .row-acts > form { position: relative; z-index: 1; }
+  .app #alerts .li .row-acts > form:last-child, .app .bt.open > span { display: none; }
+  /* A channel: how the last alert went, and beside it a test. The rest is in its panel. */
+  .app #channels .li tbody tr { position: relative; gap: 10px 12px; }
+  .app #channels .li tbody tr:hover, .app #channels .li tbody tr:active { background: var(--hover); }
+  .app #channels .li tbody tr > td.r-now { flex: 1 1 120px; }
+  .app #channels .li tbody tr > td.r { flex: 0 0 auto; }
+  .app #channels .li .last > .pill + small.at { display: block; margin: 3px 0 0; }
+  .app #channels .li .row-acts > form { position: relative; z-index: 1; }
+  .app #channels .li .row-acts > form:last-child { display: none; }
+  .app #channels .li .row-acts > .open { margin-left: 0 !important; }
+  .app .bt.open { position: static; justify-content: flex-end; width: 44px; margin: 0 0 0 -24px !important; padding: 0; color: var(--sub); }
+  .app .bt.open:hover { background: none; }
+  .app .bt.open::after { content: ""; position: absolute; inset: 0; }
+  .app .bt.open:focus-visible { outline: 0; }
+  .app .bt.open:focus-visible::after { outline: 2px solid var(--accent); outline-offset: -2px; }
+  .app .bt.open > svg.i { display: block; width: 18px; height: 18px; }
+}
+
 /* Admin: a list of things (.ops), each a sentence with how it stands and what
    can be done about it beside it, or under it where there is no room. */
 .app .op { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; margin: 0; padding: 16px 24px; border-top: 1px solid var(--line); }
@@ -1120,6 +1171,7 @@ html[data-theme="dark"]:has(> body.app) { background: #0c1416; }
 .app .op p.help { margin: 0; }
 .app .op small { display: block; margin-top: 4px; font-size: 14px; line-height: 1.5; color: var(--sub); }
 .app .op > .pill { flex: none; }
+.app .op .nb { white-space: nowrap; }
 .app .op .go { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 0; }
 @media (max-width: 719px) {
   .app .op { padding: 14px 16px; }

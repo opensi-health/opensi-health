@@ -121,7 +121,7 @@ func (w *Web) errorsPage(ctx *gofr.Context) (any, error) {
 			p.Desc = name + " errors explained: 429, 500, 503 and more. We can’t see " + asked + "’s live Super Intelligence (AI) status yet."
 		}
 
-		p.OG = w.BaseURL + "/og/" + v.Def.Slug + ".png"
+		p.share(v.Def.Slug, shareAlt(v), v.Status)
 		p.Nav, p.Live, p.LiveURL = "errors", true, path
 		p.Service = v.Def.Slug
 		p.crumbs(Crumb{v.Def.Category.Plural(), "/tools/" + string(v.Def.Category)}, Crumb{name, "/status/" + live.Def.Slug}, Crumb{"Errors", ""})

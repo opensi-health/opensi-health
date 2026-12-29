@@ -331,8 +331,15 @@ func TestTitlesSayTheTermAndDescriptionsCarryTheSearchTerm(t *testing.T) {
 			"og:title": meta(body, `<meta property="og:title" content="([^"]*)">`), "og:description": meta(body, `<meta property="og:description" content="([^"]*)">`),
 			"twitter:title": meta(body, `<meta name="twitter:title" content="([^"]*)">`), "twitter:description": meta(body, `<meta name="twitter:description" content="([^"]*)">`),
 		} {
-			if want := map[string]string{"og:title": title, "og:description": desc, "twitter:title": title, "twitter:description": desc}[name]; text != want {
-				t.Errorf("%s: %s is %q, the page says %q", path, name, text, want)
+			// A chat or a feed shows the site's name beside the title, and
+			// the description is written for people there: it may differ
+			// from the one for search engines (Page.ShareDesc).
+			if strings.HasSuffix(name, "title") && (text == "" || title != text && !strings.HasPrefix(title, text+" · OpenSI")) {
+				t.Errorf("%s: %s is %q, the page says %q", path, name, text, title)
+			}
+
+			if text == "" {
+				t.Errorf("%s: %s is empty", path, name)
 			}
 		}
 

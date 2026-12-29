@@ -60,7 +60,7 @@ func TestJourneyEachAlertGoesWhereItIsSent(t *testing.T) {
 	named("payments", slackRoomB).answered(http.StatusBadRequest).sees("You already have a channel with that name.")
 	named("", slackRoomB).answered(http.StatusOK).sees("Channel added.")
 
-	b.open("/app/channels").follow("Rename the Slack channel").form("/app/channels/"+j.id(`SELECT id FROM alert_channels WHERE name = ''`)).
+	b.open("/app/channels").follow("Edit the Slack channel").form("/app/channels/"+j.id(`SELECT id FROM alert_channels WHERE name = ''`)).
 		fill("name", "On call").press("Save").at("/app/channels").sees("Channel renamed.", "On call")
 
 	onCall := j.id(`SELECT id FROM alert_channels WHERE name = 'On call'`)

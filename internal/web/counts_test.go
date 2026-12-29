@@ -92,12 +92,8 @@ func TestHomeCountsProvidersEverywhere(t *testing.T) {
 		t.Fatalf("the home page has no description")
 	}
 
-	_, line, _, _, err := w.shareText(s, "site")
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	if want := fmt.Sprintf("%d of %d Super Intelligence services with no problem right now", ok, all); line != want {
+	line := w.shareOfSite(s, now).State
+	if want := fmt.Sprintf("%d of %s %s a problem", bad, Count(all, "service", "services"), plural(bad, "has", "have")); line != want {
 		t.Errorf("the share image says %q, want %q", line, want)
 	}
 
@@ -112,9 +108,10 @@ func TestHomeCountsProvidersEverywhere(t *testing.T) {
 				t.Errorf("the %s counts %s (%q); the board has %d tiles", where, total, m[0], all)
 			}
 
-			// The description counts the providers with a problem.
+			// The description and the share image count those with a
+			// problem.
 			first := ok
-			if where == "description" {
+			if where != "hero" {
 				first = all - ok
 			}
 

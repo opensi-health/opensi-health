@@ -35,10 +35,12 @@ func walkAAdmin(t *testing.T, v walkAView, session, pass string) {
 		p.visit(at(pg[0]), pg[1])
 	}
 
-	// The sidebar's links, through the menu.
+	// The switch and the sidebar's links, through the menu.
 	p.goTo("/app")
 	p.sidebar()
-	p.press(at("sidebar to Operations"), `.side a[href="/admin"]`)
+	p.press(at("the switch to Admin"), `.side .sides a[href="/admin"]`)
+	p.sidebar()
+	p.press(at("sidebar to Waitlist"), `.side a[href="/admin/waitlist"]`)
 
 	p.goTo("/admin/config")
 	p.press(at("config reloaded"), `form[action="/admin/reload"] button[type="submit"]`)

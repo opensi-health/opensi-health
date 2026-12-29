@@ -656,7 +656,7 @@ func TestEveryFamilyPageHasItsOwnHead(t *testing.T) {
 		for name, pattern := range map[string]string{
 			"og:title": `<meta property="og:title" content="([^"]*)">`, "twitter:title": `<meta name="twitter:title" content="([^"]*)">`,
 		} {
-			if got := meta(body, pattern); got != title {
+			if got := meta(body, pattern); got == "" || !strings.HasPrefix(title, got+" · OpenSI") {
 				t.Errorf("%s: %s is %q", path, name, got)
 			}
 		}

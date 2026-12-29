@@ -346,7 +346,7 @@ const lineupJS = `(function () {
 
 	/* 2. Text is whole and inside its box. */
 	all("*").forEach(function (e) {
-		if (e.closest("svg, select, pre") || e.classList.contains("sr")) return;
+		if (e.closest("svg, select, pre") || e.classList.contains("sr") || css(e).clipPath === "inset(50%)") return; // for a screen reader alone
 		var own = Array.prototype.some.call(e.childNodes, function (n) { return n.nodeType === 3 && n.nodeValue.trim(); });
 		if (!own) return;
 		var g = document.createRange();

@@ -202,7 +202,10 @@ const walkAProbe = `(function () {
 			if (r.right > c.right + 1) out.push(["spills", name(e), "past its " + cell.tagName.toLowerCase() + "." + cell.className + " by " + Math.round(r.right - c.right)]);
 		}
 	});
-	var controls = all.filter(e => e.matches("a[href], button, input:not([type=hidden]), select, textarea, summary") && !e.matches(".scrim, .menu-scrim"));
+	// The skip link waits above the screen until the keyboard reaches it: what
+	// scrolls off passes behind it, and nobody sees either.
+	var waits = e => e.matches(".skip") && e.getBoundingClientRect().bottom <= 0;
+	var controls = all.filter(e => e.matches("a[href], button, input:not([type=hidden]), select, textarea, summary") && !e.matches(".scrim, .menu-scrim") && !waits(e));
 	// The part of a box that its scrolling ancestors let through.
 	function seen(e) {
 		var r = e.getBoundingClientRect(), o = {left: r.left, top: r.top, right: r.right, bottom: r.bottom};
@@ -519,7 +522,7 @@ func (p *walkA) noticed(state, want string) {
 func (p *walkA) ask(state, sel string) {
 	p.t.Helper()
 
-	p.press(state+", are you sure", sel)
+	p.press(state+", are you sure", p.reach(sel))
 
 	if !p.has("#ask") {
 		fatalf(p.t, "%s %s: no question was asked", p.v, state)
@@ -531,7 +534,7 @@ func (p *walkA) ask(state, sel string) {
 		failf(p.t, "%s %s: Cancel did not close the question", p.v, state)
 	}
 
-	p.clickThrough(state, sel)
+	p.clickThrough(state, p.reach(sel))
 	p.press(state+", done", `#ask button[type="submit"]`)
 }
 

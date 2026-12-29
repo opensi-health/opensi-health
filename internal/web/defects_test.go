@@ -128,7 +128,7 @@ func TestAnOpenIncidentSaysOneDurationEverywhere(t *testing.T) {
 
 // A share image is read in a feed, far from the page. A service we know only
 // through its official status page has a status and a source: the image
-// names the source. "No fresh signal" is for a service with no signal now,
+// names the source. "No fresh reading" is for a service with no signal now,
 // and "No status source yet" for one that nothing could give a status.
 func TestShareImageSaysWhereAStatusComesFrom(t *testing.T) {
 	t.Parallel()
@@ -141,10 +141,7 @@ func TestShareImageSaysWhereAStatusComesFrom(t *testing.T) {
 	official, bare, sourceless := 0, 0, 0
 
 	for _, v := range all.Services {
-		_, line, _, _, err := w.shareText(all, v.Def.Slug)
-		if err != nil {
-			t.Fatalf("%s: %v", v.Def.Slug, err)
-		}
+		line := shareLine(v)
 
 		switch {
 		case v.HasUptime:
@@ -157,7 +154,7 @@ func TestShareImageSaysWhereAStatusComesFrom(t *testing.T) {
 		case v.Status == status.NoData:
 			bare++
 
-			want := "No fresh signal"
+			want := "No fresh reading"
 			if v.Sourceless() {
 				sourceless++
 				want = "No status source yet"
@@ -167,7 +164,7 @@ func TestShareImageSaysWhereAStatusComesFrom(t *testing.T) {
 				t.Errorf("%s has no signal; its image says %q, want %q", v.Def.Slug, line, want)
 			}
 		default:
-			if line == "No fresh signal" || line != SourceNote(v) {
+			if line == "No fresh reading" || line != SourceNote(v) {
 				t.Errorf("%s is %s (%s); its image says %q", v.Def.Slug, v.Status.Label(), SourceNote(v), line)
 			}
 		}

@@ -35,6 +35,7 @@ import (
 	"github.com/opensi-health/opensi-health/internal/indexnow"
 	"github.com/opensi-health/opensi-health/internal/sched"
 	"github.com/opensi-health/opensi-health/internal/sites"
+	"github.com/opensi-health/opensi-health/internal/status"
 	"github.com/opensi-health/opensi-health/internal/store"
 	"github.com/opensi-health/opensi-health/internal/vendor"
 	"github.com/opensi-health/opensi-health/internal/vitals"
@@ -285,6 +286,8 @@ type Web struct {
 	making  map[string]chan struct{} // pages being made now, closed when done
 	sweptAt time.Time
 
+	pictures pictures
+
 	reportLimit  *httpx.Limiter
 	suggestLimit *httpx.Limiter
 	// contributeLimit bounds the offers one visitor can send from /contribute.
@@ -466,6 +469,8 @@ type Page struct {
 	Desc      string
 	Canonical string
 	OG        string // share image URL
+	OGAlt     string // the share image in words
+	ShareDesc string // the line under the title where a link is shared; "" is Desc
 	Nav       string // which nav item is current
 	OwnSearch bool   // the page has its own search field, so the header shows none
 	NoIndex   bool
@@ -667,7 +672,7 @@ type Crumb struct {
 func (w *Web) page(title, desc, canonical string) *Page {
 	p := &Page{
 		Title: title, Desc: desc, Canonical: w.BaseURL + canonical, Base: w.BaseURL,
-		S: w.Engine.Snapshot().Public(), Now: w.Now().UTC(), OG: w.BaseURL + "/og/site.png",
+		S: w.Engine.Snapshot().Public(), Now: w.Now().UTC(),
 		Ads: w.AdsProvider != "", AdsProvider: w.AdsProvider, AdsID: w.AdsID,
 		LaunchURL:   launchLink(w.LaunchURL),
 		AhrefsKey:   w.ahrefsKey(),
@@ -678,6 +683,13 @@ func (w *Web) page(title, desc, canonical string) *Page {
 		PostHogKey: w.PostHogKey, PostHogHost: w.PostHogHost, PostHogAssets: w.PostHogAssets, PostHogUI: w.postHogUI,
 		Track: w.SitesOn(), Sites: w.SitesOn(),
 	}
+
+	worst := status.Operational
+	if v := p.S.Totals.Worst; v != nil {
+		worst = v.Status
+	}
+
+	p.share("site", "OpenSI Health: "+heroHeadline+".", worst)
 
 	p.MakerName, p.ContactEmail = maker(w.MakerName, w.ContactEmail)
 
@@ -1142,6 +1154,11 @@ func (w *Web) Page(ctx *gofr.Context, name string, data map[string]any) (any, er
 		p.Section, _ = data["Section"].(string)
 		if p.Section == "" {
 			p.Section = "none"
+
+			// An answer to something sent from a page of /admin.
+			if at := httpx.From(ctx).Path; p.Viewer.Admin && (at == "/admin" || strings.HasPrefix(at, "/admin/")) {
+				p.Section = "admin-none"
+			}
 		}
 	default:
 		p.Auth = true
@@ -1341,6 +1358,12 @@ var pageDescs = map[string]string{
 	"app_owner":       "For the people who run a service listed on OpenSI Health: confirm its page and send corrections.",
 	"app_newsletter":  "Confirm or stop the OpenSI Health weekly email.",
 	"app_dashboard":   "Your OpenSI Health alerts, channels, API keys, checks of your own calls and plan.",
+}
+
+// AdminSide says whether a page of the sidebar shell shows the admin's menu
+// and not the user's own: the page is one of /admin, and an admin asked.
+func (p *Page) AdminSide() bool {
+	return p.Viewer.Admin && (p.Section == "admin" || strings.HasPrefix(p.Section, "admin-"))
 }
 
 // adminSections is the sidebar item of each account page that is an

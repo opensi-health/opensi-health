@@ -5,6 +5,32 @@ first. A new section here, merged to `main`, is a release: CI tags it
 `vX.Y.Z` and pushes the image to `ghcr.io/opensi-health/opensi-health` as
 `:vX.Y.Z` and `:latest`.
 
+## v0.1.45 (2026-12-29)
+
+### Added
+
+- An admin switches between User and Admin at the top of the menu, and in the
+  top bar on a phone. Each side has its own menu and its own bottom bar.
+
+### Changed
+
+- The picture shown with a shared link is new: the site's own fonts, the makers'
+  logos, how the service is now and the hour that was so. An incident has a
+  picture of its own, and ChatGPT's page says ChatGPT.
+- A shared link says in plain words what the page is about, and gives the
+  picture's size and a description of it.
+- On a phone the signed-in and admin pages say more in less room: the button of
+  a page stands beside its name, a search beside its button, and an account's
+  facts take one line each.
+- On a phone an alert is one line with a tick when its service is fine, and a
+  press on it opens it. A channel opens the same way, with a test beside it. The
+  panel that opens now has Remove too, on every screen.
+- The page of one of your services shows its last 90 days and its outages before
+  its settings.
+- The menu of the admin pages starts with what is used every day: operations,
+  messages, the waitlist, websites and corrections. Emails and plans follow,
+  then spend, config and the audit log.
+
 ## v0.1.44 (2026-12-29)
 
 ### Changed

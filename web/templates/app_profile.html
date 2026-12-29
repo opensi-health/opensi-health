@@ -1,6 +1,6 @@
 {{/* Settings, Profile: the parts app_dashboard.html shows. */}}
 {{define "profile"}}
-<section class="pane" id="profile"><dl class="dl">
+<section class="pane" id="profile"><dl class="dl facts">
 <dt>Email</dt><dd>{{.Session.Email}}</dd>
 <dt>You sign in with</dt><dd>{{.WaysIn}}</dd>
 {{if .Caps.Mail}}<dt>Password</dt><dd id="password">{{if .PasswordSince}}Set on {{.PasswordSince}}{{else}}Not set{{end}} · <a href="/app/password">{{if .PasswordSince}}Change it{{else}}Set one{{end}}</a></dd>{{end}}

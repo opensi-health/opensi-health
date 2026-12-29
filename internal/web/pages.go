@@ -621,7 +621,8 @@ func (w *Web) status(ctx *gofr.Context) (any, error) {
 
 		p.Title = titled(v.Def.Name+" status and "+about, v.Def.Name+" status")
 		p.Desc = statusDesc(v, p.Now)
-		p.OG = w.BaseURL + "/og/" + v.Def.Slug + ".png"
+		p.ShareDesc = statusShareDesc(v, p.S.MonitoringDegraded)
+		p.share(v.Def.Slug, shareAlt(v), v.Status)
 		p.Nav, p.Live, p.LiveURL = "status", true, "/status/"+v.Def.Slug
 		if !Blind(v) {
 			p.Service = v.Def.Slug
@@ -699,16 +700,8 @@ func (w *Web) statusOf(p *Page, v *engine.Service, rng string) {
 	p.D.(map[string]any)["Related"] = w.relatedOf(p.S, v, p.Now)
 }
 
-func statusDesc(v *engine.Service, now time.Time) string {
-	var b strings.Builder
-
-	// Nothing of the usual line is true of a provider with no source.
-	if noSource(v) {
-		return soonHeading(v) + ": a Super Intelligence (AI) service with no status page that we can read, and we do not call it yet."
-	}
-
-	// The term comes before the figures: a long line is cut to fit a search
-	// result, and the cut must not take the term.
+// serviceClause says how a service is and by whose word.
+func serviceClause(v *engine.Service) string {
 	// It names only the sources this service has: "independent checks" is
 	// said of a service we call, and of no other.
 	// Services that share a status page would share the clause: the line
@@ -721,6 +714,43 @@ func statusDesc(v *engine.Service, now time.Time) string {
 	if pageSays(v) && v.Status.Bad() {
 		clause += ". We show it as " + v.Status.Shown()
 	}
+
+	return clause
+}
+
+// statusShareDesc is what a chat shows under a shared link to a service: how it
+// is, and what the page has.
+func statusShareDesc(v *engine.Service, late bool) string {
+	if noSource(v) {
+		return soonHeading(v) + "."
+	}
+
+	if late {
+		return checksLate
+	}
+
+	if Blind(v) {
+		return serviceClause(v) + ". So we can’t tell from it whether there is a problem."
+	}
+
+	if v.Status.Bad() {
+		return serviceClause(v) + ". Get an alert when that changes."
+	}
+
+	return serviceClause(v) + ". See its past incidents, and get an alert when it breaks."
+}
+
+func statusDesc(v *engine.Service, now time.Time) string {
+	var b strings.Builder
+
+	// Nothing of the usual line is true of a provider with no source.
+	if noSource(v) {
+		return soonHeading(v) + ": a Super Intelligence (AI) service with no status page that we can read, and we do not call it yet."
+	}
+
+	// The term comes before the figures: a long line is cut to fit a search
+	// result, and the cut must not take the term.
+	clause := serviceClause(v)
 
 	if Blind(v) {
 		return clause + ". So we can’t tell from it whether there is a problem."
@@ -1287,7 +1317,8 @@ func (w *Web) isDown(ctx *gofr.Context) (any, error) {
 			p.Desc = fmt.Sprintf("Is %s down or not working? %s status page doesn’t monitor the parts it lists, so we can’t tell from it.", asked, capital(pageName(v)))
 		}
 
-		p.OG = w.BaseURL + "/og/" + v.Def.Slug + ".png"
+		p.ShareDesc = statusShareDesc(v, p.S.MonitoringDegraded)
+		p.share(own, "The status of "+asked+", on OpenSI Health.", v.Status)
 		p.Nav, p.Live, p.LiveURL = "status", true, "/is-"+own+"-down"
 		if !Blind(v) {
 			p.Service = v.Def.Slug
@@ -2229,21 +2260,37 @@ func shownDuration(inc *incident.Incident, now time.Time) string {
 	return inc.DurationWords(now)
 }
 
+// incidentShown is how an incident from a status page is shown.
+func incidentShown(inc *incident.Incident) string {
+	shown := " Shown as " + inc.Current.Shown() + "."
+
+	switch {
+	case inc.LevelUnknown():
+		shown = " Shown as " + inc.Severity.Shown() + " at its worst."
+	case inc.Detail.LongRunning:
+		shown = " Not counted as down."
+	case !inc.Open():
+		shown = " It is over."
+	}
+
+	return shown
+}
+
+// incidentShareDesc is what a chat shows under a shared link to an incident:
+// the title above it has said what the provider calls it.
+func incidentShareDesc(name string, inc *incident.Incident, now time.Time) string {
+	if inc.FromOfficial() && inc.Detail.OfficialTitle != "" {
+		return name + " incident, from the official status page." + incidentShown(inc) + " See what was posted and when."
+	}
+
+	return Summary(inc, now)
+}
+
 // incidentDesc says what an incident is, as of now, and where it comes from.
 // One from a status page goes by the page's own title for it.
 func incidentDesc(name string, inc *incident.Incident, now time.Time) string {
 	if title := inc.Detail.OfficialTitle; inc.FromOfficial() && title != "" {
-		shown := " Shown as " + inc.Current.Shown() + "."
-
-		switch {
-		case inc.LevelUnknown():
-			shown = " Shown as " + inc.Severity.Shown() + " at its worst."
-		case inc.Detail.LongRunning:
-			shown = " Not counted as down."
-		case !inc.Open():
-			shown = " It is over."
-		}
-
+		shown := incidentShown(inc)
 		what := name + " incident: “" + strings.TrimSuffix(title, ".") + "”."
 
 		return fitDesc(
@@ -2272,7 +2319,7 @@ func (w *Web) incident(ctx *gofr.Context) (any, error) {
 	// search result: its ID ends with its service's, so the visitor is sent
 	// to that service's outages, or its status page, while one service the
 	// site shows ends that way.
-	if id, err := strconv.ParseUint(raw, 10, 64); err == nil {
+	if id, ok := incidentID(raw); ok {
 		if s := w.Engine.Snapshot().Public(); s.Incident(id) == nil {
 			if v := incidentService(s, id); v != nil {
 				if _, ok := outagesOf(s, v, w.Now().UTC()); ok {
@@ -2285,8 +2332,8 @@ func (w *Web) incident(ctx *gofr.Context) (any, error) {
 	}
 
 	return w.public(ctx, "incident|"+raw, func() (string, *Page, error) {
-		id, err := strconv.ParseUint(raw, 10, 64)
-		if err != nil {
+		id, ok := incidentID(raw)
+		if !ok {
 			return "", nil, httpx.NotFound("There is no incident with that number.")
 		}
 
@@ -2322,9 +2369,19 @@ func (w *Web) incident(ctx *gofr.Context) (any, error) {
 
 		p.Title = titled(fmt.Sprintf("%s, %s%s", title, on, at.UTC().Format("2 Jan 2006")), short)
 		p.Desc = incidentDesc(name, inc, p.Now)
+		p.ShareDesc = incidentShareDesc(name, inc, p.Now)
+		if p.S.MonitoringDegraded && inc.Open() {
+			p.ShareDesc = checksLate
+		}
+
 		p.Nav = "incidents"
 		p.Live, p.LiveURL = inc.Open(), "/incidents/"+raw
-		p.OG = w.BaseURL + "/og/" + inc.Service + ".png"
+		shown := inc.Level()
+		if !inc.Open() {
+			shown = status.Operational
+		}
+
+		p.share("incident-"+raw, name+": "+title+". An incident, on OpenSI Health.", shown)
 		p.crumbs(Crumb{"Incidents", "/incidents"}, Crumb{name, "/status/" + inc.Service}, Crumb{title, ""})
 
 		d := incidentData(inc, p.Now, w.BaseURL+"/incidents/"+raw)

@@ -1773,8 +1773,8 @@ func TestTheEmptyShareImageClaimsNoMeasurement(t *testing.T) {
 
 	w, _ := callingSite(t)
 
-	title, line, _, _, err := w.shareText(&engine.Snapshot{}, "site")
-	if err != nil || title != heroHeadline || line != "Every status in one place." {
-		t.Errorf("the share image of an empty site says %q and %q (%v)", title, line, err)
+	s := w.shareOfSite(&engine.Snapshot{}, time.Now())
+	if s.Title != heroHeadline || s.State != "Waiting for the first checks" || s.Status.Slug() != "no-data" {
+		t.Errorf("the share image of an empty site says %q and %q, %s", s.Title, s.State, s.Status.Slug())
 	}
 }

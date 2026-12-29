@@ -105,10 +105,11 @@ func TestTheLogoFiles(t *testing.T) {
 func TestTheShareImageDrawsTheLogoInOneColour(t *testing.T) {
 	t.Parallel()
 
-	ink := color.RGBAModel.Convert(hexColor("#17262A"))
+	w, _ := site(t)
+	ink := color.RGBAModel.Convert(hexColor(shareInk))
 
 	for _, st := range []status.Status{status.Operational, status.Major} {
-		b, err := ShareImage("OpenAI", "line", "label", st)
+		b, err := w.ShareImage(Share{Name: "OpenAI", State: "label", Status: st, Line: "line"})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -118,15 +119,15 @@ func TestTheShareImageDrawsTheLogoInOneColour(t *testing.T) {
 			t.Fatal(err)
 		}
 
-		for i, top := range []int{119, 119, 127, 119} {
-			x := shareLeft + 8*i + 3
-			for _, y := range []int{top, top + 17} {
+		for i, top := range []int{62, 62, 73, 62} {
+			x := shareLeft + 11*i + 4
+			for _, y := range []int{top + 1, top + 22} {
 				if got := color.RGBAModel.Convert(img.At(x, y)); got != ink {
 					t.Errorf("%s: bar %d at %d,%d is %v, want ink", st.Slug(), i+1, x, y, got)
 				}
 			}
 
-			for _, y := range []int{top - 1, top + 18} {
+			for _, y := range []int{top - 1, top + 24} {
 				if got := color.RGBAModel.Convert(img.At(x, y)); got == ink {
 					t.Errorf("%s: bar %d runs past its end at %d,%d", st.Slug(), i+1, x, y)
 				}

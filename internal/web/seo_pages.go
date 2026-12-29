@@ -566,7 +566,7 @@ func (w *Web) outages(ctx *gofr.Context) (any, error) {
 		}
 
 		p.Title = titled(name+" outages and incident history", name+" outage history", name+" outages")
-		p.OG = w.BaseURL + "/og/" + v.Def.Slug + ".png"
+		p.share(v.Def.Slug, shareAlt(v), v.Status)
 		p.Nav, p.Live, p.LiveURL = "incidents", true, path
 		p.crumbs(Crumb{v.Def.Category.Plural(), "/tools/" + string(v.Def.Category)}, Crumb{name, "/status/" + v.Def.Slug}, Crumb{"Outages", ""})
 
@@ -920,7 +920,7 @@ func (w *Web) latency(ctx *gofr.Context) (any, error) {
 		p.Title = titled(name+" latency and performance", name+" latency")
 		p.Desc = fmt.Sprintf("%s latency: p95 time to first token %s %s, across %d %s. Super Intelligence (AI) speed from real calls.",
 			apiName(name), MS(lead), window, len(rows), plural(len(rows), "model", "models"))
-		p.OG = w.BaseURL + "/og/" + v.Def.Slug + ".png"
+		p.share(v.Def.Slug, shareAlt(v), v.Status)
 		p.Nav, p.Live, p.LiveURL = "status", true, path
 		p.crumbs(Crumb{v.Def.Category.Plural(), "/tools/" + string(v.Def.Category)}, Crumb{name, "/status/" + v.Def.Slug}, Crumb{"Latency", ""})
 		p.JSONLD = append(p.JSONLD, JSONLD(map[string]any{
@@ -1315,7 +1315,7 @@ func (w *Web) uptimeMonth(ctx *gofr.Context) (any, error) {
 			about += " No readings for " + incident.Human(row.Unread) + " of the month." + unreadSince(rep.UnreadSince)
 		}
 
-		p.OG = w.BaseURL + "/og/" + v.Def.Slug + ".png"
+		p.share(v.Def.Slug, shareAlt(v), v.Status)
 		p.Nav = "reports"
 		p.crumbs(Crumb{v.Def.Category.Plural(), "/tools/" + string(v.Def.Category)}, Crumb{name, "/status/" + v.Def.Slug}, Crumb{strings.ToUpper(what[:1]) + what[1:] + ", " + label, ""})
 		p.JSONLD = append(p.JSONLD, JSONLD(map[string]any{
@@ -1491,7 +1491,7 @@ func (w *Web) alternatives(ctx *gofr.Context) (any, error) {
 		// The picture of a service has the status of its official page, which
 		// may be of another product than the one ranked here.
 		if compared(v) == v {
-			p.OG = w.BaseURL + "/og/" + v.Def.Slug + ".png"
+			p.share(v.Def.Slug, shareAlt(v), v.Status)
 		}
 
 		p.Nav, p.Live, p.LiveURL = "tools", true, path

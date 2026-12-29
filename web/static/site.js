@@ -308,12 +308,19 @@ document.querySelectorAll('.combo').forEach(function (box) {
       bulk.classList.toggle('idle', scope.disabled && !n);
     }
     page.hidden = false;
-    page.addEventListener('change', function () {
+    /* The bar opens over the list: the rows stay where they are, so that a
+       second quick press meets the box it was meant for. */
+    function still(box) {
+      var at = box.getBoundingClientRect().top;
       scope.disabled = true;
-      boxes.forEach(function (b) { b.checked = page.checked; });
       show();
+      window.scrollBy({ top: box.getBoundingClientRect().top - at, behavior: 'instant' });
+    }
+    page.addEventListener('change', function () {
+      boxes.forEach(function (b) { b.checked = page.checked; });
+      still(page);
     });
-    boxes.forEach(function (b) { b.addEventListener('change', function () { scope.disabled = true; show(); }); });
+    boxes.forEach(function (b) { b.addEventListener('change', function () { still(b); }); });
     /* Enter on a box sends nothing: the ticks stay. */
     boxes.concat(page).forEach(function (b) {
       b.addEventListener('keydown', function (e) { if (e.key === 'Enter') e.preventDefault(); });
