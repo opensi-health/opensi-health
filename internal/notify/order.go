@@ -25,8 +25,8 @@ func abreast(n int, do func(int)) {
 	wg.Wait()
 }
 
-// onLine names what one channel is told about one incident.
-type onLine struct{ channel, incident uint64 }
+// onLine names what one channel is told about one service's incidents.
+type onLine struct{ channel, service uint64 }
 
 // sending is one claimed alert on such a line. It is sent after the one before
 // it, by whoever first has a slot for it: a later alert sends the one still

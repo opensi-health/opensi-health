@@ -211,11 +211,17 @@ func TestPaidPlanFromCheckoutToFreeAgain(t *testing.T) {
 				Product string `json:"product_id"`
 			} `json:"product_cart"`
 			Metadata map[string]string `json:"metadata"`
+			Cancel   string            `json:"cancel_url"`
 		}
 
 		if err := json.Unmarshal(f.calls[i].body, &sent); err != nil || f.calls[i].line != "POST /checkouts" || len(sent.Cart) != 1 ||
 			sent.Cart[0].Product != product || sent.Metadata["team_id"] != fmt.Sprint(f.s.TeamID) || sent.Metadata["plan"] != "pro" {
 			t.Errorf("checkout %d: %s %s", i, f.calls[i].line, f.calls[i].body)
+		}
+
+		// Cancelled, Billing opens on the period that was being bought.
+		if end := []string{"msg=billing_cancel", "msg=billing_cancel&period=year"}[i]; !strings.HasSuffix(sent.Cancel, "/app/billing?"+end) {
+			t.Errorf("checkout %d comes back to %q", i, sent.Cancel)
 		}
 	}
 

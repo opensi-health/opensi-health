@@ -3,6 +3,7 @@ package web
 import (
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/opensi-health/opensi-health/internal/engine"
 	"github.com/opensi-health/opensi-health/internal/status"
@@ -82,7 +83,7 @@ func TestADailyCallIsNotGivenTheTimeOfTheServerCheck(t *testing.T) {
 	s := w.Engine.Snapshot()
 
 	r := ReadingOf(s.Catalog(), s.Service("anthropic"), "", w.Now(), false)
-	if r.Ours != "" && r.Ours != "that its API server answers, and one model call a day" {
+	if r.Ours != "" && r.Ours != "that its API server answers, and one small call to Claude Haiku 5.5 every 5 min"+duringProblem(time.Minute) {
 		t.Errorf("our checks of anthropic: %q", r.Ours)
 	}
 

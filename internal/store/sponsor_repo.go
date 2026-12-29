@@ -45,6 +45,7 @@ type SponsorOrder struct {
 	CutAt                  time.Time
 	CutWhy                 string
 	SecuredFrom, SecuredTo time.Time
+	Seat                   int // which of the places for a sign it has, from 0
 
 	// Who asked may speak for the website. ProofKey is the random part of the
 	// tag they may put on it; Code is the sum of the code that was mailed.
@@ -136,7 +137,7 @@ type SponsorMail struct {
 	MadeAt  time.Time
 }
 
-// SponsorBook is what a change of the slot is decided on: the orders that are
+// SponsorBook is what a change of the signs is decided on: the orders that are
 // up or still to come, the one it is about among them, with their payments and
 // refunds.
 type SponsorBook struct {
@@ -148,12 +149,14 @@ type SponsorBook struct {
 
 // SponsorChange is what was decided. Orders and Payments are written as they
 // stand; Refunds and Mails are added,
-// Dropped are refunds to take out.
+// Dropped are refunds to take out, and Sooner are refunds that are due earlier
+// than was written.
 type SponsorChange struct {
 	Orders   []SponsorOrder
 	Payments []SponsorPayment
 	Refunds  []SponsorRefund
 	Dropped  []uint64 // refunds that are not owed any more
+	Sooner   []SponsorRefund
 	Mails    []SponsorMail
 }
 
@@ -182,7 +185,7 @@ func (s *Store) ChangeSponsorSettings(ctx context.Context, c SponsorSettings, no
 }
 
 const sponsorCols = `id, token, name, url, email, logo_id, length, price, currency, test, state, reason, created_at, answered_at,
-	starts_at, ends_at, cut_at, cut_why, secured_from, secured_to, proved, proof_key, code, code_until, checked_at, failed_at, failed_why, dark_at, unsure`
+	starts_at, ends_at, cut_at, cut_why, secured_from, secured_to, proved, proof_key, code, code_until, checked_at, failed_at, failed_why, dark_at, unsure, seat`
 
 func scanSponsor(row scanner) (SponsorOrder, error) {
 	var (
@@ -192,7 +195,7 @@ func scanSponsor(row scanner) (SponsorOrder, error) {
 	)
 
 	err := row.Scan(&o.ID, &o.Token, &o.Name, &o.URL, &o.Email, &o.LogoID, &o.Length, &o.Price, &o.Currency, &o.Test, &o.State, &o.Reason, &made, &answered,
-		&starts, &ends, &cut, &o.CutWhy, &from, &upto, &o.Proved, &o.ProofKey, &o.Code, &until, &checked, &failed, &o.FailedWhy, &dark, &o.Unsure)
+		&starts, &ends, &cut, &o.CutWhy, &from, &upto, &o.Proved, &o.ProofKey, &o.Code, &until, &checked, &failed, &o.FailedWhy, &dark, &o.Unsure, &o.Seat)
 	o.CreatedAt, o.AnsweredAt, o.StartsAt, o.EndsAt, o.CutAt = made.Time, answered.Time, starts.Time, ends.Time, cut.Time
 	o.SecuredFrom, o.SecuredTo = from.Time, upto.Time
 	o.CodeUntil, o.CheckedAt, o.FailedAt, o.DarkAt = until.Time, checked.Time, failed.Time, dark.Time
@@ -522,7 +525,7 @@ func (s *Store) SponsorCheckout(ctx context.Context, sessionID string) (SponsorC
 	return c, ok, err
 }
 
-// ChangeSponsors decides and writes a change of the slot in one transaction.
+// ChangeSponsors decides and writes a change of the signs in one transaction.
 // The row of the settings is locked first, so that of two changes at once the
 // second sees what the first one did. pay, when there is one, is stored too;
 // one that is there already changes nothing, and fresh is then false.
@@ -595,8 +598,8 @@ var errRefundGone = errors.New("a refund that was to be dropped is on its way")
 
 func writeSponsors(ctx context.Context, tx *sql.Tx, c SponsorChange, now time.Time) error {
 	for _, o := range c.Orders {
-		if _, err := tx.ExecContext(ctx, `UPDATE sponsor_orders SET starts_at = ?, ends_at = ?, cut_at = ?, cut_why = ?, secured_from = ?, secured_to = ? WHERE id = ?`,
-			NT(o.StartsAt), NT(o.EndsAt), NT(o.CutAt), o.CutWhy, NT(o.SecuredFrom), NT(o.SecuredTo), o.ID); err != nil {
+		if _, err := tx.ExecContext(ctx, `UPDATE sponsor_orders SET starts_at = ?, ends_at = ?, cut_at = ?, cut_why = ?, secured_from = ?, secured_to = ?, seat = ? WHERE id = ?`,
+			NT(o.StartsAt), NT(o.EndsAt), NT(o.CutAt), o.CutWhy, NT(o.SecuredFrom), NT(o.SecuredTo), o.Seat, o.ID); err != nil {
 			return err
 		}
 	}
@@ -623,6 +626,12 @@ func writeSponsors(ctx context.Context, tx *sql.Tx, c SponsorChange, now time.Ti
 		}
 
 		if err != nil {
+			return err
+		}
+	}
+
+	for _, r := range c.Sooner {
+		if _, err := tx.ExecContext(ctx, `UPDATE sponsor_refunds SET next_at = ? WHERE id = ? AND state = ? AND tries = 0`, NT(r.NextAt), r.ID, RefundOwed); err != nil {
 			return err
 		}
 	}

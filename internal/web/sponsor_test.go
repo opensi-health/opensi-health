@@ -11,7 +11,7 @@ import (
 // signUp puts one sponsor's sign up, for operators and everybody else alike.
 func signUp(w *Web, name string) {
 	w.Sponsors = func(bool) SponsorSpot {
-		return SponsorSpot{Open: true, Sign: NewSponsorSign(name, "https://acme.com", "/sponsor/logo/aa.png", time.Unix(1800000000, 0))}
+		return SponsorSpot{Open: true, Signs: []SponsorSign{NewSponsorSign(name, "https://acme.com", "/sponsor/logo/aa.png", time.Unix(1800000000, 0), 2)}}
 	}
 }
 
@@ -40,7 +40,7 @@ func TestTheSponsorIsOnTheHomePageAlone(t *testing.T) {
 	home := do(t, w.home, in{header: somebody}).body
 
 	for _, want := range []string{
-		`id="city-sponsor">{"n":"Acme \u003c/script\u003e\u003cb\u003e\"Co\"","u":"https://acme.com","i":"/sponsor/logo/aa.png","t":1800000000}</script>`,
+		`id="city-sponsor">[{"n":"Acme \u003c/script\u003e\u003cb\u003e\"Co\"","u":"https://acme.com","i":"/sponsor/logo/aa.png","t":1800000000,"k":2}]</script>`,
 		`Sponsor: <a href="https://acme.com" target="_blank" rel="sponsored noopener">Acme &lt;/script&gt;&lt;b&gt;&#34;Co&#34;</a>`,
 		`href="/sponsor"`,
 	} {
@@ -66,6 +66,18 @@ func TestTheSponsorIsOnTheHomePageAlone(t *testing.T) {
 			t.Errorf("%s shows the sponsor", name)
 		}
 	}
+}
+
+// Three signs are three links in one line.
+func TestThreeSponsorsAreNamed(t *testing.T) {
+	w := sponsored(t)
+	w.Sponsors = func(bool) SponsorSpot {
+		until := time.Unix(1800000000, 0)
+
+		return SponsorSpot{Signs: []SponsorSign{NewSponsorSign("Acme", "https://acme.com", "/a.png", until, 0), NewSponsorSign("Beta", "https://beta.dev", "/b.png", until, 1), NewSponsorSign("Gamma", "https://gamma.io", "/c.png", until, 2)}}
+	}
+
+	mustHave(t, "/", do(t, w.home, in{header: somebody}).body, `Sponsors: <a href="https://acme.com" target="_blank" rel="sponsored noopener">Acme</a>, <a href="https://beta.dev" target="_blank" rel="sponsored noopener">Beta</a>, <a href="https://gamma.io" target="_blank" rel="sponsored noopener">Gamma</a></p>`)
 }
 
 // Without the feature, and to a viewer without ads, the home page is what it

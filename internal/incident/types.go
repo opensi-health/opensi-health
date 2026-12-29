@@ -94,6 +94,12 @@ type Detail struct {
 	// from it (probe.ImpactMinor or ImpactHigher), ImpactUnmarked when it
 	// gave none. An incident stored before the mark was kept has "".
 	Impact string `json:"vendor_impact,omitempty"`
+	// PageMark is the highest mark the status page itself gave the incident:
+	// probe.ImpactMinor or probe.ImpactHigher, and ImpactUnmarked where it
+	// gave none. An incident opened before this was kept has "" for good: the
+	// page may have marked it higher than it does now. Impact also goes higher
+	// for what our own checks find, so it is not the provider's word.
+	PageMark string `json:"page_mark,omitempty"`
 	// Parts is the parts of the provider's product that its page named on
 	// an incident read from it.
 	Parts []string `json:"affected_parts,omitempty"`
@@ -125,6 +131,18 @@ type Detail struct {
 	// StillCalls.
 	StillBad bool   `json:"still_bad,omitempty"`
 	StillBy  string `json:"still_by,omitempty"`
+	// StillModel is the model to name where StillBy is StillCalls and one
+	// model of several that we call fails (Lone).
+	StillModel string `json:"still_model,omitempty"`
+	// CallsFrom, on a page's incident, is the first reading at which only our
+	// calls failed. The incident they open after it is dated from then.
+	CallsFrom time.Time `json:"calls_from,omitzero"`
+	// PageFirst is set on an incident opened for a problem the page reported
+	// before we opened it: no lead over the page is claimed.
+	PageFirst bool `json:"page_first,omitempty"`
+	// Lone is set on an incident our calls found while the one model we call
+	// of several was all that failed: its title and alerts name it.
+	Lone string `json:"lone,omitempty"`
 	// PageOwner is whose status page it was read from, where the page is not
 	// the service's own: "OpenAI" for one of its products.
 	PageOwner string `json:"page_owner,omitempty"`
@@ -167,6 +185,9 @@ type Detail struct {
 	// Unsent are the times of the lines about a change of level that nobody
 	// was alerted to, so that LevelNews does not count them as told.
 	Unsent []time.Time `json:"unsent_lines,omitempty"`
+	// LevelGap is set where the incident was read again after a time without a
+	// reading of it: how bad it was in that time is not known.
+	LevelGap bool `json:"level_gap,omitempty"`
 	// Reach is set on an incident that opened on our checks that the API
 	// server answers, with no model call of ours failing (ServerCheck).
 	Reach bool `json:"reach,omitempty"`
@@ -256,16 +277,25 @@ func (i *Incident) Level() status.Status {
 func (i *Incident) LevelUnknown() bool { return i.Open() && i.Current == status.NoData }
 
 // LevelWord is the word a list says of an incident: the provider's own mark of
-// a minor one, or else its Level.
+// a minor one, or else its Level. A list gives how long it lasted beside it, so
+// of one that was not that bad all along it says "at its worst" when it is over,
+// and "now" of the level while it goes on.
 //
 // One with no problem at its last reading has no level now: its word is that of
-// its worst, beside "recovering".
+// its worst, beside "recovering". One that was never worse than degraded is
+// said as that alone: there was nothing lower to be at.
 func (i *Incident) LevelWord() string {
 	switch {
-	case i.Minor(), i.Recovering():
+	case i.Minor():
 		return i.SeverityWord()
-	case i.LevelUnknown():
+	case i.Severity == status.Degraded:
+		return i.Severity.Label()
+	case i.LevelUnknown(), (!i.Open() || i.Recovering()) && !i.OneLevel():
 		return i.Severity.Label() + " at its worst"
+	case i.Recovering():
+		return i.SeverityWord()
+	case i.Open() && !i.OneLevel():
+		return i.Level().Label() + " now"
 	}
 
 	return i.Level().Label()
@@ -280,8 +310,8 @@ func (i *Incident) LevelWord() string {
 //	The provider marks it minor; we show it as degraded.
 //
 // Of one that is over, or had no problem at its last reading, it says "showed",
-// and of one whose level now is not known "showed it as a major outage at its
-// worst". Lists give LevelWord.
+// and of one whose level now is not known, or that was not that bad all along,
+// "showed it as a major outage at its worst". Lists give LevelWord.
 func (i *Incident) ShownLine() string {
 	level := i.Severity.Shown()
 	if i.Open() && i.Current.Bad() && i.Current != i.Severity {
@@ -292,9 +322,15 @@ func (i *Incident) ShownLine() string {
 
 	switch {
 	case i.LevelUnknown():
-		show, level = "showed", level+" at its worst"
+		show = "showed"
+		if i.Severity != status.Degraded {
+			level += " at its worst"
+		}
 	case i.quiet():
 		show, level = "showed", i.Severity.Shown()
+		if !i.OneLevel() && i.Severity != status.Degraded {
+			level += " at its worst"
+		}
 	}
 
 	if i.Minor() {
@@ -302,6 +338,23 @@ func (i *Incident) ShownLine() string {
 	}
 
 	return "We " + show + " it as " + level + "."
+}
+
+// StoredSummary is the stored summary of a closed incident of ours, as it may
+// be said now: one that was not at its worst all along is not said to have
+// "had" that level. Only the opening words of our own are changed, "Acme had a
+// major outage", to the ones Summarise writes today.
+func (i *Incident) StoredSummary() string {
+	if i.Open() || i.FromOfficial() || i.Severity <= status.Degraded || i.OneLevel() {
+		return i.Summary
+	}
+
+	rest, ok := strings.CutPrefix(i.Summary, i.ServiceName+" had a "+strings.ToLower(i.Severity.Label()))
+	if !ok || !strings.HasPrefix(rest, ";") && !strings.HasPrefix(rest, ".") {
+		return i.Summary
+	}
+
+	return i.ServiceName + " had a problem, " + i.Severity.Shown() + " at its worst" + rest
 }
 
 // Listed reports whether the provider's page lists the incident as one, under
@@ -681,7 +734,7 @@ func (i *Incident) DurationText(now time.Time) string {
 // Lead is how long before the vendor's page we detected the incident. ok is
 // false when the vendor never acknowledged it, or acknowledged it first.
 func (i *Incident) Lead() (d time.Duration, ok bool) {
-	if i.OfficialStartedAt.IsZero() || !i.OfficialStartedAt.After(i.StartedAt) {
+	if i.Detail.PageFirst || i.OfficialStartedAt.IsZero() || !i.OfficialStartedAt.After(i.StartedAt) {
 		return 0, false
 	}
 

@@ -2504,6 +2504,37 @@ func TestOperatorsSeeTheTestModeBillingCard(t *testing.T) {
 	}
 }
 
+// Billing opens on the monthly price, with the yearly one second and what it
+// saves beside it. A link that names the year opens on the year, as does a
+// checkout for a year that comes back to this page.
+func TestBillingOpensOnTheMonthlyPrice(t *testing.T) {
+	r := newHandlerRig(t, "https://health.example")
+	r.h.Billing = NewBilling(r.repo, dodoConfig(DodoTest), "https://health.example", r.clk.now, nil)
+
+	cookie, _ := r.signIn("root@example.com")
+
+	const month, year = `id="per-month"`, `id="per-year"`
+
+	for path, want := range map[string][]string{
+		"/app/billing": {month + " checked>", ">Monthly</label>", year + ">", ">Yearly, save 27%</label>",
+			`<span class="month">$9 <small>a month`, `<span class="year">$79 <small>a year`, "Test: $9 a month", "Test: $79 a year"},
+		"/app/billing?period=year": {month + ">", year + " checked>"},
+	} {
+		body, at := r.pages(cookie, path), 0
+
+		for _, p := range want {
+			i := strings.Index(body[at:], p)
+			if i < 0 {
+				t.Errorf("%s: %q is missing, or not after what comes before it in %q", path, p, want)
+
+				break
+			}
+
+			at += i + len(p)
+		}
+	}
+}
+
 // A release walk drives a headless browser through the live site, and may
 // sign up and join a waitlist like a visitor. It is not one: none of its
 // product events are sent. A person's browser is counted as before.

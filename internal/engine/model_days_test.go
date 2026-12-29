@@ -23,7 +23,7 @@ func TestAModelsDayIsColouredOnlyByItsOwnIncidents(t *testing.T) {
 	}
 
 	today := func(incs []*incident.Incident) Day {
-		days := f.eng.history([]uint32{small.ID}, modelIncidents(incs, small), f.now).Days
+		days := f.eng.history([]uint32{small.ID}, modelIncidents(incs, small), nil, f.now).Days
 
 		return days[len(days)-1]
 	}

@@ -7,13 +7,13 @@
 </div>
 {{if .D.OfferGone}}<p id="offer-gone" class="fine" role="status">This link has no offer now. These are the prices for everybody.</p>{{end}}
 {{if .D.PaidSoon}}<div class="plans">
-{{template "look-plans" .D.Plans}}
+{{template "look-plans" .D}}
 <div id="paid-soon" class="plan card">
 <h2>Pro is coming.</h2>
 <p>Join the waitlist and we’ll tell you when it opens.</p>
 <a href="/waitlist?feature=plan_pro" class="btn2 big">Join the waitlist</a>
 </div>
-</div>{{else}}{{template "look-plans" .D.Plans}}{{end}}
+</div>{{else}}{{template "look-plans" .D}}{{end}}
 <div class="price-notes">
 {{if .D.CheckoutSoon}}<p id="checkout-soon" class="fine">Checkout is not open yet, so nobody can be charged today. The Pro button leads to the waitlist, and we’ll write to you when it opens.</p>{{end}}
 {{if .Selling}}<p id="tax" class="fine">Prices are in US dollars. Dodo Payments, our merchant of record, adds sales tax or VAT where it applies and shows the total before you pay.</p>{{end}}
@@ -25,7 +25,7 @@
 <a href="{{.Href}}" class="btn">{{.CTA}}</a>
 </section>
 {{else}}{{if .Issues}}<section id="custom" class="card pad between">
-<div class="stack sm"><h2>Need a custom setup?</h2><p>Your own services, many people, your own alerts or an invoice: say what you need, and a person answers by email.</p></div>
+<div class="stack sm"><h2>Need a custom setup?</h2><p>Many people, your own alerts or an invoice: say what you need, and a person answers by email.</p></div>
 <a href="/contact?about=custom" class="btn">Talk to us</a>
 </section>{{end}}
 {{end}}
@@ -36,14 +36,15 @@
 </div>
 {{end}}
 
-{{/* The plans, and the yearly/monthly switch when one of them is sold a year
+{{/* The plans, and the monthly/yearly switch when one of them is sold a year
      at a time. Each price and button carries the period it is for; look.css
-     shows those of the period that is picked. Yearly is, when the page opens. */}}
-{{define "look-plans"}}{{$year := false}}{{$save := ""}}{{range .}}{{if .YearPrice}}{{$year = true}}{{with .Save}}{{$save = .}}{{end}}{{end}}{{end}}
+     shows those of the period that is picked. Monthly is, when the page opens,
+     unless the link names the year. */}}
+{{define "look-plans"}}{{$year := false}}{{$save := ""}}{{range .Plans}}{{if .YearPrice}}{{$year = true}}{{with .Save}}{{$save = .}}{{end}}{{end}}{{end}}
 <div class="periods stack">
-{{if $year}}<div><div class="seg" role="group" aria-label="Billing period"><label for="period-year"><input type="radio" name="period" id="period-year" value="year" checked>Yearly{{with $save}} <span class="save">{{.}}</span>{{end}}</label><label for="period-month"><input type="radio" name="period" id="period-month" value="month">Monthly</label></div></div>{{end}}
-<div class="{{if gt (len .) 1}}plans{{end}}">
-{{range .}}{{$bt := "btn2"}}{{if .Featured}}{{$bt = "btn"}}{{end}}<div class="plan {{if .Featured}}night{{else}}card{{end}}">
+{{if $year}}<div><div class="seg" role="group" aria-label="Billing period"><label for="period-month"><input type="radio" name="period" id="period-month" value="month"{{if not .Yearly}} checked{{end}}>Monthly</label><label for="period-year"><input type="radio" name="period" id="period-year" value="year"{{if .Yearly}} checked{{end}}>Yearly{{with $save}} <span class="save">{{.}}</span>{{end}}</label></div></div>{{end}}
+<div class="{{if gt (len .Plans) 1}}plans{{end}}">
+{{range .Plans}}{{$bt := "btn2"}}{{if .Featured}}{{$bt = "btn"}}{{end}}<div class="plan {{if .Featured}}night{{else}}card{{end}}">
 <h2>{{.Name}}</h2>
 {{if .Price}}<p class="price"{{if .YearPrice}} data-period="month"{{end}}>{{.Price}}<small>{{.Suffix}}</small></p>{{end}}
 {{if .YearPrice}}<p class="price" data-period="year">{{.YearPrice}}<small>{{.YearSuffix}}</small></p>{{end}}

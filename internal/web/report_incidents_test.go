@@ -42,9 +42,14 @@ func readFrom(id uint32, slug, name string, since time.Time) *engine.Service {
 // posted is an incident read from the page of service id, with the mark and
 // the state the page gave.
 func posted(id uint64, service uint32, title, mark string, sev status.Status, from, to time.Time) *incident.Incident {
+	page := mark
+	if mark == incident.ImpactUnmarked {
+		page = ""
+	}
+
 	return &incident.Incident{
 		ID: id, ServiceID: service, Severity: sev, StartedAt: from, ResolvedAt: to,
-		Detail: incident.Detail{Source: incident.SourceOfficial, OfficialTitle: title, Impact: mark, MinSuccess: 1},
+		Detail: incident.Detail{Source: incident.SourceOfficial, OfficialTitle: title, Impact: mark, PageMark: page, MinSuccess: 1},
 	}
 }
 
@@ -196,9 +201,22 @@ func TestTheLongestOutagesFollowOneRule(t *testing.T) {
 
 	marks := map[uint64]string{1: "above minor", 3: "", 4: "minor", 5: "", 6: "above minor"}
 	for _, it := range rep.List {
-		if want, ok := marks[it.ID]; ok && it.Mark != want {
-			t.Errorf("number %d has the mark %q, want %q", it.ID, it.Mark, want)
+		if want, ok := marks[it.ID]; ok && it.PageMark != want {
+			t.Errorf("number %d has the mark %q, want %q", it.ID, it.PageMark, want)
 		}
+	}
+
+	// The column is what the page said, whatever our checks made of it; what
+	// is counted as minor goes by Impact. One stored without the page's mark
+	// says none.
+	raised := mk(1, probe.ImpactHigher, status.Partial, 4)
+	raised.Detail.PageMark = probe.ImpactMinor
+	before := mk(2, probe.ImpactHigher, status.Partial, 2)
+	before.Detail.PageMark = ""
+	rep = december(t, newYear, raised, before)
+
+	if got := rep.LongestOutages(); len(got) != 2 || got[0].PageMark != "minor" || got[0].Minor() || got[1].PageMark != "" {
+		t.Errorf("the longest are %+v", got)
 	}
 
 	var many []*incident.Incident
@@ -316,12 +334,12 @@ func TestTheReportsFileHasOneLinePerIncident(t *testing.T) {
 	}
 
 	want := [][]string{
-		{"service", "title", "start", "end", "minutes", "times_from", "parts", "provider_mark", "our_level", "already_open", "long_running", "reopened", "source", "parts_not_listed_at_least"},
-		{"Gamma", "Major outage", "", "", "", "", "", "", "major outage", "yes", "no", "no", "https://status.gamma.example", ""},
-		{"Alpha", `Errors, "high"`, "2026-12-19T01:00:00Z", "2026-12-19T02:00:00Z", "60", "start: our reading; end: provider", "API; Console", "above minor", "partial outage", "no", "no", "no", "https://status.alpha.example", ""},
-		{"Beta", "Impact", "2026-12-20T00:50:00Z", "2026-12-20T01:30:00Z", "40", "provider", "", "minor", "degraded", "no", "no", "no", "https://status.beta.example", ""},
-		{"Delta", "Major outage", "2026-12-21T01:00:00Z", "2026-12-21T02:00:00Z", "60", "our reading", "", "", "major outage", "no", "no", "no", "https://opensi.health/incidents/4", ""},
-		{"Echo", `'=HYPERLINK("https://bad.example")`, "2026-12-23T01:00:00Z", "", "12910", "our reading", "'@home; API", "above minor", "major outage", "no", "no", "no", "https://status.echo.example", ""},
+		{"service", "title", "start", "end", "minutes", "times_from", "parts", "provider_mark", "our_level", "already_open", "long_running", "reopened", "source", "parts_not_listed_at_least", "our_level_all_along"},
+		{"Gamma", "Major outage", "", "", "", "", "", "", "major outage", "yes", "no", "no", "https://status.gamma.example", "", "no"},
+		{"Alpha", `Errors, "high"`, "2026-12-19T01:00:00Z", "2026-12-19T02:00:00Z", "60", "start: our reading; end: provider", "API; Console", "above minor", "partial outage", "no", "no", "no", "https://status.alpha.example", "", "yes"},
+		{"Beta", "Impact", "2026-12-20T00:50:00Z", "2026-12-20T01:30:00Z", "40", "provider", "", "minor", "degraded", "no", "no", "no", "https://status.beta.example", "", "yes"},
+		{"Delta", "Major outage", "2026-12-21T01:00:00Z", "2026-12-21T02:00:00Z", "60", "our reading", "", "", "major outage", "no", "no", "no", "https://opensi.health/incidents/4", "", "yes"},
+		{"Echo", `'=HYPERLINK("https://bad.example")`, "2026-12-23T01:00:00Z", "", "12910", "our reading", "'@home; API", "above minor", "major outage", "no", "no", "no", "https://status.echo.example", "", "no"},
 	}
 
 	if fmt.Sprint(lines) != fmt.Sprint(want) {

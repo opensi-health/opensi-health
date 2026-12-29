@@ -5,6 +5,91 @@ first. A new section here, merged to `main`, is a release: CI tags it
 `vX.Y.Z` and pushes the image to `ghcr.io/opensi-health/opensi-health` as
 `:vX.Y.Z` and `:latest`.
 
+## v0.1.44 (2026-12-29)
+
+### Changed
+
+- Pricing and Billing open on the monthly price. The yearly price is one press
+  away, and leaving a yearly checkout brings you back to it.
+- **A day no longer gives its worst level the whole time.** A day could read
+  "major outage for 14 h 35 min" where only a part of that time was a major
+  outage. A day now gives each level its own time where we hold
+  it, and else says how long an incident was open and how bad it was at its worst.
+  The hours of a day, lists of past incidents, the monthly report and the weekly
+  email follow the same rule, and so does the summary of an earlier incident we
+  found. The file of the report has a last column, `our_level_all_along`, that
+  says whether an incident was at one level.
+- Where a status page lists several incidents and our checks find something
+  worse than all of them, one of them now takes that level and alerts follow.
+- Where checks are set to run closer together by a part of a minute, the pages
+  now give the interval in whole minutes, as the checks run.
+- **Claude is checked with a small real call every 5 minutes** in place of once a
+  day. The call goes to Claude Haiku 5.5, the smallest Claude model, from one
+  server, and up to every minute while there is a problem, as far as the day's
+  budget allows; the pages say so. One missed or slow call changes nothing; two
+  in a row show a problem, under the name of that model.
+- A summary of a problem we found says "of our requests", so that it doesn't read
+  as everybody's.
+- For people who run a copy: `configs/cost.yaml` has a new limit,
+  `max_call_usd`, the most one call may cost. As shipped it lets only that model
+  be called, for at most 8 cents a month, and no month of one running copy can
+  cost more than 15.
+- One failed call alone no longer gives the share of failed requests in a
+  summary. A provider's incident keeps the provider's own words.
+- Where the one model we call of several is all that fails, the incident's
+  title, its alerts, the feed and the "is it down" page name that model.
+- A page is said to still list an incident only while its last reading lists
+  one. An incident the page takes off its list is followed to its end while the
+  page shows no problem, even if our calls still fail, and they are then told of
+  on their own. So is one read from a page's headline or the state of a part, once
+  two readings report no problem.
+- Where the provider's status page stops reporting a problem that our calls, or
+  our checks of its API server, still find, the provider's incident closes after
+  10 minutes even if the page can't be read again, or at once when the page has
+  twice shown no problem and we find something worse. Ours then starts when only
+  our checks began to find it, and claims no lead over the status page, which had
+  it first. This holds for every service with a status page that we call or
+  check, OpenAI and xAI included.
+- While a status page's list of incidents can't be read, or the page shows a
+  problem and lists no incident, an open incident still takes a worse level: the
+  one we find, or the one the page's headline gives.
+- **No logo in the city on the home page hides another.** At some window widths
+  two of them stood in line, and one with a problem could be half hidden. Each is
+  seen whole now, at every width and whichever services have a problem.
+- The Grok app has its maker's symbol beside its name, in place of two letters.
+- **Three sponsors can have a sign in the city at once**, once it is sold (it is
+  still off). Each has a tower of its own on a computer, and they take turns on a
+  phone. A new sponsor starts at once while a place is free. With all three taken
+  or booked a secured week takes the place of the sign with the fewest days left.
+- The emails to sponsors follow the same rules as every other email, and write
+  out the link of the page of their sign, which nothing else leads to.
+- When one incident of a service ends and another opens at once, the alert
+  that the first is over now arrives before the one about the second, unless it
+  had to be sent again later.
+- The file of the monthly report gives under `provider_mark` only a mark the
+  status page itself gave, not what our checks found. It is empty for incidents
+  that ended or were already open before this.
+- After a restart that left more than 10 minutes without a reading, an incident
+  that was open through it is no longer given its worst level the whole time.
+- An incident that was never worse than degraded is named "Degraded", with no
+  "now" or "at its worst" after the name, and a service's outage page no longer
+  says "now" twice.
+- Where a service's last incidents ran at the same time, its outage page names
+  the worst of them as the last.
+- The list of days on a service's page draws its icons small, and an outage
+  page fits the width of a narrow phone.
+
+### Fixed
+
+- An incident read from a Better Stack status page names the parts that the
+  company marks as affected.
+- A Gemini error pasted on "Got an error message?" leads to our page with
+  Google's own words for its error codes. It ended without a link.
+- A title that a company wrote in Chinese and in English is shown in its English
+  words in the lists, with the title as posted beside it.
+- The custom setup on Pricing no longer offers your own services: the plans
+  include them.
+
 ## v0.1.43 (2026-12-29)
 
 ### Changed

@@ -35,6 +35,17 @@ func TestSocialText(t *testing.T) {
 		t.Fatalf("resolved:\n got  %q\n want %q", text, want)
 	}
 
+	// L1: one that was not that bad all along is not given its whole length as
+	// a major outage.
+	got := event(incident.Resolved, status.Major)
+	got.Incident.Detail.OpenedLevel = "partial-outage"
+	got.Incident.Detail.Timeline = append(got.Incident.Detail.Timeline,
+		incident.Entry{At: got.Incident.StartedAt.Add(5 * time.Minute), Text: "Status changed to major outage."})
+
+	if text, _, _ := SocialText(got, incidentLink, t0); !strings.HasPrefix(text, "Resolved: OpenAI is back after an incident of 20 minutes, a major outage at its worst. ") {
+		t.Errorf("got worse: %q", text)
+	}
+
 	// An incident that became Major after opening is posted when it does.
 	if _, moment, ok := SocialText(event(incident.Updated, status.Major), incidentLink, t0); !ok || moment != momentOpen {
 		t.Fatalf("updated to Major: %q, %v", moment, ok)

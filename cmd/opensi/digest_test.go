@@ -423,8 +423,8 @@ func TestTheWeeklyEmailShowsAnIncidentAsTheSiteDoes(t *testing.T) {
 
 // The email says how bad an incident is as the site does: one read from the
 // provider's page in the sentence of its page (Incident.ShownLine), one we
-// measured in the word of its record (Incident.SeverityWord), open or over, and
-// recovered to less than its worst or not.
+// measured in the word of its record (Incident.SeverityWord), open or over, "at
+// its worst" where it was not that bad all along.
 func TestTheWeeklyEmailUsesTheSitesWordOfSeverity(t *testing.T) {
 	start := digestTo.Add(-50 * time.Hour)
 	bad := []status.Status{status.Degraded, status.Partial, status.Major}
@@ -449,6 +449,9 @@ func TestTheWeeklyEmailUsesTheSitesWordOfSeverity(t *testing.T) {
 
 						f := digestFacts(&engine.Snapshot{Incidents: []*incident.Incident{inc}}, digestFrom, digestTo, false)
 						word := strings.ToLower(inc.SeverityWord())
+						if !official && current != worst && open {
+							word += " at its worst" // it has eased (L1)
+						}
 
 						want := "- Acme: " + strings.ToUpper(word[:1]) + word[1:] + ", found by our own checks. "
 						if official {
@@ -584,7 +587,7 @@ func TestTheWeeklyEmailSaysTheSummarysSentence(t *testing.T) {
 		_, body := account.DigestText(digestFacts(&engine.Snapshot{Incidents: []*incident.Incident{inc}}, digestFrom, digestTo, false), "https://health.example")
 
 		if c.measured {
-			if !strings.Contains(summary, "had a major outage") || !strings.Contains(body, "- Acme: Major outage, found by our own checks. ") || sentence.MatchString(body) {
+			if !strings.Contains(summary, "had a problem, a major outage at its worst") || !strings.Contains(body, "- Acme: Major outage at its worst, found by our own checks. ") || sentence.MatchString(body) {
 				t.Errorf("%s: summary %q\n%s", c.name, summary, body)
 			}
 

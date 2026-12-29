@@ -64,7 +64,7 @@ func TestStatusDaysAreTheWorstIncidentOfEachDay(t *testing.T) {
 	incs := []*incident.Incident{
 		// Open since 08:00 today: it counts through today.
 		{ID: 5, ServiceID: 2, Severity: status.Degraded, StartedAt: day(7).Add(8 * time.Hour)},
-		// Two on the 6th: the day is as bad as the worse one, and the time is the sum.
+		// Two on the 6th: the day is as bad as the worse one, and each level has its own time.
 		{ID: 4, ServiceID: 2, Severity: status.Major, StartedAt: day(6).Add(20 * time.Hour), ResolvedAt: day(6).Add(20*time.Hour + 10*time.Minute)},
 		{ID: 3, ServiceID: 2, Severity: status.Degraded, StartedAt: day(6).Add(3 * time.Hour), ResolvedAt: day(6).Add(3*time.Hour + 19*time.Minute)},
 		// From 23:00 on the 2nd to 01:30 on the 4th: three days, the 3rd whole.
@@ -84,7 +84,7 @@ func TestStatusDaysAreTheWorstIncidentOfEachDay(t *testing.T) {
 		"2026-10-03|partial-outage|3 Oct: partial outage all day, from the official status page",
 		"2026-10-04|partial-outage|4 Oct: partial outage for 1 h 30 min, from the official status page",
 		"2026-10-05|operational|5 Oct: no incident reported by the official status page",
-		"2026-10-06|major-outage|6 Oct: major outage for 29 min, from the official status page",
+		"2026-10-06|major-outage|6 Oct: major outage for 10 min and degraded for 19 min, from the official status page",
 		"2026-10-07|degraded|7 Oct: degraded for 1 h 30 min, from the official status page",
 	}
 

@@ -526,25 +526,33 @@ each with a Hide button, and named providers with no link.
 ```yaml
 cost:
   profile: lean            # lean | standard | full
-  daily_budget_usd: 0.00004
+  daily_budget_usd: 0.0048
+  max_call_usd: 0.00001    # the most one call may cost
 ```
 
 - **Per-service overrides** in the catalog (`intervals:`) beat the profile.
 - **Adaptive bursts:** a failed check, an official incident or a spike in user
   reports makes that service's inference run at the burst interval (every
   minute as shipped) until `calm_after` (30 minutes as shipped) passes without
-  a new trigger.
+  a new trigger. It is paid from what the regular calls of the day leave: when
+  that is used up, they go on at their own interval.
 - **Cost guard:** at 80% of the daily budget inference intervals double; at
   100% only liveness and official checks run until midnight UTC. Spend is
   counted from the usage each provider reports, at the `prices` in the same
   file, and no call starts unless the most it can cost still fits the day.
-- **The shipped budget is almost nothing, on purpose.** It holds one daily
-  check of Claude Haiku 5.5 and its retries, and the catalog gives that model
-  `every: 24h`, so the pages say exactly that. To call more, raise
-  `daily_budget_usd` **and** add a price for each model: a model without one is
-  charged a price above any we know, so a small budget never calls it. A budget
-  of `0` makes no model call. Each `ROLE=probe` instance has a budget of its
-  own.
+- **The shipped budget is small, on purpose.** It holds a day of Claude Haiku
+  5.5 at one small call every 5 minutes, which is what the catalog gives it
+  (`every: 5m`): at most 8 cents in a month of 31 days at the price in
+  `cost.yaml`. With closer looks while something is wrong a month can't pass 15
+  cents. No other model is called, because one call may cost no more than
+  `max_call_usd`. To call others, raise both limits in your own `cost.yaml`
+  **and** add a price for each model: a model without one is charged a price
+  above any we know. A budget of `0` makes no model call. Each `ROLE=probe`
+  instance has a budget of its own.
+- **One miss is no outage.** One failed or slow call changes no status. It is
+  looked at again within a minute or two, and two in a row show a problem. Where
+  only one of a provider's models is called, the pages name it, and its failure
+  alone never shows the provider as fully out.
 - **One instance's own rates:** `PROBE_INTERVALS` sets how often one
   provider's checks run on this instance, without a change to the catalog:
   `PROBE_INTERVALS=anthropic.inference=24h,anthropic.flagship=off`. Each
@@ -634,8 +642,8 @@ card at `/app/billing/checkout?provider=dodo&plan=pro` (add `&period=year` for
 the yearly plan) while visitors still read that checkout is not open. With
 `DODO_MODE=live` checkout opens to everyone.
 
-One company at a time can pay for a lit sign with its logo in the city on the
-home page, at `/sponsor`. It is there once `DODO_PRODUCT_SPONSOR` names a
+Up to three companies at a time can pay for a lit sign with their logo in the
+city on the home page, at `/sponsor`. It is there once `DODO_PRODUCT_SPONSOR` names a
 one-time product at Dodo Payments with "Pay what you want" on, tax not included,
 and the webhook also sends `payment.succeeded`, `refund.succeeded` and
 `refund.failed`. Nobody has to say yes: the site checks the sponsor's website,

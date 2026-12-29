@@ -525,7 +525,7 @@ func signalText(v *engine.Service, now time.Time) (measured, official, crowd str
 	switch {
 	case v.Measured != status.NoData && v.MeasuredVia != "":
 		measured = fmt.Sprintf("%s · measured through %s", v.Measured.Label(), v.MeasuredVia)
-	case v.Measured != status.NoData && len(v.Models) > 0 && reachOnly(v):
+	case v.Measured != status.NoData && len(v.Models) > 0 && besideChecks(v):
 		measured = v.Measured.Label() + " · API endpoint checks" + andCalls(v)
 	case v.Measured != status.NoData && len(v.Models) > 0:
 		measured = fmt.Sprintf("%s · %d %s, real calls", v.Measured.Label(), v.LiveModels, plural(v.LiveModels, "model", "models"))
@@ -1115,10 +1115,15 @@ func liveDetail(v *engine.Service, now time.Time) string {
 		last += " " + v.PageReport()
 	}
 
-	// A call a day is not "real calls" all day, and says nothing of right now.
-	daily := measuredHow(v) == howCalls && dailyCalls(v) != ""
+	// A call a day, or to one model of several, is not "real calls" to it.
+	daily := measuredHow(v) == howCalls && loneCalls(v) != ""
 	if daily {
 		ours = "Our own checks of " + theName(what)
+	}
+
+	// The one model we call is named, and said to be the only one.
+	if m := loneModel(v); m != "" && !serverFails(v) {
+		ours, last = "Our calls to "+m, " It is the only "+v.Def.Name+" model "+v.WeCall()+"."+last
 	}
 
 	switch {
@@ -1128,6 +1133,11 @@ func liveDetail(v *engine.Service, now time.Time) string {
 	case v.Source == engine.SourceMeasured && v.Measured.Bad() && reachOnly(v):
 		return fmt.Sprintf("%s show %s right now.%s", ours, statusNoun(v.Measured), last)
 	case v.Source == engine.SourceMeasured && v.HasUptime && reachOnly(v):
+		if loneModel(v) != "" && lastCalls(v) && v.Status == status.Operational {
+			return fmt.Sprintf("The %s server answered %s of our checks in the last 24 hours. %s got an answer.%s",
+				what, engine.Pct(v.Uptime24h), lastCall(v), last)
+		}
+
 		// Not uptime: the server answered, and no model was run.
 		return fmt.Sprintf("The %s server answered %s of our checks in the last 24 hours. %s%s", what, engine.Pct(v.Uptime24h), reachOnlyTests, last)
 	case v.Source == engine.SourceMeasured && v.HasUptime && v.MeasuredVia != "":
@@ -1196,7 +1206,7 @@ func verdictAfter(v *engine.Service, detail string) Verdict {
 	}
 
 	switch {
-	case !tested && verdict.Agree && measuredByUs(v) && dailyCalls(v) != "" && lastCalls(v) && v.Status == status.Operational && !stillListed(v):
+	case !tested && verdict.Agree && measuredByUs(v) && loneCalls(v) != "" && lastCalls(v) && v.Status == status.Operational && !stillListed(v):
 		verdict.Text = "" // the detail has said both
 	case !tested && verdict.Agree && !measuredByUs(v) && v.Status == status.Operational && !stillListed(v):
 		verdict.Text = "Its API server answers our checks. " + reachNote
@@ -1315,6 +1325,14 @@ func (w *Web) isDown(ctx *gofr.Context) (any, error) {
 
 			if v.Measured.Bad() {
 				mSub = "Endpoint checks failing"
+
+				// The API server answers: what fails is the one model we call.
+				if m := loneModel(v); m != "" && !serverFails(v) {
+					mSub = "Our calls to " + m + " failing"
+					if v.Measured == status.Degraded {
+						mSub = "Our calls to " + m + " slow or failing"
+					}
+				}
 			}
 		}
 
@@ -2622,7 +2640,7 @@ func (w *Web) static_(name string) gofr.Handler {
 	return func(ctx *gofr.Context) (any, error) {
 		// An offer for some people shows only through its link. The page's
 		// copy is kept under the offer's code, so nobody else gets to see it.
-		key, code, gone := "static|"+name, "", false
+		key, code, gone, yearly := "static|"+name, "", false, false
 
 		if name == "pricing" {
 			if raw := httpx.From(ctx).Query.Get("offer"); raw != "" {
@@ -2631,6 +2649,12 @@ func (w *Web) static_(name string) gofr.Handler {
 				} else {
 					key, code, gone = key+"|gone", "", true
 				}
+			}
+
+			// The page opens on the monthly price, unless the link names the
+			// year.
+			if yearly = httpx.From(ctx).Query.Get("period") == "year"; yearly {
+				key += "|year"
 			}
 		}
 
@@ -2691,6 +2715,7 @@ func (w *Web) static_(name string) gofr.Handler {
 			if name == "pricing" {
 				p.JSONLD = append(p.JSONLD, JSONLD(faqLD(faq)))
 				p.D.(map[string]any)["FreeAlerts"] = account.LimitsFor(account.Free).MaxAlertServices
+				p.D.(map[string]any)["Yearly"] = yearly
 
 				// A paid plan that cannot be bought is no card: a card with
 				// no price and a waitlist button reads like a plan on sale.

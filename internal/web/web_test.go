@@ -133,7 +133,7 @@ func siteFrom(t *testing.T, f fixture) (*Web, time.Time) {
 	simulated, getenv := true, func(string) string { return "" }
 	if f.real {
 		simulated, getenv = false, func(string) string { return "test-key" }
-		b.Cost.Cost.DailyBudgetUSD = 1e6
+		b.Cost.Cost.DailyBudgetUSD, b.Cost.Cost.MaxCallUSD = 1e6, 0
 	}
 
 	if f.shipped {

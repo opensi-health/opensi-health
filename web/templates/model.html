@@ -8,10 +8,11 @@
 <div class="title">{{template "mark" dict "D" $v.Def "Size" "xl"}}<div class="stack sm"><h1>{{$d.Name}}</h1>
 <div class="line">{{template "st-pill" $m.Status}}</div></div>
 {{if gt (len $v.Models) 1}}<div class="acts"><a href="/status/{{$v.Def.Slug}}" class="btn2">All {{$v.Def.Name}} models</a></div>{{end}}</div>
-<p class="fine dotted"><span>Super Intelligence model</span> <span><i>· </i>{{$v.Def.Name}}</span> <span><i>· </i>{{lower $m.Tier}} tier</span> <span><i>· </i>called {{every $m.Every}}{{if $d.Retried}}, and again after {{$d.Retries}} when a call fails{{end}}</span>{{if not $m.Window.Latest.IsZero}} <span><i>· </i>last call {{ago $m.Window.Latest .Now}}</span>{{end}}{{if $m.Sample}} <span>{{template "look-sample" $m.Sample}}</span>{{end}}</p>
+<p class="fine dotted"><span>Super Intelligence model</span> <span><i>· </i>{{$v.Def.Name}}</span> <span><i>· </i>{{lower $m.Tier}} tier</span> <span><i>· </i>called {{every $m.Every}}{{during $m.Closer}}{{if $d.Retried}}, and again after {{$d.Retries}} when a call fails{{end}}</span>{{if not $m.Window.Latest.IsZero}} <span><i>· </i>last call {{ago $m.Window.Latest .Now}}</span>{{end}}{{if $m.Sample}} <span>{{template "look-sample" $m.Sample}}</span>{{end}}</p>
 </section>
 
 {{with fewModelNote $m}}<p class="small">{{.}}.</p>{{end}}
+<p class="small">Each call is one small request{{if le (len .S.Regions) 1}} from one server{{end}}. One failed or slow call alone does not change the status.</p>
 {{if or $m.HasUptime $m.Has90d $m.P95Hour $m.HasDrift}}<section aria-label="Key numbers"><dl class="facts">
 {{if $m.HasUptime}}<div><dt>Uptime · 24 hours</dt><dd>{{pct $m.Uptime24h}}</dd></div>{{end}}
 {{if $m.Has90d}}<div><dt>Uptime · {{daySpan (figureDays $m.Days)}}</dt><dd>{{pct $m.Uptime90d}}</dd></div>{{end}}

@@ -98,6 +98,9 @@ func SocialText(ev incident.Event, link string, now time.Time) (text, moment str
 		head = fmt.Sprintf("Resolved: %s is back after a major outage.", name)
 		if d := lastedText(inc, now); d != "" {
 			head = fmt.Sprintf("Resolved: %s is back after a major outage that lasted %s.", name, d)
+			if !inc.OneLevel() {
+				head = fmt.Sprintf("Resolved: %s is back after an incident of %s, a major outage at its worst.", name, d)
+			}
 		}
 
 		if lead, ok := inc.Lead(); ok {

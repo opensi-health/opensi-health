@@ -9,6 +9,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/opensi-health/opensi-health/internal/catalog"
+	"github.com/opensi-health/opensi-health/internal/config"
 	"github.com/opensi-health/opensi-health/internal/engine"
 	"github.com/opensi-health/opensi-health/internal/incident"
 	"github.com/opensi-health/opensi-health/internal/status"
@@ -114,7 +115,7 @@ func noReading(v *engine.Service) string {
 // incident read from it is open and still on its list. One that is recovering
 // is no longer listed, and one read from the page's headline alone never was.
 func stillListed(v *engine.Service) bool {
-	if v.Official != status.Operational {
+	if v.Official != status.Operational || !v.PageLists {
 		return false
 	}
 
@@ -161,6 +162,10 @@ func readingClause(v *engine.Service, name string) string {
 		case pageSays(v):
 			return pageName(v) + " status page reports a problem" + forPart(v, "with", name)
 		case measuredHow(v) == howCalls:
+			if m := loneModel(v); m != "" && !serverFails(v) {
+				name = m
+			}
+
 			return "our calls to " + name + " show " + statusNoun(v.Status)
 		}
 
@@ -285,8 +290,8 @@ func unreadLine(s *engine.Snapshot) string {
 }
 
 // callsPhrase is how often the calls of ours that really run are made to a
-// service's models: "one model call every 24 h", or "one model call to each
-// of 2 models every 24 h". The intervals are the ones the scheduler runs
+// service's models: "one small call to Claude Haiku 5.5 every 5 min", or "one
+// model call to each of 2 models every 24 h". The intervals are the ones the scheduler runs
 // (engine.Model.Every: the check's own in the catalog or PROBE_INTERVALS,
 // else its tier's on the profile), as todayLine says them for the site. It is
 // "" when no call runs. Every page that says how often one service is called
@@ -298,12 +303,14 @@ func callsPhrase(v *engine.Service) string {
 
 	var lo, hi time.Duration
 
-	n := 0
+	n, name, also := 0, "", ""
 
 	for _, m := range v.Models {
 		if !realCall(m) || m.Every <= 0 {
 			continue
 		}
+
+		name = m.Name
 
 		if lo == 0 || m.Every < lo {
 			lo = m.Every
@@ -311,23 +318,70 @@ func callsPhrase(v *engine.Service) string {
 
 		hi = max(hi, m.Every)
 		n++
+
+		if d := closerCall(m); d > 0 {
+			also = duringProblem(d)
+		}
 	}
 
 	switch {
 	case n == 0:
 		return ""
 	case n == 1:
-		return "one model call " + Every(lo)
+		return "one small call to " + name + " " + Every(lo) + also
 	case lo == hi:
-		return "one model call to each of " + Count(n, "model", "models") + " " + Every(lo)
+		return "one model call to each of " + Count(n, "model", "models") + " " + Every(lo) + also
 	}
 
-	return "model calls every " + Span(lo) + " to " + Span(hi)
+	return "model calls every " + Span(lo) + " to " + Span(hi) + also
 }
 
-// dailyCalls is callsPhrase for a service none of whose models is called more
-// than once a day, else "": such calls are not "real calls" all day.
-func dailyCalls(v *engine.Service) string {
+// duringProblem follows how often a model is called, where it is also called
+// more closely while there is a problem: every is how often at most then. The
+// day's budget can end that. It is "" for 0.
+func duringProblem(every time.Duration) string {
+	switch every {
+	case 0:
+		return ""
+	case time.Minute:
+		return " (up to every minute during a problem)"
+	}
+
+	return " (up to every " + Span(every) + " during a problem)"
+}
+
+// closerCall is the interval a model is called at most closely during a
+// problem, else 0. One called an hour apart or less often never is.
+func closerCall(m *engine.Model) time.Duration {
+	if m.Every >= config.SparseFrom {
+		return 0
+	}
+
+	return m.Closer
+}
+
+// closerIn is duringProblem of a model of one of the providers that is called
+// more closely then, else "".
+func closerIn(calls map[*engine.Service]bool) string {
+	for v := range calls {
+		for _, m := range v.Models {
+			if d := closerCall(m); d > 0 && realCall(m) {
+				return duringProblem(d)
+			}
+		}
+	}
+
+	return ""
+}
+
+// loneCalls is callsPhrase for a service whose calls can't speak for it: only
+// one of its models is called, or none more than once a day. Else it is "".
+// Such calls are not "real calls" to the service all day (I44, I167).
+func loneCalls(v *engine.Service) string {
+	if v.OneModel {
+		return callsPhrase(v)
+	}
+
 	for _, m := range v.Models {
 		if realCall(m) && m.Every < 24*time.Hour {
 			return ""
@@ -337,19 +391,24 @@ func dailyCalls(v *engine.Service) string {
 	return callsPhrase(v)
 }
 
-// lastCall is our model call to a service that is called no more than once a
-// day: "Our last daily model call to the Claude API".
+// lastCall is our last call to a service of loneCalls: "Our last call to Claude
+// Haiku 5.5", or "Our last daily model calls to the Claude API".
 func lastCall(v *engine.Service) string {
-	n, daily := 0, ""
+	n, daily, name := 0, "", ""
 
 	for _, m := range v.Models {
 		if realCall(m) && m.Every > 0 {
 			n++
+			name = m.Name
 
 			if m.Every == 24*time.Hour {
 				daily = "daily "
 			}
 		}
+	}
+
+	if n == 1 {
+		return "Our last " + daily + "call to " + name
 	}
 
 	return "Our last " + daily + "model " + plural(n, "call", "calls") + " to " + theName(calledName(v))
@@ -369,7 +428,8 @@ func lastCalls(v *engine.Service) bool {
 			continue
 		}
 
-		if m.Status != status.Operational {
+		// One missed call changes no status, and it got no answer.
+		if m.Status != status.Operational || m.Window.N == 0 || m.Window.OK < m.Window.N || m.Window.Ours > 0 {
 			return false
 		}
 
@@ -377,6 +437,22 @@ func lastCalls(v *engine.Service) bool {
 	}
 
 	return n > 0
+}
+
+// loneModel is the one model we call of the several a service has, or "". What
+// our calls find is said of it by its name (I167).
+func loneModel(v *engine.Service) string {
+	if !v.OneModel {
+		return ""
+	}
+
+	for _, m := range v.Models {
+		if realCall(m) {
+			return m.Name
+		}
+	}
+
+	return ""
 }
 
 // calledName is what our own calls and checks reach. The product line of a

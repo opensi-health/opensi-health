@@ -105,7 +105,7 @@ func keyedSite(t *testing.T, budget float64, keys map[string]string, days int) (
 
 	b := holder.Get()
 	if budget > 0 {
-		b.Cost.Cost.DailyBudgetUSD = budget
+		b.Cost.Cost.DailyBudgetUSD, b.Cost.Cost.MaxCallUSD = budget, 0
 	}
 
 	now := time.Date(2026, 10, 5, 16, 0, 0, 0, time.UTC)

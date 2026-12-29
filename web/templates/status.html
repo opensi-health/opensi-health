@@ -108,7 +108,7 @@
 {{range $v.Models}}
 <tr>
 <td><a href="/status/{{$v.Def.Slug}}/{{.Slug}}" class="svc-c">{{.Name}}{{if .Via}} via {{.Via}}{{end}}</a></td>
-<td data-l="Tier">{{.Tier}} · <span class="tie">{{every .Every}}</span></td>
+<td data-l="Tier">{{.Tier}} · <span class="tie">{{every .Every}}</span>{{if .Closer}} <span class="small">{{during .Closer}}</span>{{end}}</td>
 <td data-l="Status">{{template "st" .Status}}</td>
 <td data-l="Uptime · 24 h" class="r">{{if .HasUptime}}{{pct .Uptime24h}}{{else}}<span class="small">{{if .Few24h}}too few calls{{else}}not enough data{{end}}</span>{{end}}</td>
 <td data-l="p95 first token" class="r">{{if .P95Hour}}{{ms .P95Hour}}{{else}}<span class="small">{{if .Few24h}}too few calls{{else}}not enough data{{end}}</span>{{end}}</td>
@@ -118,6 +118,7 @@
 </tbody>
 </table>
 </div>
+{{if $v.OneModel}}<p class="fine">This is the only {{$v.Def.Name}} model {{$v.WeCall}}. Each call is one small request{{if le (len .S.Regions) 1}} from one server{{end}}, so it says that this model answered us, not how the other models are doing.</p>{{end}}
 </section>
 {{end}}
 

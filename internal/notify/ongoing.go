@@ -40,8 +40,8 @@ func (d *Dispatcher) QueueOngoing(teamID uint64, inc incident.Incident) func(con
 		return func(context.Context) {}
 	}
 
-	// A guest hears this before whatever comes next about the incident.
-	turn := d.events.take(inc.ID)
+	// A guest hears this before whatever comes next about the service.
+	turn := d.events.take(uint64(inc.ServiceID))
 	d.busy.Add(1)
 
 	return func(ctx context.Context) {

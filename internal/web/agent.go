@@ -82,8 +82,8 @@ func ReadingOf(c *catalog.Catalog, v *engine.Service, asked string, now time.Tim
 	switch measuredHow(v) {
 	case howCalls:
 		r.Ours = "real calls"
-		if dailyCalls(v) != "" && v.Reached {
-			r.Ours = "that its API server answers, and one model call a day"
+		if loneCalls(v) != "" && v.Reached {
+			r.Ours = "that its API server answers, and " + loneCalls(v)
 		}
 	case howEndpoint:
 		r.Ours = "endpoint checks"

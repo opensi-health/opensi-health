@@ -11,6 +11,7 @@ import (
 	"net/http"
 	"net/netip"
 	"net/url"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -24,8 +25,8 @@ import (
 	"github.com/opensi-health/opensi-health/internal/store"
 )
 
-// The sponsor's sign: one company at a time pays for a lit sign with its logo
-// in the city of the home page, for a fixed time. Money buys the sign and
+// The sponsors' signs: up to three companies at a time (sponsor.Seats) pay for a
+// lit sign with their logo in the city of the home page, for a fixed time. Money buys the sign and
 // nothing else: this feature reads no status and has no way to change one, and
 // a company that is listed here can't buy it.
 
@@ -355,17 +356,16 @@ func (s *Sponsors) Sells(admin bool) bool {
 	return set.On && s.product() != "" && (admin || !s.testing())
 }
 
-// Sign is the sponsor whose sign is lit. A sign that was bought in test mode
-// shows to operators only, and one whose website failed our checks to nobody.
-func (s *Sponsors) Sign(admin bool) (store.SponsorOrder, bool) {
+// Signs are the sponsors whose signs are lit, by their places. One that was
+// bought in test mode shows to operators only, and one that is dark for its
+// website or for looks that could not tell to nobody: it keeps its place, dark.
+func (s *Sponsors) Signs(admin bool) []store.SponsorOrder {
 	set, live := s.book()
 	if !set.On || (s.testing() && !admin) {
-		return store.SponsorOrder{}, false
+		return nil
 	}
 
-	o, ok := sponsor.Up(live, s.now())
-
-	return o, ok && !sponsor.IsDark(o)
+	return slices.DeleteFunc(sponsor.Lit(live, s.now()), sponsor.IsDark)
 }
 
 // sponsorAsk is the form as it was typed.

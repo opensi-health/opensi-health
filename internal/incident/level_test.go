@@ -45,21 +45,21 @@ func TestI165TheLevelNowOfAStoredIncident(t *testing.T) {
 		want status.Status
 		word string
 	}{
-		"kept": {Incident{Severity: status.Major, Detail: Detail{LevelNow: "partial-outage"}}, status.Partial, "Partial outage"},
+		"kept": {Incident{Severity: status.Major, Detail: Detail{LevelNow: "partial-outage"}}, status.Partial, "Partial outage now"},
 		"kept wins over the timeline": {Incident{Severity: status.Major, Detail: Detail{LevelNow: "degraded",
-			Timeline: []Entry{line(5, "Status changed to partial outage.")}}}, status.Degraded, "Degraded"},
+			Timeline: []Entry{line(5, "Status changed to partial outage.")}}}, status.Degraded, "Degraded now"},
 		"kept, and worse than its worst": {Incident{Severity: status.Degraded, Detail: Detail{LevelNow: "major-outage"}}, status.Degraded, "Degraded"},
 		"kept, and no level":             {Incident{Severity: status.Partial, Detail: Detail{LevelNow: "operational"}}, status.Partial, "Partial outage"},
 		"told by its last line": {Incident{Severity: status.Major, Detail: Detail{Timeline: []Entry{line(1, "Status changed to major outage."),
-			line(5, "We now show it as a partial outage."), line(6, "Mistral posted an update.")}}}, status.Partial, "Partial outage"},
-		"told in the old words": {Incident{Severity: status.Major, Detail: Detail{Timeline: []Entry{line(5, "We now show it as Degraded.")}}}, status.Degraded, "Degraded"},
+			line(5, "We now show it as a partial outage."), line(6, "Mistral posted an update.")}}}, status.Partial, "Partial outage now"},
+		"told in the old words": {Incident{Severity: status.Major, Detail: Detail{Timeline: []Entry{line(5, "We now show it as Degraded.")}}}, status.Degraded, "Degraded now"},
 		"a line of someone else": {Incident{Severity: status.Major, Detail: Detail{Timeline: []Entry{
 			line(5, "Acme: “Status changed to degraded.”")}}}, status.Major, "Major outage"},
 		"never changed": {Incident{Severity: status.Major}, status.Major, "Major outage"},
 		"opened again since": {Incident{Severity: status.Major, Detail: Detail{ReopenedAt: at(9),
 			Timeline: []Entry{line(5, "Status changed to partial outage.")}}}, status.NoData, "Major outage at its worst"},
 		"opened again, and told since": {Incident{Severity: status.Major, Detail: Detail{ReopenedAt: at(9),
-			Timeline: []Entry{line(12, "Status changed to partial outage.")}}}, status.Partial, "Partial outage"},
+			Timeline: []Entry{line(12, "Status changed to partial outage.")}}}, status.Partial, "Partial outage now"},
 		"opened again at the lowest there is": {Incident{Severity: status.Degraded, Detail: Detail{ReopenedAt: at(9)}}, status.Degraded, "Degraded"},
 		"over":                                {Incident{Severity: status.Major, ResolvedAt: at(60), Detail: Detail{LevelNow: "degraded"}}, status.Operational, "Major outage"},
 	} {
@@ -163,7 +163,7 @@ func TestI165AListSaysTheLevelNow(t *testing.T) {
 	t.Parallel()
 
 	inc := Incident{Severity: status.Major, Current: status.Partial, StartedAt: at(0)}
-	if inc.LevelWord() != "Partial outage" || inc.SeverityWord() != "Major outage" || inc.Level() != status.Partial {
+	if inc.LevelWord() != "Partial outage now" || inc.SeverityWord() != "Major outage" || inc.Level() != status.Partial {
 		t.Errorf("open: %q, record %q", inc.LevelWord(), inc.SeverityWord())
 	}
 
@@ -175,7 +175,7 @@ func TestI165AListSaysTheLevelNow(t *testing.T) {
 
 	// So too where the page has other trouble but no longer lists this one.
 	inc.Current, inc.Detail.RecoveringSince = status.Partial, at(5)
-	if level, ok := inc.LevelNow(); inc.LevelWord() != "Major outage" || ok {
+	if level, ok := inc.LevelNow(); inc.LevelWord() != "Major outage at its worst" || ok {
 		t.Errorf("no longer listed: %q, level now %v %v", inc.LevelWord(), level, ok)
 	}
 
@@ -192,5 +192,22 @@ func TestI165AListSaysTheLevelNow(t *testing.T) {
 	minor := Incident{Severity: status.Degraded, Current: status.Degraded, StartedAt: at(0), Detail: Detail{Source: SourceOfficial, Impact: probe.ImpactMinor}}
 	if !strings.HasPrefix(minor.LevelWord(), "Minor") {
 		t.Errorf("minor: %q", minor.LevelWord())
+	}
+}
+
+// Degraded is the lowest level there is: one never worse is not said to be so
+// "now" or "at its worst".
+func TestL1DegradedAloneIsSaidPlainly(t *testing.T) {
+	for name, inc := range map[string]Incident{
+		"level not known": {Severity: status.Degraded, Current: status.NoData, StartedAt: at(0)},
+		"over, with a gap": {Severity: status.Degraded, Current: status.Operational, StartedAt: at(0), ResolvedAt: at(60),
+			Detail: Detail{LevelGap: true}},
+		"going on, with a time no problem showed": {Severity: status.Degraded, Current: status.Degraded, StartedAt: at(30),
+			Detail: Detail{Source: SourceOfficial, VendorStarted: at(0)}},
+	} {
+		word, line := inc.LevelWord(), inc.ShownLine()
+		if word != "Degraded" || strings.Contains(line, "at its worst") || strings.Contains(line, "degraded now") {
+			t.Errorf("%s: %q, %q", name, word, line)
+		}
 	}
 }

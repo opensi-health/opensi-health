@@ -8,10 +8,12 @@ import (
 	"slices"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/opensi-health/opensi-health/internal/notify/mailtpl"
 	"github.com/opensi-health/opensi-health/internal/sponsor"
 	"github.com/opensi-health/opensi-health/internal/store"
+	rule "github.com/opensi-health/opensi-health/internal/wording"
 )
 
 // The emails to a sponsor, and those to the operators about one. Each is owed
@@ -134,21 +136,43 @@ func (s *Sponsors) letter(ctx context.Context, m store.SponsorMail) (Message, er
 		return s.toUs(m, o, refunds), nil
 	}
 
-	subject, lead, button := s.words(m, o, refunds)
-	if subject == "" {
+	w := s.words(m, o, refunds)
+	if w.subject == "" {
 		return Message{}, nil
 	}
 
-	e := mailtpl.Email{Heading: subject, Lead: lead, Button: mailtpl.Link{Label: button, URL: s.orderURL(o)}, Why: sponsorWhy}
+	button := cmp.Or(w.button, "Open your sign's page")
+	e := mailtpl.Email{
+		Preheader: w.line, Heading: w.heading, Lead: w.lead, Button: mailtpl.Link{Label: button, URL: s.orderURL(o)}, WriteLink: true, Calm: !w.act, Why: sponsorWhy,
+	}
+
 	if s.contact != "" {
 		e.Note = "Questions? Answer this email."
 	}
 
+	return s.message(m, o.Email, s.contact, subjectOf(w.subject, o), e), nil
+}
+
+// sponsorWords is what a sponsor reads: the news in the subject, a line after it
+// in an inbox, and a few in the email.
+type sponsorWords struct {
+	subject, line, heading string
+	lead                   []string
+	button                 string // "" for that of the sign's page
+	act                    bool   // there is something to do
+}
+
+// subjectOf adds whose sign it is, where a phone still shows it.
+func subjectOf(subject string, o store.SponsorOrder) string {
 	if o.Test {
 		subject = "Test: " + subject
 	}
 
-	return s.message(m, o.Email, s.contact, subject, e), nil
+	if with := subject + ": " + o.Name; o.Name != "" && utf8.RuneCountInString(with) <= rule.SubjectMax {
+		return with
+	}
+
+	return subject
 }
 
 // codeLetter carries the code that shows whose a website is. Whoever gets it may
@@ -156,19 +180,24 @@ func (s *Sponsors) letter(ctx context.Context, m store.SponsorMail) (Message, er
 func (s *Sponsors) codeLetter(o store.SponsorOrder, email, code string, now time.Time) Message {
 	host := sponsorHost(o.URL)
 	e := mailtpl.Email{
-		Preheader: "It shows that " + host + " is yours. Good for 30 minutes.",
-		Heading:   "Your code for " + host,
+		Preheader: "Good for 30 minutes. It shows us that the website is yours.",
+		Heading:   "Is " + host + " yours?",
 		Lead: []string{
-			"Somebody asked for a sponsor's sign for " + host + " on OpenSI Health. This code shows us that the website is yours. Type it on the page you have open.",
+			"Somebody asked for a sponsor's sign for it on OpenSI Health. If it was you, type this code on the page you have open.",
 		},
 		Code:   mailtpl.Fact{Key: "Your code, good for 30 minutes", Value: code[:3] + "-" + code[3:]},
-		Button: mailtpl.Link{Label: "Open the page of your sign", URL: s.orderURL(o)},
-		Note:   "You didn't ask for it? Do nothing, and give the code to nobody. Without it no sign goes up.",
-		Why:    sponsorWhy,
+		Button: mailtpl.Link{Label: "Open that page again", URL: s.orderURL(o)}, WriteLink: true,
+		Note: "You didn't ask for it? Do nothing, and give the code to nobody. Without it no sign goes up.",
+		Why:  sponsorWhy,
+	}
+
+	subject := "Your code for " + host
+	if utf8.RuneCountInString(subject) > rule.SubjectMax {
+		subject = "Your code for your website"
 	}
 
 	return Message{
-		To: email, ReplyTo: s.contact, Subject: "Your code for " + host, Key: "sponsor-code-" + idText(o.ID) + "-" + idText(uint64(now.UnixMilli())),
+		To: email, ReplyTo: s.contact, Subject: subject, Key: "sponsor-code-" + idText(o.ID) + "-" + idText(uint64(now.UnixMilli())),
 		Text: e.Lead[0] + "\n\n" + e.Code.Key + ": " + e.Code.Value + "\n\n" + e.Button.Label + ": " + e.Button.URL + "\n\n" + e.Note + "\n\n" + e.Why + "\n",
 		HTML: mailtpl.Part(e),
 	}
@@ -177,7 +206,7 @@ func (s *Sponsors) codeLetter(o store.SponsorOrder, email, code string, now time
 func (s *Sponsors) message(m store.SponsorMail, to, reply, subject string, e mailtpl.Email) Message {
 	var b strings.Builder
 
-	b.WriteString(strings.Join(e.Lead, "\n\n") + "\n\n")
+	b.WriteString(e.Heading + "\n\n" + strings.Join(e.Lead, "\n\n") + "\n\n")
 
 	for _, f := range e.Facts {
 		b.WriteString(f.Key + ": " + f.Value + "\n")
@@ -195,80 +224,84 @@ func (s *Sponsors) message(m store.SponsorMail, to, reply, subject string, e mai
 }
 
 // words is what a sponsor reads.
-func (s *Sponsors) words(m store.SponsorMail, o store.SponsorOrder, refunds []store.SponsorRefund) (subject string, lead []string, button string) {
-	const see = "See your sign's page"
-
+func (s *Sponsors) words(m store.SponsorMail, o store.SponsorOrder, refunds []store.SponsorRefund) sponsorWords {
 	var (
-		city  = "in the city on our home page"
-		dates = "It is up from " + moment(o.StartsAt) + " to " + moment(o.EndsAt) + ". It goes dark by itself, and nothing is charged again."
-		back  = owedWords(refunds, m.Kind)
+		up, dark = clockOf(o.StartsAt), clockOf(o.End())
+		waits    = o.StartsAt.After(s.now())
+		back     = owedWords(refunds, m.Kind)
+	)
+
+	const (
+		takeBack = "If that doesn't suit you, take it back on its page before then, and you get all your money back."
+		whole    = "All of it goes back to you."
 	)
 
 	switch m.Kind {
 	case "approved":
-		return "Your logo can go up: " + o.Name, []string{
-			"We looked at your logo and your website, and both are fine. Your sign goes up " + city + " once it is paid.",
-			fmt.Sprintf("%s costs %s, before tax. The price holds until %s. If you don't pay, nothing happens.", capital(lengthWords(o.Length)), money(o.Price, o.Currency), longDay(payBy(o))),
-		}, "See the dates and pay"
+		return sponsorWords{subject: "Your logo can go up", line: "Your logo and your website are fine. You haven't paid yet.", heading: "Your sign can go up", lead: []string{
+			"We looked at your logo and your website, and both are fine.",
+			fmt.Sprintf("%s is %s before tax. The price holds until %s. If you don't pay, nothing happens.", capital(lengthWords(o.Length)), money(o.Price, o.Currency), longDay(payBy(o))),
+		}, button: "See the dates and pay", act: true}
 	case "refused":
-		return "We can't put up the sign of " + cmp.Or(o.Name, sponsorHost(o.URL)), []string{"We looked at your logo and your website, and we have to say no. " + o.Reason, "You have paid nothing, and nothing is owed."}, see
+		return sponsorWords{subject: "We can't put up your sign", line: "You have paid nothing.", heading: "We have to say no", lead: []string{
+			"We looked at your logo and your website. " + o.Reason, "You have paid nothing, and nothing is owed. You can ask again with another logo or website.",
+		}, act: true}
 	case "paid", "paid_later":
-		lead := []string{"Thank you. We got your payment."}
-
-		if o.StartsAt.After(s.now()) {
-			lead[0] += " Another sponsor's sign is up until then, so yours waits for its date."
-		} else {
-			lead[0] += " Your sign is lit " + city + " now."
-		}
-
-		if m.Kind == "paid_later" {
-			lead = append(lead, "That is later than the page said when you went to pay: another sponsor paid before you. If the date doesn't suit you, take the sign back on its page before it starts, and you get all your money back.")
-		}
-
-		lead = append(lead, dates)
-
-		if o.Length == sponsor.Secured {
-			lead = append(lead, "Nobody can take the place from you in these seven days.")
-		} else {
-			lead = append(lead, "Another sponsor can take the place with a secured week. Then you get back what you paid for the days that are left.")
-		}
-
-		return "Your sign is paid: " + o.Name, lead, see
+		return s.paidWords(m, o)
 	case "secured":
-		return "Your sign is secured: " + o.Name, []string{"Thank you. We got your payment. Nobody can take the place from you until " + moment(o.SecuredTo) + ".", dates}, see
+		return sponsorWords{subject: "Your sign is secured", line: "Nobody can take your place until " + clockOf(o.SecuredTo) + ".", heading: "Your place is safe", lead: []string{
+			"Thank you. Nobody can take your place until " + clockOf(o.SecuredTo) + ". Your sign is up until " + clockOf(o.EndsAt) + ", as before.",
+		}}
 	case "moved":
-		return "Your sign has a new date: " + o.Name, []string{
-			"Another sponsor paid for a secured week, and that goes first. Your sign loses no day, but it starts later.", dates,
-			"If the new date doesn't suit you, take the sign back on its page before it starts, and you get all your money back.",
-		}, see
+		return sponsorWords{subject: "A new date for your sign", line: "It goes up on " + up + ". You lose no day.", heading: "Your sign goes up later", lead: []string{
+			"Another sponsor paid for a secured week, and that goes first. Your sign now goes up on " + up + " and goes dark on " + dark + ". You lose no day.", takeBack,
+		}, act: true}
 	case sponsor.Replaced:
-		return "Your sign makes room: " + o.Name, []string{"Another sponsor paid for a secured week, so your sign goes dark on " + moment(o.CutAt) + ".", back}, see
+		goes := "goes"
+		if !o.CutAt.After(s.now()) {
+			goes = "went"
+		}
+
+		return sponsorWords{subject: "Your sign ends early", line: "A secured week takes its place. You get your unused days back.", heading: "Another sponsor takes your place", lead: []string{
+			"They paid for a secured week, so your sign " + goes + " dark on " + clockOf(o.CutAt) + ".", back,
+		}}
 	case "kept":
-		return "Your sign stays: " + o.Name, []string{"The sponsor whose secured week was to take the place of your sign is not coming, so yours stays. The money we said we'd pay back is not owed any more.", dates}, see
+		return sponsorWords{subject: "Your sign stays", line: "Nobody needs your place any more.", heading: "You keep your place", lead: []string{
+			"The other sponsor doesn't need your place any more, so your sign is up until " + clockOf(o.EndsAt) + ", as before. The money we said we'd pay back is not owed now.",
+		}}
 	case sponsor.Stopped:
-		return "We took your sign down: " + o.Name, []string{"We took your sign down for a reason of our own.", back}, see
+		return sponsorWords{subject: "We took your sign down", line: "You get your unused days back.", heading: "Your sign is off", lead: []string{"We took it down for a reason of our own.", back}}
 	case "closed":
-		return "Your website doesn't open for us: " + o.Name, []string{
-			o.FailedWhy, "We look again every hour. If it isn't right by " + moment(o.FailedAt.Add(sponsor.Patience)) + ", your sign goes dark until it is. Its days run on.",
-		}, see
+		return sponsorWords{subject: "We can't open your website", line: "Your sign goes dark if that stays so.", heading: "Please look at your website", lead: []string{
+			o.FailedWhy, "We look again every hour. If it isn't right by " + clockOf(o.FailedAt.Add(sponsor.Patience)) + ", your sign goes dark until it is. Its days run on.",
+		}, act: true}
 	case "dark":
 		if o.DarkAt.IsZero() {
-			return "", nil, ""
+			return sponsorWords{}
 		}
 
-		subject, then := "Your sign is dark for now: "+o.Name, "your sign lights up by itself once the check passes. Its days run on."
-		if o.StartsAt.After(s.now()) {
-			subject, then = "Your sign can't go up yet: "+o.Name, "your sign goes up on its date if the check passes by then."
+		w := sponsorWords{subject: "Your sign is dark for now", line: "It lights up by itself once your website passes our check.", heading: "Please look at your website", act: true}
+		if waits {
+			w.subject, w.line = "Your sign can't go up yet", "It goes up on its date if your website passes our check by then."
 		}
 
-		over, unchecked := moment(o.DarkAt.Add(sponsor.Darkness)), o.Unsure >= sponsor.UnsureDark
+		over, unchecked := clockOf(o.DarkAt.Add(sponsor.Darkness)), o.Unsure >= sponsor.UnsureDark
 
 		if o.FailedAt.IsZero() {
-			return subject, []string{
-				"We could not check your website: our last looks ended with no answer, which may be our fault. So your sign is dark for now.",
-				"We look again every hour, and " + then + " If no look has passed by " + over +
+			w.line, w.heading, w.act = "We could not check your website, which may be our fault.", "We could not check your website", false
+
+			then := "Your sign lights up by itself once a look passes. Its days run on."
+			if waits {
+				then = "Your sign goes up on its date if a look has passed by then."
+			}
+
+			w.lead = []string{
+				"Our last looks ended with no answer, which may be our fault. So your sign is dark for now.",
+				"We look again every hour. " + then + " If no look has passed by " + over +
 					", the sign is over and you get back what you paid for the days that are left, the dark ones included.",
-			}, see
+			}
+
+			return w
 		}
 
 		last := "."
@@ -276,57 +309,108 @@ func (s *Sponsors) words(m store.SponsorMail, o store.SponsorOrder, refunds []st
 			last = ", the dark ones included."
 		}
 
-		return subject, []string{
-			"Our check of your website did not pass. " + o.FailedWhy,
-			"We look again every hour, and " + then + " If it still doesn't pass on " + over +
+		w.lead = []string{
+			"Our check of it did not pass. " + o.FailedWhy,
+			"We look again every hour, and the days of your sign run on. If it still doesn't pass on " + over +
 				", the sign is over and you get back what you paid for the days that are left" + last,
-		}, see
-	case "back":
-		if o.StartsAt.After(s.now()) {
-			return "Your sign can go up: " + o.Name, []string{"Our check of your website passes again, so your sign goes up on its date.", dates}, see
 		}
 
-		return "Your sign is lit again: " + o.Name, []string{"Our check of your website passes, so your sign is back.", dates}, see
+		return w
+	case "back":
+		if waits {
+			return sponsorWords{subject: "Your sign can go up", line: "Your website passes our check again.", heading: "All is well again", lead: []string{"Your sign goes up on " + up + " and goes dark on " + dark + "."}}
+		}
+
+		return sponsorWords{subject: "Your sign is lit again", line: "Your website passes our check.", heading: "You're back in the city", lead: []string{"Your sign is up until " + dark + "."}}
 	case sponsor.Unfit:
 		why := cmp.Or(o.FailedWhy, "We could not check your website, which may be our fault.")
 
-		return "Your sign is over: " + o.Name, []string{"Your sign was dark for three days. " + why, back}, see
+		return sponsorWords{subject: "Your sign is over", line: "It was dark for three days.", heading: "We have ended it", lead: []string{
+			"Your sign was dark for three days. " + why, back,
+		}}
 	case sponsor.Undone:
-		return "You took your sign back: " + o.Name, []string{"You took your sign back before it went up.", back}, see
+		return sponsorWords{subject: "You took your sign back", line: whole, heading: "You get your money back", lead: []string{"Your sign never went up. " + back}}
 	case sponsor.Broke:
-		lead := []string{"Your sign broke the rules that stand on the page about sponsors, so we took it down. The days that were left are not paid back."}
+		w := sponsorWords{subject: "We took your sign down", line: "It broke the rules for sponsors.", heading: "Your sign broke the rules", lead: []string{
+			"The rules stand on the page about sponsors. The days that were left are not paid back.",
+		}}
 
 		if slices.ContainsFunc(refunds, func(r store.SponsorRefund) bool { return r.Why == sponsor.Replaced }) {
-			lead = append(lead, "What we owed you before that, for the days after another sponsor's start, stays yours.")
+			w.lead = append(w.lead, "What we owed you before that, for the days after another sponsor's start, stays yours.")
 		}
 
-		return "We took your sign down: " + o.Name, lead, see
+		return w
 	case sponsor.Twice:
-		return "You paid twice for " + o.Name, []string{"We got a second payment for days that you had paid for already.", back}, see
+		return sponsorWords{subject: "You paid twice", line: "The second payment goes back to you.", heading: "Once was enough", lead: []string{"We got a second payment for days that you had paid for already.", back}}
 	case sponsor.Short:
-		return "Your payment was not the price: " + o.Name, []string{"We got a payment of another sum than the one we asked for, so it bought no days.", back}, see
+		return sponsorWords{subject: "Your payment didn't match the price", line: whole, heading: "It bought no days", lead: []string{"We got another sum than the one on the page.", back}}
 	case sponsor.Late:
-		return "Your payment came too late: " + o.Name, []string{"We got your payment, but by then there was nothing left that it could pay for.", back}, see
+		return sponsorWords{subject: "Your payment came too late", line: whole, heading: "Nothing was left to pay for", lead: []string{"By the time we got it, there was nothing left that it could pay for.", back}}
 	case "refunded":
 		for _, r := range refunds {
 			if r.ID == m.Ref {
-				return "We paid back " + money(r.Amount, r.Currency) + ": " + o.Name, []string{
-					"We paid back " + money(r.Amount, r.Currency) + " for your sponsor's sign. Banks can take up to ten days to show it.",
-				}, see
+				sum := money(r.Amount, r.Currency)
+
+				return sponsorWords{subject: "We paid back " + sum, line: "Banks can take 3 to 15 business days to show it.", heading: "Your money is on its way", lead: []string{
+					"It is " + sum + " for your sponsor's sign. Your bank can take 3 to 15 business days to show it.",
+				}}
 			}
 		}
 	}
 
-	return "", nil, ""
+	return sponsorWords{}
+}
+
+// paidWords is what a sponsor reads who has just paid.
+func (s *Sponsors) paidWords(m store.SponsorMail, o store.SponsorOrder) sponsorWords {
+	up, dark := clockOf(o.StartsAt), clockOf(o.EndsAt)
+
+	if !o.StartsAt.After(s.now()) {
+		w := sponsorWords{subject: "Your sign is lit", line: "It is in the city on our home page until " + dark + ".", heading: "You're in the city", lead: []string{
+			"Thank you. Your sign is lit on our home page until " + dark + ". It goes dark by itself, and nothing is charged again.",
+		}}
+
+		if o.Length == sponsor.Secured {
+			w.lead = append(w.lead, "Nobody can take the place from you in these seven days.")
+		} else {
+			w.lead = append(w.lead, "It can be replaced only while all three places are taken or booked: a secured week then takes that of the sign with the fewest days left that isn't secured. "+
+				"You get back what you paid for every day you lose.")
+		}
+
+		return w
+	}
+
+	w := sponsorWords{subject: "Your sign is paid", line: "It goes up on " + up + ".", heading: "Your sign has its date", lead: []string{
+		"Thank you. Your sign goes up on " + up + " and goes dark on " + dark + ". Nothing is charged again.",
+	}}
+
+	why := "No place is free for all of your days before that."
+
+	switch _, live := s.book(); {
+	case sponsor.FollowsOwn(live, o):
+		why = "These days start after the ones you had already."
+	case m.Kind == "paid_later":
+		why = "That is later than the page said when you went to pay: another sponsor paid before you."
+	}
+
+	w.lead = append(w.lead, why+" Until it goes up you can take it back on its page, and you get all your money back.")
+
+	if o.Length != sponsor.Secured {
+		w.lead = append(w.lead, "A sponsor with a secured week can still move your date. You lose no day then.")
+	}
+
+	return w
 }
 
 // owedWords says what is owed back for one reason.
 func owedWords(refunds []store.SponsorRefund, why string) string {
 	total, currency, days := 0, "", 0
+	unused := map[uint64]int{} // by payment: two payments can be for the same days
 
 	for _, r := range refunds {
 		if r.Why == why {
-			total, currency, days = total+r.Amount, r.Currency, max(days, r.Unused)
+			unused[r.Payment] += r.Unused
+			total, currency, days = total+r.Amount, r.Currency, max(days, unused[r.Payment])
 		}
 	}
 
@@ -337,7 +421,8 @@ func owedWords(refunds []store.SponsorRefund, why string) string {
 		return "You get all of it back: " + money(total, currency) + ". It goes to the card or account you paid with, and we email you then."
 	}
 
-	return fmt.Sprintf("You get back %s for the %s that you didn't use. It goes to the card or account you paid with, and we email you then.",
+	return fmt.Sprintf("You get back %s for the %s you didn't use. It goes to the card or account you paid with, "+
+		"or another way if the payment is over 30 days old by then. We email you when it is paid.",
 		money(total, currency), quantity(days, "day", "days"))
 }
 
@@ -363,6 +448,7 @@ func (s *Sponsors) toUs(m store.SponsorMail, o store.SponsorOrder, refunds []sto
 		},
 		Why: letterWhy,
 	}
+	subject := ""
 	down := mailtpl.Link{Label: "Take it down", URL: s.h.d.BaseURL + sponsorsAdminPath + "?do=stop&id=" + idText(o.ID)}
 
 	switch m.Kind {
@@ -371,37 +457,39 @@ func (s *Sponsors) toUs(m store.SponsorMail, o store.SponsorOrder, refunds []sto
 			return Message{}
 		}
 
-		e.Heading, e.Button = "A sponsor's sign is lit", down
-		e.Lead = []string{"It passed our checks, was paid and went up by itself. Have a look at it on the home page: a check can't judge every picture. If it shouldn't be there, one press takes it down."}
+		subject, e.Button = "A sponsor's sign is lit", down
+		e.Preheader, e.Heading = "It passed our checks and was paid.", "Have a look at the new sign"
+		e.Lead = []string{"It went up by itself. A check can't judge every picture, so look at it on the home page. If it shouldn't be there, one press takes it down."}
 
 		if o.StartsAt.After(s.now()) {
-			e.Heading = "A sponsor paid for a later date"
-			e.Lead = []string{"It passed our checks and goes up by itself on " + moment(o.StartsAt) + ". You can look at its logo on the page about sponsors, and take it off before then."}
+			subject, e.Preheader, e.Heading = "A sponsor paid for a later date", "It goes up on "+clockOf(o.StartsAt)+".", "A new sign is on its way"
+			e.Lead = []string{"It passed our checks and goes up by itself on " + clockOf(o.StartsAt) + ". You can look at its logo on the page about sponsors, and take it off before then."}
 		}
 	case "unsure":
 		if o.Unsure < sponsor.UnsureTell {
 			return Message{}
 		}
 
-		e.Heading, e.Button = "We could not check a sponsor's website", mailtpl.Link{Label: "Open the sponsors", URL: s.h.d.BaseURL + sponsorsAdminPath}
+		subject, e.Button = "We could not check a sponsor's website", mailtpl.Link{Label: "Open the sponsors", URL: s.h.d.BaseURL + sponsorsAdminPath}
+		e.Preheader, e.Heading = "Its sign goes dark if that stays so.", "We could not check it"
 		e.Lead = []string{fmt.Sprintf("%d looks in a row could not tell whether it passes. At %d its sign goes dark until a look passes. After three dark days it is over, "+
 			"and the unused days are paid back, the dark ones too. The log says what did not answer.", sponsor.UnsureTell, sponsor.UnsureDark)}
 	default:
 		for _, r := range refunds {
 			if r.ID == m.Ref && r.State == store.RefundFailed {
-				e.Heading = "A sponsor's refund did not go through"
-				e.Lead = []string{"We tried to pay it back, and it did not work. " + r.Note + " It waits for you on the page about sponsors."}
-				e.Facts = append(e.Facts, mailtpl.Fact{Key: "Owed back", Value: money(r.Amount, r.Currency)})
+				subject, e.Preheader = "A sponsor's refund did not go through", "It waits for you on the page about sponsors."
+				e.Heading = money(r.Amount, r.Currency) + " is still owed"
+				e.Lead = []string{"We tried to pay it back, and it did not work. " + r.Note}
 				e.Button = mailtpl.Link{Label: "Open the sponsors", URL: s.h.d.BaseURL + sponsorsAdminPath}
 			}
 		}
 
-		if e.Heading == "" {
+		if subject == "" {
 			return Message{}
 		}
 	}
 
-	subject := e.Heading + " (#" + idText(o.ID) + ")"
+	subject += " (#" + idText(o.ID) + ")"
 	if o.Test {
 		subject = "Test: " + subject
 	}

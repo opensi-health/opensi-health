@@ -1027,6 +1027,15 @@ func TestModelSpeedSaysHowManyCalls(t *testing.T) {
 	w, now := seoSite(t)
 	h := w.Engine.History()
 
+	// One model is called once a day here.
+	for _, m := range w.Config.Get().Catalog.Monitors {
+		if m.Target == "claude-haiku-5-5" {
+			m.Every = 24 * time.Hour
+		}
+	}
+
+	w.Engine.Build(now)
+
 	text := func(slug string) (head, speed string) {
 		body := page(t, w, slug)
 		head = strings.Join(strings.Fields(visible(meta(body, `(?s)(<h1.*?</p>)`))), " ")

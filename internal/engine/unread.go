@@ -105,6 +105,43 @@ func (e *Engine) LoadUnread(u Unread, minutes []Reading, from, now time.Time) {
 	e.reads, e.all = nil, nil // what was read at boot can be weeks
 }
 
+// MarkStop records, on every open incident that a stretch without a reading
+// overlaps, that how bad it was all that time is not known
+// (incident.MissedLevel), and returns them for the caller to save. It is for
+// boot, after LoadIncidents and LoadUnread: no alert is sent for them.
+func (e *Engine) MarkStop(now time.Time) []incident.Incident {
+	c := e.o.Config.Get().Catalog
+
+	e.mu.Lock()
+	defer e.mu.Unlock()
+
+	e.forgive()
+	e.recordGaps(c, now)
+
+	var changed []incident.Incident
+
+	ids := map[uint64]bool{}
+
+	for i, inc := range e.incidents {
+		if inc.Detail.LevelGap || !incident.MissedLevel(inc, e.unread[AllServices], now) && !incident.MissedLevel(inc, e.unread[inc.ServiceID], now) {
+			continue
+		}
+
+		// A new one: snapshots hold the old one.
+		marked := *inc
+		marked.Detail.LevelGap = true
+		e.incidents[i] = &marked
+		ids[marked.ID] = true
+
+		changed = append(changed, marked)
+	}
+
+	e.o.Incidents.SetLevelGap(ids)
+	e.slowAt = time.Time{}
+
+	return changed
+}
+
 // recordGaps writes the gaps of the last day into the record, once a minute.
 // e.mu held.
 func (e *Engine) recordGaps(c *catalog.Catalog, now time.Time) {

@@ -125,3 +125,33 @@ func TestACheckedServiceNamesItsPageFirst(t *testing.T) {
 		t.Errorf("with no page: %q, want %q", got, want)
 	}
 }
+
+// Of two incidents over the same time the worse one is named as the last,
+// though the other began later.
+func TestTheLastOutageOfTwoAtOnceIsTheWorseOne(t *testing.T) {
+	t.Parallel()
+
+	at := time.Date(2026, 12, 24, 12, 0, 0, 0, time.UTC)
+	mk := func(id uint64, sev status.Status, from, to int) *incident.Incident {
+		inc := &incident.Incident{ID: id, Severity: sev, StartedAt: at.Add(time.Duration(from) * time.Minute)}
+		if to > 0 {
+			inc.ResolvedAt = at.Add(time.Duration(to) * time.Minute)
+		}
+
+		return inc
+	}
+
+	for name, c := range map[string]struct {
+		list []*incident.Incident
+		want uint64
+	}{
+		"over, at once":   {[]*incident.Incident{mk(1, status.Major, 0, 60), mk(2, status.Degraded, 10, 50)}, 1},
+		"going on":        {[]*incident.Incident{mk(1, status.Major, 0, 0), mk(2, status.Degraded, 10, 0)}, 1},
+		"one after other": {[]*incident.Incident{mk(1, status.Major, 0, 20), mk(2, status.Degraded, 30, 50)}, 2},
+		"one goes on":     {[]*incident.Incident{mk(1, status.Major, 0, 60), mk(2, status.Degraded, 10, 0)}, 2},
+	} {
+		if got := lastOf(c.list); got.ID != c.want {
+			t.Errorf("%s: %d is named, want %d", name, got.ID, c.want)
+		}
+	}
+}

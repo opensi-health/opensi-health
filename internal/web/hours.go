@@ -84,7 +84,10 @@ func problemHours(incs []*incident.Incident, service uint32, now time.Time) []pr
 
 		h := problemHour{At: from}
 
-		var spans []incident.Period
+		var (
+			spans []incident.Period
+			hour  []*incident.Incident
+		)
 
 		for _, inc := range incs {
 			if inc.ServiceID != service {
@@ -93,10 +96,12 @@ func problemHours(incs []*incident.Incident, service uint32, now time.Time) []pr
 
 			if own := inc.CountedSpans(now); incident.Covered(own, from, to) > 0 {
 				spans = append(spans, own...)
-				h.Worst = status.Worst(h.Worst, inc.Severity)
+				hour = append(hour, inc)
 				h.Minor = h.Minor || inc.Minor()
 			}
 		}
+
+		h.Worst = incident.LevelsIn(hour, from, to, now, nil).Worst
 
 		// Time two incidents share is one time.
 		covered := incident.Covered(spans, from, to)

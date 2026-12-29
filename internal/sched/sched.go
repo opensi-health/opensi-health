@@ -187,6 +187,16 @@ func Interval(m *catalog.Monitor, b *config.Bundle, state GuardState, burst bool
 	return every, true
 }
 
+// Whole is an interval as the schedule keeps it: one of a minute or more runs
+// in whole minutes, rounded up.
+func Whole(every time.Duration) time.Duration {
+	if every <= time.Minute {
+		return every
+	}
+
+	return (every + time.Minute - 1) / time.Minute * time.Minute
+}
+
 // Offsets returns where in the minute a monitor runs, or nil if it is not due.
 // minute is the Unix minute being dispatched.
 //
@@ -213,7 +223,7 @@ func Offsets(id uint32, every time.Duration, minute int64, never bool) []time.Du
 		return out
 	}
 
-	k := int64((every + time.Minute - 1) / time.Minute)
+	k := int64(Whole(every) / time.Minute)
 	if never || minute%k == int64(id)%k {
 		return []time.Duration{slot}
 	}

@@ -1,6 +1,7 @@
 package sched
 
 import (
+	"math"
 	"sort"
 	"time"
 
@@ -120,6 +121,20 @@ func (s *Scheduler) effective(m *catalog.Monitor, b *config.Bundle, state GuardS
 		burst = false
 	}
 
+	paid := m.Mode == catalog.ModeInference && !s.simulated(m)
+
+	// A model whose call is dearer than one call may be is never called.
+	if paid && !Affordable(m, b.Cost) {
+		return 0, false
+	}
+
+	// A closer look is paid from what the regular calls of the day leave. An
+	// outage of some hours would otherwise use up the budget, and the calls
+	// would stop when they are needed most.
+	if burst && paid && !s.o.Guard.spare(Ceiling(m, b.Cost), s.toCome(b, now), b.Cost, now) {
+		burst = false
+	}
+
 	every, ok := Interval(m, b, state, burst)
 	if !ok {
 		return 0, false
@@ -127,11 +142,30 @@ func (s *Scheduler) effective(m *catalog.Monitor, b *config.Bundle, state GuardS
 
 	// A model whose call could pass the budget is not called. A simulated
 	// call costs nothing.
-	if m.Mode == catalog.ModeInference && !s.simulated(m) && !s.o.Guard.Fits(Ceiling(m, b.Cost), b.Cost, now) {
+	if paid && !s.o.Guard.Fits(Ceiling(m, b.Cost), b.Cost, now) {
 		return 0, false
 	}
 
 	return Backoff(every, streak), true
+}
+
+// toCome is the most that the regular model calls between now and midnight UTC
+// can cost, at their configured intervals.
+func (s *Scheduler) toCome(b *config.Bundle, now time.Time) float64 {
+	left := now.UTC().Truncate(24 * time.Hour).Add(24 * time.Hour).Sub(now)
+	usd := 0.0
+
+	for _, m := range b.Catalog.Monitors {
+		if m.Mode != catalog.ModeInference || m.Off() || !Affordable(m, b.Cost) || s.simulated(m) || !m.Keyed(s.o.Getenv) {
+			continue
+		}
+
+		if every := b.Interval(m); every > 0 {
+			usd += math.Ceil(float64(left)/float64(every)) * Ceiling(m, b.Cost)
+		}
+	}
+
+	return usd
 }
 
 // Effective is how often a monitor runs right now, after bursts, the cost

@@ -207,10 +207,10 @@ type Dispatcher struct {
 	testMu  sync.Mutex
 	testDay string
 	tests   map[uint64]int
-	// events puts the calls about one incident in the order they came, while
-	// they claim their deliveries and take their places; channels holds the
+	// events puts the calls about one service's incidents in the order they
+	// came, while they claim their deliveries and take their places; channels holds the
 	// places on guests' channels, so that each is sent one thing at a time, in
-	// order, and lines those on other channels, for one incident.
+	// order, and lines those on other channels, for one service.
 	events, channels turns
 	lines            lines
 	// unclaimed is what claimLate has still to claim, lateFirst its first
@@ -293,11 +293,13 @@ func (d *Dispatcher) HandleIncident(ctx context.Context, ev incident.Event) {
 }
 
 // QueueIncident takes the event's place in line and returns the sending of
-// it, which must be called, on any goroutine. A channel hears of an incident
-// in the order of these calls, and each call's deliveries are claimed before
-// the next one's.
+// it, which must be called, on any goroutine. A channel hears of a service's
+// incidents in the order of these calls, so that one is not told open before
+// the one before it is told over, and each call's deliveries are claimed before
+// the next one's. One whose claim is taken late (claimLate) can be overtaken
+// by the next.
 func (d *Dispatcher) QueueIncident(ev incident.Event) func(context.Context) {
-	turn := d.events.take(ev.Incident.ID)
+	turn := d.events.take(uint64(ev.Incident.ServiceID))
 	d.busy.Add(1)
 
 	return func(ctx context.Context) {
@@ -454,7 +456,7 @@ func (d *Dispatcher) toHear(ctx context.Context, jobs []job, incidentID uint64, 
 		was := heard[j.channel.ID]
 		// One that older news is still to be claimed for hears the level of now
 		// in place of it.
-		if (was == now || !news && (was == status.NoData || was > now)) && !d.unclaimed.any(onLine{j.channel.ID, incidentID}) {
+		if (was == now || !news && (was == status.NoData || was > now)) && !d.unclaimed.any(aboutIncident{j.channel.ID, incidentID}) {
 			continue
 		}
 
@@ -578,9 +580,9 @@ func (d *Dispatcher) jobs(ctx context.Context, serviceID uint32, matches []store
 // run claims a delivery for every job and then sends msg for those it
 // claimed, a few at a time, and returns when all have been tried.
 //
-// Calls about one incident claim in the order of their turns, and none waits
-// for another's sends: an address that never answers holds up what comes after
-// it on that channel alone. Alerts set up without an account have workers of
+// Calls about one service's incidents claim in the order of their turns, and
+// none waits for another's sends: an address that never answers holds up what
+// comes after it on that channel alone, about that service. Alerts set up without an account have workers of
 // their own, as anyone can point them at such an address. A nil turn does not
 // wait and keeps no order.
 //
@@ -605,7 +607,7 @@ func (d *Dispatcher) run(ctx context.Context, jobs []job, msg Message, subjectID
 		}
 
 		if turn != nil {
-			d.unclaimed.overtaken(onLine{j.channel.ID, subjectID})
+			d.unclaimed.overtaken(aboutIncident{j.channel.ID, subjectID})
 		}
 
 		id, fresh, err := d.claimed(ctx, claim, subjectID, event, j.key)
@@ -679,7 +681,7 @@ func (d *Dispatcher) claimAgain(ctx context.Context, j job, subjectID uint64, ev
 	return id, taken
 }
 
-// sendAll sends the claimed jobs, those of one channel about one incident in
+// sendAll sends the claimed jobs, those of one channel about one service in
 // the order of the calls, then gives up the turn, and returns when all have
 // been tried. A nil turn is of an alert that is not about an incident: it
 // waits for nothing and is not held back by Stop.
@@ -710,7 +712,7 @@ func (d *Dispatcher) sendAll(ctx context.Context, jobs []job, subjectID uint64, 
 			continue
 		}
 
-		line := onLine{j.channel.ID, subjectID}
+		line := onLine{j.channel.ID, uint64(j.service)}
 		send := func() {
 			msg := *j.msg
 			if turn != nil {

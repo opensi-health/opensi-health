@@ -10,6 +10,20 @@ import (
 	"github.com/opensi-health/opensi-health/internal/status"
 )
 
+// closer is the burst interval of a model check that is also made more closely
+// while there is a problem, else 0: adaptive checks are on, it is not one that
+// runs rarely on purpose, and the burst interval is shorter than its own. Both
+// are taken as the schedule keeps them (sched.Whole).
+func closer(b *config.Bundle, m *catalog.Monitor) time.Duration {
+	a := b.Cost.Adaptive
+	burst := sched.Whole(a.BurstEvery.D())
+	if !a.Enabled || b.Sparse(m) || sched.Whole(b.Interval(m)) <= burst {
+		return 0
+	}
+
+	return burst
+}
+
 // StatedEvery is the interval a page states for one model's calls: the
 // model's own, else its tier's on the profile.
 func StatedEvery(m *Model, p config.Profile) time.Duration {

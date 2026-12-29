@@ -363,7 +363,7 @@ func (a *API) summary(inc *incident.Incident) string {
 		return incident.Summarise(inc, a.Now().UTC())
 	}
 
-	return inc.Summary
+	return inc.StoredSummary()
 }
 
 // tooMany refuses a caller over the public limit and says what the limit is.

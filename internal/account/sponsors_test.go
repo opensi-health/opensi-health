@@ -17,6 +17,7 @@ import (
 	"github.com/opensi-health/opensi-health/internal/netguard"
 	"github.com/opensi-health/opensi-health/internal/sponsor"
 	"github.com/opensi-health/opensi-health/internal/store"
+	rule "github.com/opensi-health/opensi-health/internal/wording"
 )
 
 const aDay = 24 * time.Hour
@@ -76,13 +77,13 @@ func TestASponsorAsksPaysAndItsSignGoesDark(t *testing.T) {
 		t.Fatalf("%+v", o)
 	}
 
-	if _, ok := r.s.Sign(false); ok {
+	if n := len(r.s.Signs(false)); n != 0 {
 		t.Error("a sign is up before anybody paid")
 	}
 
 	o = r.pays(r.repo.orders[0])
-	if up, ok := r.s.Sign(false); !ok || up.ID != 1 || !o.EndsAt.Equal(o.StartsAt.Add(30*aDay)) {
-		t.Errorf("the sign after it was paid: %+v, %v", up, ok)
+	if up := r.s.Signs(false); len(up) != 1 || up[0].ID != 1 || !o.EndsAt.Equal(o.StartsAt.Add(30*aDay)) {
+		t.Errorf("the sign after it was paid: %+v", up)
 	}
 
 	if got := r.dodo.last["product_cart"].([]any)[0].(map[string]any); got["product_id"] != "pdt_sponsor" || got["amount"] != 9900.0 {
@@ -90,7 +91,7 @@ func TestASponsorAsksPaysAndItsSignGoesDark(t *testing.T) {
 	}
 
 	m := r.letters()
-	if len(m) != 2 || !strings.Contains(m[0].Text, "is lit") || !strings.Contains(m[0].Text, "can take the place") {
+	if len(m) != 2 || m[0].Subject != "Your sign is lit: Acme" || !strings.Contains(m[0].Text, "the sign with the fewest days left that isn't secured") {
 		t.Errorf("mails %+v", m)
 	}
 
@@ -107,13 +108,13 @@ func TestASponsorAsksPaysAndItsSignGoesDark(t *testing.T) {
 
 	r.later(30*aDay - time.Second)
 
-	if _, ok := r.s.Sign(false); !ok {
+	if n := len(r.s.Signs(false)); n != 1 {
 		t.Error("the sign is dark before its time")
 	}
 
 	r.clk.add(time.Second) // nobody has to look for it to go dark
 
-	if _, ok := r.s.Sign(false); ok {
+	if n := len(r.s.Signs(false)); n != 0 {
 		t.Error("the sign is up after its last day")
 	}
 
@@ -506,7 +507,7 @@ func TestAWebsiteThatChanges(t *testing.T) {
 			r.works()
 		}
 	}
-	lit := func() bool { _, ok := r.s.Sign(false); return ok }
+	lit := func() bool { return len(r.s.Signs(false)) == 1 }
 	said := func() (all string) {
 		for _, m := range r.letters() {
 			all += m.Subject + "|"
@@ -529,7 +530,7 @@ func TestAWebsiteThatChanges(t *testing.T) {
 	delete(r.web.pages, "https://acme.com")
 	run(28 * time.Hour)
 
-	if got := said(); got != "Your website doesn't open for us: Acme|" || !lit() {
+	if got := said(); got != "We can't open your website: Acme|" || !lit() {
 		t.Errorf("closed for some hours: %q, lit %v", got, lit())
 	}
 
@@ -583,6 +584,8 @@ func TestAWebsiteThatChanges(t *testing.T) {
 func TestASponsorTakesItBack(t *testing.T) {
 	r := newSponsorRig(t, DodoLive)
 	first := r.pays(r.approved("Acme", sponsor.Week))
+	r.fills(1, 2)
+
 	second := r.pays(r.approved("Beta", sponsor.Week))
 	r.letters()
 
@@ -630,7 +633,7 @@ func TestNothingShowsWhileItIsOff(t *testing.T) {
 		t.Fatal(why)
 	}
 
-	if _, ok := r.s.Sign(true); ok || r.s.Sells(true) || open(r.admin) != http.StatusNotFound {
+	if n := len(r.s.Signs(true)); n != 0 || r.s.Sells(true) || open(r.admin) != http.StatusNotFound {
 		t.Error("something shows while it is off")
 	}
 
@@ -641,7 +644,7 @@ func TestNothingShowsWhileItIsOff(t *testing.T) {
 
 	_ = r.press("do", "on")
 
-	if _, ok := r.s.Sign(false); !ok {
+	if n := len(r.s.Signs(false)); n != 1 {
 		t.Error("the sign does not come back")
 	}
 
@@ -666,18 +669,18 @@ func TestTestModeIsForOperators(t *testing.T) {
 	}
 
 	o := r.pays(r.approved("Acme", sponsor.Month))
-	if _, ok := r.s.Sign(true); !ok || !o.Test {
+	if n := len(r.s.Signs(true)); n != 1 || !o.Test {
 		t.Error("the operator does not see the test")
 	}
 
-	if _, ok := r.s.Sign(false); ok {
+	if n := len(r.s.Signs(false)); n != 0 {
 		t.Error("a visitor sees a test")
 	}
 
 	r.h.Billing.cfg.DodoMode = DodoLive
 	r.load()
 
-	if _, ok := r.s.Sign(true); ok {
+	if n := len(r.s.Signs(true)); n != 0 {
 		t.Error("a sign paid with a test card is up")
 	}
 }
@@ -809,13 +812,14 @@ func TestDatesThatMovedAreShownBeforePaying(t *testing.T) {
 	r := newSponsorRig(t, DodoLive)
 	a, b := r.approved("Acme", sponsor.Month), r.approved("Beta", sponsor.Month)
 
+	r.fills(1, 2)
 	r.pays(a)
 
 	if _, why := r.follows("token=" + b.Token + "&shown=slot+now"); !strings.Contains(why, "dates changed") {
 		t.Errorf("with the old date: %q", why)
 	}
 
-	if p := r.order(b, ""); !strings.Contains(p, "yours starts after it") || !strings.Contains(p, moment(r.repo.orders[0].EndsAt)) {
+	if p := r.order(b, ""); !strings.Contains(p, "No place is free for all of your days yet, so yours starts when one is") || !strings.Contains(p, moment(r.repo.orders[0].EndsAt)) {
 		t.Errorf("the page does not say when it starts: %s", p)
 	}
 
@@ -829,12 +833,13 @@ func TestDatesThatMovedAreShownBeforePaying(t *testing.T) {
 func TestASecuredWeekReplacesAndIsPaidBack(t *testing.T) {
 	r := newSponsorRig(t, DodoLive)
 	month := r.pays(r.approved("Acme", sponsor.Month))
+	r.fills(1, 2)
 	r.letters()
 	r.later(10*aDay + 5*time.Hour)
 
 	week := r.pays(r.approved("Beta", sponsor.Secured))
-	if up, _ := r.s.Sign(false); up.ID != week.ID {
-		t.Errorf("order %d is up", up.ID)
+	if up := r.s.Signs(false); len(up) != 3 || up[0].ID != week.ID {
+		t.Errorf("up are %+v", up)
 	}
 
 	// $99 and 19% tax, 20 of 30 days: what is left of a day counts as a whole one.
@@ -847,7 +852,7 @@ func TestASecuredWeekReplacesAndIsPaidBack(t *testing.T) {
 		said += m.To + ": " + m.Subject + "\n" + m.Text
 	}
 
-	for _, want := range []string{"admin@acme.com: Your sign makes room: Acme", "You get back $78.54 for the 20 days", "Your sign is paid: Beta", "Nobody can take the place from you"} {
+	for _, want := range []string{"admin@acme.com: Your sign ends early: Acme", "You get back $78.54 for the 20 days", "Your sign is lit: Beta", "Nobody can take the place from you"} {
 		if !strings.Contains(said, want) {
 			t.Errorf("the mails lack %q:\n%s", want, said)
 		}
@@ -1018,8 +1023,10 @@ func TestSecuringASignThatIsUp(t *testing.T) {
 
 	// While it is secured the next secured week waits, and its page says so
 	// before it is paid.
+	r.fills(1, 2)
+
 	rich := r.approved("Beta", sponsor.Secured)
-	if p := r.order(rich, ""); !strings.Contains(p, "has a secured week, so yours starts after it") || !strings.Contains(p, moment(week.EndsAt)) {
+	if p := r.order(rich, ""); !strings.Contains(p, "Every place has another sponsor’s secured week first, so yours starts after one of those") || !strings.Contains(p, moment(week.EndsAt)) {
 		t.Errorf("the next one: %s", p)
 	}
 
@@ -1038,7 +1045,7 @@ func TestTakingDownAndPayingByHand(t *testing.T) {
 		t.Errorf("%q, owed %+v", why, r.repo.refunds)
 	}
 
-	if _, ok := r.s.Sign(false); ok {
+	if n := len(r.s.Signs(false)); n != 0 {
 		t.Error("the sign is still up")
 	}
 
@@ -1048,11 +1055,12 @@ func TestTakingDownAndPayingByHand(t *testing.T) {
 
 	// Somebody who waits pays long before their sign goes up, so Dodo's days can
 	// be over while it is lit.
+	r.fills(1, 2)
 	r.pays(r.approved("Beta", sponsor.Month))
 	r.pays(r.approved("Gamma", sponsor.Month))
 	r.later(40 * aDay)
 	r.admin, r.as = r.signIn("root@example.com")
-	_ = r.press("do", "stop", "id", "3")
+	_ = r.press("do", "stop", "id", "5")
 	r.works()
 
 	if p := r.panel(""); !strings.Contains(p, "Over: pay it back another way") {
@@ -1106,7 +1114,7 @@ func TestAnOperatorAnswersByHand(t *testing.T) {
 		}
 	}
 
-	if m := r.letters(); len(m) != 1 || m[0].To != "ann@gmail.com" || !strings.Contains(m[0].Text, "$99, before tax") {
+	if m := r.letters(); len(m) != 1 || m[0].To != "ann@gmail.com" || !strings.Contains(m[0].Text, "$99 before tax") {
 		t.Errorf("mails %+v", m)
 	}
 
@@ -1533,5 +1541,230 @@ func TestARefundThatDodoTookIsNotSentAgain(t *testing.T) {
 		if told != "" && !strings.Contains(said, told) {
 			t.Errorf("the operators read %q", said)
 		}
+	}
+}
+
+// Three sponsors have a sign at once. Two pay for the last place at the same
+// moment: both pages said "now", the second one waits and is told so. A sign
+// that is dark for its website, one that is taken down and one that is taken
+// back each touch their own place alone.
+func TestThreePlaces(t *testing.T) {
+	r := newSponsorRig(t, DodoLive)
+	page := func() string {
+		out, err := r.req(r.s.Page, exchange("", nil), "")
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		return bodyOf(out)
+	}
+	up := func(want string) {
+		t.Helper()
+
+		got := ""
+		for _, o := range r.s.Signs(false) {
+			got += fmt.Sprintf("%d %s, ", o.Seat, o.Name)
+		}
+
+		if got != want {
+			t.Errorf("up are %q, want %q", got, want)
+		}
+	}
+
+	mustSay := func(p, want string) {
+		t.Helper()
+
+		if !strings.Contains(p, want) {
+			t.Errorf("the page lacks %q: %s", want, p)
+		}
+	}
+
+	mustSay(page(), "All three places are free now.")
+
+	a := r.pays(r.approved("Acme", sponsor.Month))
+	b := r.pays(r.approved("Beta", sponsor.Week))
+	up("0 Acme, 1 Beta, ")
+	mustSay(page(), "One of the three places is free now. Acme is up until")
+
+	c, d := r.approved("Gamma", sponsor.Month), r.approved("Delta", sponsor.Month)
+	one, _ := r.opens(c)
+	two, _ := r.opens(d)
+	r.letters()
+
+	if err := errors.Join(r.tell("payment.succeeded", r.charge(one)), r.tell("payment.succeeded", r.charge(two))); err != nil {
+		t.Fatal(err)
+	}
+
+	c, d = r.repo.orders[c.ID-1], r.repo.orders[d.ID-1]
+	up("0 Acme, 1 Beta, 2 Gamma, ")
+	mustSay(page(), "All three places are taken or booked now.")
+
+	if !d.StartsAt.Equal(b.EndsAt) || d.Seat != b.Seat {
+		t.Errorf("the one who paid second starts %v in place %d, want %v in %d", d.StartsAt, d.Seat, b.EndsAt, b.Seat)
+	}
+
+	said := ""
+	for _, m := range r.letters() {
+		said += m.Subject + ": " + m.Text + "\n"
+	}
+
+	if !strings.Contains(said, "another sponsor paid before you") {
+		t.Errorf("the mails: %s", said)
+	}
+
+	// Beta's website closes: its place stays its own.
+	delete(r.web.pages, "https://beta.com")
+
+	for range 60 {
+		r.later(time.Hour)
+		r.works()
+	}
+
+	up("0 Acme, 2 Gamma, ")
+
+	if p := page(); !strings.Contains(p, "All three places are taken or booked now.") || strings.Contains(p, "Beta") {
+		t.Errorf("with one that is dark for now: %s", p)
+	}
+
+	if o := r.repo.orders[b.ID-1]; o.DarkAt.IsZero() || !o.End().Equal(b.EndsAt) {
+		t.Errorf("Beta: %+v", o)
+	}
+
+	// Delta takes its order back, and Gamma's sign is taken down.
+	if err := r.s.stop(t.Context(), d.ID, sponsor.Undone); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := r.s.stop(t.Context(), c.ID, sponsor.Stopped); err != nil {
+		t.Fatal(err)
+	}
+
+	up("0 Acme, ")
+
+	if o := r.repo.orders[a.ID-1]; !o.EndsAt.Equal(a.EndsAt) || !o.CutAt.IsZero() {
+		t.Errorf("Acme: %+v", o)
+	}
+
+	owed := map[uint64]string{}
+	for _, f := range r.repo.refunds {
+		owed[f.OrderID] += f.Why
+	}
+
+	if len(owed) != 2 || owed[c.ID] != sponsor.Stopped || owed[d.ID] != sponsor.Undone {
+		t.Errorf("owed %+v", owed)
+	}
+
+	// Acme buys more: that starts after what it has, though places are free.
+	more := r.approved("Acme", sponsor.Week)
+	mustSay(r.order(more, ""), "You have days paid for already, so these start after them.")
+	r.letters()
+
+	if more = r.pays(more); !more.StartsAt.Equal(a.EndsAt) {
+		t.Errorf("it starts %v, want %v", more.StartsAt, a.EndsAt)
+	}
+
+	if m := r.letters(); len(m) == 0 || !strings.Contains(m[0].Text, "These days start after the ones you had already.") {
+		t.Errorf("mails %+v", m)
+	}
+
+	// The place that came free is the next one's at once.
+	if e := r.pays(r.approved("Echo", sponsor.Week)); e.Seat != 2 || !e.StartsAt.Equal(r.clk.now()) {
+		t.Errorf("Echo starts %v in place %d", e.StartsAt, e.Seat)
+	}
+}
+
+// Every email to a sponsor, and to the operators about one, has a short subject,
+// a line for the inbox and nothing said twice, and the one to a sponsor writes
+// out the link of the page that nothing else leads to.
+func TestSponsorEmailsSayItOnce(t *testing.T) {
+	r := newSponsorRig(t, DodoLive)
+	now := r.clk.now()
+	day := func(n int) time.Time { return now.AddDate(0, 0, n) }
+
+	up := store.SponsorOrder{Name: "Acme", URL: "https://acme.com", Email: "ann@acme.com", Token: "t", Length: sponsor.Month, Price: 9900, Currency: "USD", State: store.SponsorApproved,
+		AnsweredAt: now, StartsAt: day(-1), EndsAt: day(29), Reason: "We can't show this logo.", FailedAt: now, FailedWhy: "acme.com doesn’t open."}
+	later, week, cut, gone, dark, soon := up, up, up, up, up, up
+	later.StartsAt, later.EndsAt = day(3), day(33)
+	week.Length, week.SecuredFrom, week.SecuredTo = sponsor.Secured, day(-1), day(6)
+	cut.CutAt, cut.CutWhy = day(3), sponsor.Replaced
+	gone.CutAt, gone.CutWhy = day(0), sponsor.Stopped
+	dark.DarkAt = now
+	soon.StartsAt, soon.EndsAt, soon.DarkAt = day(3), day(33), now
+	long := up
+	long.Name = "The Exceedingly Long Name Of One Company"
+
+	for _, c := range []struct {
+		kind string
+		o    store.SponsorOrder
+	}{
+		{"approved", up}, {"refused", up}, {"paid", up}, {"paid", long}, {"paid", later}, {"paid", week}, {"paid_later", later}, {"secured", week}, {"moved", later},
+		{sponsor.Replaced, cut}, {sponsor.Replaced, gone}, {"kept", up}, {sponsor.Stopped, gone}, {"closed", up}, {"dark", dark}, {"dark", soon}, {"back", up}, {"back", later},
+		{sponsor.Unfit, gone}, {sponsor.Undone, gone}, {sponsor.Broke, gone}, {sponsor.Twice, up}, {sponsor.Short, up}, {sponsor.Late, up}, {"refunded", up},
+		{"lit", up}, {"sold", later}, {"stuck", up},
+	} {
+		c.o.ID = 1
+		r.repo.orders = []store.SponsorOrder{c.o}
+		r.repo.refunds = []store.SponsorRefund{{ID: 1, OrderID: 1, Why: c.kind, Unused: 20, Of: 30, Amount: 7854, Currency: "USD", State: store.RefundFailed, Note: "The balance is too small."}}
+
+		m, err := r.s.letter(t.Context(), store.SponsorMail{ID: 1, OrderID: 1, Kind: c.kind, Ref: 1})
+		if err != nil || m.To == "" {
+			t.Errorf("%s: %+v, %v", c.kind, m, err)
+
+			continue
+		}
+
+		for _, fault := range rule.Repeats(m.Subject, m.HTML) {
+			t.Errorf("%s, %q: %s", c.kind, m.Subject, fault)
+		}
+
+		if ours := c.kind == "lit" || c.kind == "sold" || c.kind == "stuck"; !ours && strings.Count(m.HTML, "/sponsor/order?token=t") < 3 {
+			t.Errorf("%s: the link of the page is not written out", c.kind)
+		}
+	}
+
+	m := r.s.codeLetter(up, "ann@acme.com", "ABCDEF", now)
+	for _, fault := range rule.Repeats(m.Subject, m.HTML) {
+		t.Errorf("the code: %s", fault)
+	}
+}
+
+// A part of a payment is asked for only when Dodo says that so much is left. All
+// of it names no sum, so Dodo itself refuses it when that is too much.
+func TestWhatIsLeftLimitsAPartRefundOnly(t *testing.T) {
+	for _, c := range []struct {
+		used   time.Duration
+		answer string
+		sent   int
+		note   string
+	}{
+		{0, "succeeded", 1, ""},
+		{0, "422", 1, "answer 422"},
+		{3 * aDay, "succeeded", 0, "can pay back only $1 of this payment"},
+	} {
+		r := newSponsorRig(t, DodoLive)
+		r.pays(r.approved("Acme", sponsor.Month))
+		r.later(c.used)
+		_ = r.press("do", "stop", "id", "1")
+
+		r.dodo.left, r.dodo.refund = 100, c.answer
+		r.works()
+
+		if f := r.repo.refunds[0]; r.dodo.refunds != c.sent || !strings.Contains(f.Note, c.note) {
+			t.Errorf("%+v: %d asked, %+v", c, r.dodo.refunds, f)
+		}
+	}
+}
+
+// The days of several refunds of one payment add up. Two payments can be for the
+// same days, which count once.
+func TestTheDaysOwedAddUp(t *testing.T) {
+	two := []store.SponsorRefund{
+		{Payment: 1, Why: sponsor.Replaced, Unused: 20, Amount: 2000, Currency: "USD"},
+		{Payment: 1, Why: sponsor.Replaced, Unused: 4, Amount: 400, Currency: "USD"},
+		{Payment: 2, Why: sponsor.Replaced, Unused: 5, Amount: 100, Currency: "USD"},
+	}
+
+	if got := owedWords(two, sponsor.Replaced); !strings.Contains(got, "$25 for the 24 days") || !strings.Contains(got, "over 30 days old") {
+		t.Errorf("%q", got)
 	}
 }

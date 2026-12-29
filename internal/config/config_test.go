@@ -123,6 +123,7 @@ func TestValidation(t *testing.T) {
 		{"unknown profile", strings.Replace(cost, "profile: lean", "profile: turbo", 1), cat, `"turbo" is not defined`},
 		{"unknown category", cost, strings.Replace(cat, "category: llm-api", "category: robots", 1), "unknown category"},
 		{"unknown official format", cost, strings.Replace(cat, "format: statuspage", "format: carrier-pigeon", 1), "unknown official format"},
+		{"negative limit of one call", strings.Replace(cost, "profile: lean", "max_call_usd: -1, profile: lean", 1), cat, "max_call_usd is negative"},
 		{"unknown trigger", strings.Replace(cost, "crowd_spike", "full_moon", 1), cat, "unknown trigger"},
 		{"unknown field in cost.yaml", cost + "\nsurprise: true\n", cat, "surprise"},
 		{"empty catalog", cost, "[]", "catalog is empty"},

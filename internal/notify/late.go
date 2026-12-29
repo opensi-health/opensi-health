@@ -15,21 +15,24 @@ const (
 	lateMost  = 16
 )
 
+// aboutIncident names what one channel is told about one incident.
+type aboutIncident struct{ channel, incident uint64 }
+
 // unclaimed remembers, for each channel and incident, which news is still to
 // be claimed for it.
 type unclaimed struct {
 	mu   sync.Mutex
 	last uint64
-	of   map[onLine]uint64
+	of   map[aboutIncident]uint64
 }
 
 // want notes that news of a line is still to be claimed, and names it.
-func (u *unclaimed) want(line onLine) uint64 {
+func (u *unclaimed) want(line aboutIncident) uint64 {
 	u.mu.Lock()
 	defer u.mu.Unlock()
 
 	if u.of == nil {
-		u.of = map[onLine]uint64{}
+		u.of = map[aboutIncident]uint64{}
 	}
 
 	u.last++
@@ -39,7 +42,7 @@ func (u *unclaimed) want(line onLine) uint64 {
 }
 
 // overtaken forgets what a line still wants: there is newer news for it.
-func (u *unclaimed) overtaken(line onLine) {
+func (u *unclaimed) overtaken(line aboutIncident) {
 	u.mu.Lock()
 	defer u.mu.Unlock()
 
@@ -47,7 +50,7 @@ func (u *unclaimed) overtaken(line onLine) {
 }
 
 // any says whether news of a line is still to be claimed.
-func (u *unclaimed) any(line onLine) bool {
+func (u *unclaimed) any(line aboutIncident) bool {
 	u.mu.Lock()
 	defer u.mu.Unlock()
 
@@ -56,7 +59,7 @@ func (u *unclaimed) any(line onLine) bool {
 
 // wanted says whether what was named is still the line's latest news, and
 // done, when it is, forgets it.
-func (u *unclaimed) wanted(line onLine, name uint64, done bool) bool {
+func (u *unclaimed) wanted(line aboutIncident, name uint64, done bool) bool {
 	u.mu.Lock()
 	defer u.mu.Unlock()
 
@@ -78,7 +81,7 @@ func (u *unclaimed) wanted(line onLine, name uint64, done bool) bool {
 func (d *Dispatcher) claimLate(ctx context.Context, missed []job, subjectID uint64, event string) {
 	names := map[uint64]uint64{}
 	for _, j := range missed {
-		names[j.channel.ID] = d.unclaimed.want(onLine{j.channel.ID, subjectID})
+		names[j.channel.ID] = d.unclaimed.want(aboutIncident{j.channel.ID, subjectID})
 	}
 
 	ctx = context.WithoutCancel(ctx)
@@ -89,19 +92,19 @@ func (d *Dispatcher) claimLate(ctx context.Context, missed []job, subjectID uint
 
 		defer func() {
 			for channel, name := range names {
-				d.unclaimed.wanted(onLine{channel, subjectID}, name, true)
+				d.unclaimed.wanted(aboutIncident{channel, subjectID}, name, true)
 			}
 		}()
 
 		for times, last := 1, false; times <= lateMost && len(missed) > 0 && !last; times *= 2 {
 			last = d.pause(time.Duration(times) * d.lateFirst)
 
-			// In line with the other calls about the incident.
-			turn := d.events.take(subjectID)
+			// In line with the other calls about the service's incidents.
+			turn := d.events.take(uint64(missed[0].service))
 			turn.wait()
 
 			missed = slices.DeleteFunc(missed, func(j job) bool {
-				return !d.unclaimed.wanted(onLine{j.channel.ID, subjectID}, names[j.channel.ID], false)
+				return !d.unclaimed.wanted(aboutIncident{j.channel.ID, subjectID}, names[j.channel.ID], false)
 			})
 
 			abreast(len(missed), func(i int) { d.claimNow(ctx, &missed[i], subjectID, event) })
@@ -109,7 +112,7 @@ func (d *Dispatcher) claimLate(ctx context.Context, missed []job, subjectID uint
 			// What is claimed waits no more, before the next call has its turn.
 			for _, j := range missed {
 				if !j.missed {
-					d.unclaimed.wanted(onLine{j.channel.ID, subjectID}, names[j.channel.ID], true)
+					d.unclaimed.wanted(aboutIncident{j.channel.ID, subjectID}, names[j.channel.ID], true)
 				}
 			}
 

@@ -90,6 +90,12 @@ func (b *Billing) dodoCheckout(ctx context.Context, s *Session, plan Plan, yearl
 	meta := map[string]string{"team_id": team, "plan": string(plan)}
 	sale.note(meta, yearly, b.cfg.DodoWebhookSecret)
 
+	// Cancelled, it comes back on the period it was for.
+	back := b.baseURL + "/app/billing?msg=billing_cancel"
+	if yearly {
+		back += "&period=year"
+	}
+
 	order := map[string]any{
 		"product_cart": []map[string]any{{"product_id": product, "quantity": 1}},
 		"customer":     map[string]string{"email": s.Email},
@@ -100,7 +106,7 @@ func (b *Billing) dodoCheckout(ctx context.Context, s *Session, plan Plan, yearl
 		// The free trial the card states is set on the Dodo product itself,
 		// so the checkout does not add one: two would add up.
 		"return_url": b.baseURL + "/app/billing?msg=billing_ok",
-		"cancel_url": b.baseURL + "/app/billing?msg=billing_cancel",
+		"cancel_url": back,
 	}
 
 	if sale.code != "" {

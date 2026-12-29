@@ -11,6 +11,10 @@ import (
 
 func win(n, ok, bad int, p95 time.Duration) Window {
 	w := Window{N: n, OK: ok, BadResp: bad, P95: p95, HasTTFT: p95 > 0}
+	if ok > 1 {
+		w.Second = p95
+	}
+
 	if n > 0 {
 		w.Success = float64(ok) / float64(n)
 	}
@@ -233,7 +237,9 @@ func TestOneFailedCallIsNotAStatus(t *testing.T) {
 		{"two of five failed", RuleInput{Window: win(5, 3, 0, base), Baseline: base}, status.Partial},
 		{"two of two failed three windows running", RuleInput{Window: win(2, 0, 0, 0), Streak: 3}, status.Major},
 		{"one wrong reply out of five", RuleInput{Window: Window{N: 5, OK: 5, BadResp: 1, Success: 1}}, status.Operational},
-		{"a slow single call still degrades", RuleInput{Window: win(1, 1, 0, 3*base), Baseline: base}, status.Degraded},
+		{"one slow call", RuleInput{Window: win(1, 1, 0, 3*base), Baseline: base}, status.Operational},
+		{"one slow call of five", RuleInput{Window: Window{N: 5, OK: 5, Success: 1, HasTTFT: true, P95: 3 * base, Second: base}, Baseline: base}, status.Operational},
+		{"two slow calls", RuleInput{Window: win(2, 2, 0, 3*base), Baseline: base}, status.Degraded},
 	}
 
 	for _, tc := range tests {

@@ -563,6 +563,37 @@ func (r betterReport) down() map[string]bool {
 	return out
 }
 
+// hit is the names of the parts that the report's updates leave with a
+// problem, in the order it named them. Its title can speak of another part.
+func (r betterReport) hit(names map[string]string) []string {
+	var order, out []string
+
+	last := map[string]string{} // the newest status, by part
+
+	for _, u := range r.updates {
+		for _, a := range u.Attributes.Affected {
+			id := strings.Trim(string(a.ID), `"`)
+			if _, ok := last[id]; !ok {
+				order = append(order, id)
+			}
+
+			last[id] = strings.ToLower(a.Status)
+		}
+	}
+
+	for _, id := range order {
+		if s := last[id]; s != "downtime" && s != "degraded" {
+			continue
+		}
+
+		if name := names[id]; name != "" && !slices.Contains(out, name) {
+			out = append(out, name)
+		}
+	}
+
+	return out
+}
+
 // gradeDown marks the reports of a page whose every monitored part is down:
 // each that takes them all down by itself or, where none does, the one with
 // which, in the order of their starts, nothing is left. One that names no part
@@ -686,6 +717,14 @@ func parseBetterStack(body []byte, now time.Time) (probe.OfficialState, error) {
 		}
 	}
 
+	names := map[string]string{} // the parts of the page, by id
+
+	for _, it := range s.Included {
+		if it.Type == "status_page_resource" {
+			names[it.ID] = strings.Join(strings.Fields(it.Attributes.Name), " ")
+		}
+	}
+
 	parts, unmonitored, down, bad, tests := 0, 0, 0, 0, 0 // parts: the monitored ones
 
 	var (
@@ -720,7 +759,7 @@ func parseBetterStack(body []byte, now time.Time) (probe.OfficialState, error) {
 			if a.Status == "downtime" || a.Status == "degraded" {
 				bad++
 
-				if name := strings.Join(strings.Fields(a.Name), " "); name != "" && !slices.Contains(hit, name) {
+				if name := names[it.ID]; name != "" && !slices.Contains(hit, name) {
 					hit = append(hit, name)
 				}
 			}
@@ -759,6 +798,8 @@ func parseBetterStack(body []byte, now time.Time) (probe.OfficialState, error) {
 			out.IncidentImpact = marks(said)
 
 			n := r.notice()
+			n.Parts = r.hit(names)
+
 			// Maintenance is no incident.
 			if !strings.EqualFold(a.State, "maintenance") {
 				notices, downs = append(notices, n), append(downs, r.down())

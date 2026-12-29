@@ -124,6 +124,16 @@ func NewRunner(o Options) *Runner {
 // models that reason first get eight times AnswerTokens.
 const maxAnswer = AnswerTokens * 8
 
+// longest is the length of the longest prompt of the evaluation set.
+var longest = func() int {
+	n := 0
+	for _, p := range EvalSet {
+		n = max(n, len(p.Text))
+	}
+
+	return n
+}()
+
 // ceiling is the most one evaluation of m can cost. A token is at least one
 // byte, so the length of a prompt bounds its tokens.
 func (r *Runner) ceiling(m *catalog.Monitor, cost *config.Cost) float64 {
@@ -219,6 +229,12 @@ func checked(b *config.Bundle, m *catalog.Monitor, getenv func(string) string) b
 	// is checked rarely still gets the eval set: the set has its own
 	// cadence, and whether it runs is the drift flag's to say.
 	if m.Off() {
+		return false
+	}
+
+	// Its answers are longer than a check's, so one of its calls can cost more
+	// than one call may (cost.max_call_usd) where a check does not.
+	if !sched.Allowed(sched.Estimate(b.Cost.PriceFor(m.Target), longest+probe.PromptCeiling, maxAnswer), b.Cost) {
 		return false
 	}
 

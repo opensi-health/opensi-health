@@ -138,7 +138,7 @@ func padDays(days []engine.Day, n int) []engine.Day {
 }
 
 // daysLabel says in words what a strip of the last n days says in colours:
-// "Last 30 days: 1 day partial outage, 3 days degraded, 25 with no data".
+// "Last 30 days: 1 day with a partial outage at worst, 3 days degraded, 25 with no data".
 func daysLabel(days []engine.Day, n int) string {
 	count := map[status.Status]int{}
 	for _, d := range padDays(days, n) {
@@ -149,7 +149,13 @@ func daysLabel(days []engine.Day, n int) string {
 
 	for _, s := range []status.Status{status.Major, status.Partial, status.Degraded} {
 		if c := count[s]; c > 0 {
-			said = append(said, DaySpan(c)+" "+strings.ToLower(s.Label()))
+			// It need not have lasted all of the day, nor be sure to have been in it.
+			at := " " + s.Shown()
+			if s > status.Degraded {
+				at = " with " + s.Shown() + " at worst"
+			}
+
+			said = append(said, DaySpan(c)+at)
 		}
 	}
 

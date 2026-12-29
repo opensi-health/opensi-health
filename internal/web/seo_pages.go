@@ -487,7 +487,24 @@ func lastOf(list []*incident.Incident) *incident.Incident {
 		}
 	}
 
-	return last
+	// Of those over the same time as that one, the worst is named.
+	worse := func(inc *incident.Incident) status.Status {
+		if inc.Minor() {
+			return status.Operational
+		}
+
+		return inc.Level()
+	}
+	over := func(a, b *incident.Incident) bool { return b.Open() || a.LongSince().Before(b.Ended()) }
+	worst := last
+
+	for _, inc := range list {
+		if rank(inc) == rank(last) && worse(inc) > worse(worst) && over(inc, last) && over(last, inc) {
+			worst = inc
+		}
+	}
+
+	return worst
 }
 
 func (w *Web) outagePaths(s *engine.Snapshot) []string {
@@ -597,11 +614,16 @@ func (w *Web) outages(ctx *gofr.Context) (any, error) {
 			case last.Recovering():
 				lastA = "It" + beganOn(last) + " and seems to be over: " + quietSince(last, p.Now) + "."
 			case apartStart(last) && last.Open():
-				lastA = fmt.Sprintf("It is happening now: %s. %s.", severity, longSince(last))
+				// The sentence has said "now" once.
+				lastA = fmt.Sprintf("It is happening now: %s. %s.", strings.TrimSuffix(severity, " now"), longSince(last))
 			case apartStart(last):
 				lastA = fmt.Sprintf("%s: %s. It ended on %s.", longSince(last), severity, last.Ended().UTC().Format(stampLayout))
+			case last.Open() && !last.Minor() && !last.OneLevel():
+				lastA = fmt.Sprintf("It is happening now: an incident since %s, %s so far. %s", when, incident.Human(last.ShownDuration(p.Now)), last.ShownLine())
 			case last.Open():
 				lastA = fmt.Sprintf("It is happening now: %s since %s, %s so far.", severity, when, incident.Human(last.ShownDuration(p.Now)))
+			case !last.Minor() && !last.OneLevel():
+				lastA = fmt.Sprintf("On %s: an incident of %s, %s at its worst.", when, last.DurationText(p.Now), last.Severity.Shown())
 			default:
 				lastA = fmt.Sprintf("On %s: %s for %s.", when, severity, last.DurationText(p.Now))
 			}

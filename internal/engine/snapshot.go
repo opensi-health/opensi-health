@@ -136,6 +136,12 @@ type Service struct {
 	// refused on our side, so the measured status comes from its endpoint
 	// checks alone and there is no model figure to show.
 	EndpointOnly bool
+	// OneModel says that this instance calls only one of the several models it
+	// lists for the service: its calls speak for that model alone (I167).
+	OneModel bool
+	// PageLists says that the last reading of the official page lists an
+	// open incident.
+	PageLists bool
 	// WebsiteCheck is what our checks of its public website found, for a
 	// service we have no call or endpoint check of. A website that answers
 	// is not the product working: this is a note on the service's own page
@@ -243,6 +249,9 @@ type Model struct {
 	Name    string
 	Tier    string // "Flagship", "Cheap" or "Gateway"
 	Every   time.Duration
+	// Closer is the shorter interval it is also called at, at most, while
+	// there is a problem and as far as the day's budget allows. 0: none.
+	Closer  time.Duration
 	Via     string // gateway name for a "via OpenRouter" row
 	ViaSlug string
 
@@ -425,4 +434,16 @@ func (s *Snapshot) Full() *Snapshot {
 	}
 
 	return s
+}
+
+// WeCall ends "the only … model" of a OneModel service. Where a model of it is
+// also called through a gateway, the one is the only one we call directly.
+func (v *Service) WeCall() string {
+	for _, m := range v.Models {
+		if m.Via != "" && !m.NotMonitored && !m.Monitor.Off() {
+			return "we call directly"
+		}
+	}
+
+	return "we call"
 }

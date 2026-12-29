@@ -255,7 +255,7 @@ not run up a bill. Decided:
 | A refused request (any status but 2xx) is charged nothing | Providers do not bill it. Charging it let an account without credit use up the budget |
 | A call reserves the most it can cost before it starts | The plan reads the budget once a minute, and the calls of one minute could pass it together |
 | A model without a price is charged $50 in and $250 out per 1M tokens | A missing price must stop calls, not hide their cost |
-| `daily_budget_usd: 0.00004` | The most one Haiku 5.5 probe can cost is $0.0000089 (64 in at $0.10, 5 out at $0.50 per 1M). One daily check and the three retries of `sched.RetryAfter` come to $0.0000356 |
+| `daily_budget_usd: 0.00004` | The most one Haiku 5.5 probe can cost is $0.0000089 (64 in at $0.10, 5 out at $0.50 per 1M). One daily check and the three retries of `sched.RetryAfter` come to $0.0000356. Since 2026-12-26: see below |
 
 Prices were read from Anthropic's pricing page on 2026-12-12. They are copied,
 not fetched: a price that goes up has to be changed in `cost.yaml`. The limit
@@ -264,6 +264,22 @@ that does not depend on this code is a spend limit in the provider's console.
 Unverified: that each OpenAI-compatible provider in the catalog accepts
 `stream_options`. One that refuses it answers 4xx, which is `inconclusive` and
 not an outage.
+
+### A small call every 5 minutes (2026-12-26)
+
+| Decision | Why |
+|---|---|
+| Claude Haiku 5.5 is called every 5 minutes (`every: 5m`) | A call a day says nothing of an outage in between. 288 calls cost at most $0.00257 a day at the price read on 2026-12-26 (unchanged), 8 cents in a month of 31 days |
+| `daily_budget_usd: 0.0048` | Each running instance has its own budget: a month of 31 days of one instance can't pass 15 cents, whatever happens |
+| `max_call_usd: 0.00001`, the most one call may cost | A budget that holds 288 calls to the cheapest model also holds a few to the dearest, or a weekly evaluation. The limit keeps every other call from starting |
+| A closer look (a call a minute after a miss) starts only while what is left also covers the regular calls until midnight, below the 80% at which the guard slows them down | An outage of some hours would use up the budget, and the calls would stop when they are needed most |
+| One slow call is no slowdown: it takes two, as for failures. A lone bad or slow call is judged with the regular call before it | A window of 5 minutes holds one call at this pace. One slow answer would show "Degraded" several times a day, and an outage without closer looks would never show |
+| Where the page shows no problem and our calls, or our check of the API server, still find one, the page's incident closes after 10 minutes whether or not the page can be read again, or at once when two readings of it showed no problem and we find a worse level. The same holds for a page with only the API server check beside it (OpenAI, xAI) | The page's incident would otherwise stay "just ending" and nobody would be told what we find |
+| The incident we open after it is dated from the first reading at which only our checks found the problem, and claims no lead over the page | No time of the trouble is left out, and the page had it first |
+| Not stored, and so lost at a restart: a list read with a problem once, which opened nothing, and that our calls recovered before the incident of ours that follows the page's one opened. After a restart a lead over the page may be claimed for the first; what is taken over for the second is kept 5 minutes | Both need a restart inside a minute or two |
+| Each restart more than 10 minutes into the wait of a recovering incident counts the 10 minutes again, so after two restarts close together one can stay "just ending" for over 12 minutes of failing calls | How long nothing was read is not stored, and closing on a gap would give an end nobody saw |
+| A status page that keeps swapping which incidents it lists can leave up to 9 minutes of failing calls in no incident | A new listing opens on its second reading, and ours is never dated before it |
+| With one of several models called, the service's figures stay "API endpoint answered", the pages name the model, and its failure alone shows Partial outage at most | One small model answering is not Claude working, and one failing is not Claude down |
 
 ## Honest copy after the v0.1.0 walkthrough (2026-12-13)
 

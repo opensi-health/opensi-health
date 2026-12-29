@@ -6,6 +6,7 @@ import (
 	"testing/fstest"
 	"time"
 
+	opensi "github.com/opensi-health/opensi-health"
 	"github.com/opensi-health/opensi-health/internal/catalog"
 	"github.com/opensi-health/opensi-health/internal/config"
 )
@@ -67,5 +68,30 @@ func TestTheEvalSetRunsForADailyModelAndNotForOneThatIsOff(t *testing.T) {
 
 	if got := names(); len(got) != 1 || got[0] != "often" {
 		t.Errorf("due for the eval set with daily switched off = %v, want [often]", got)
+	}
+}
+
+// The weekly evaluation asks for longer answers than a check. As shipped the
+// budget would hold one of the cheapest model, and the limit of one call is what
+// keeps it from starting, whatever keys are set.
+func TestI167NoEvaluationRunsAsShipped(t *testing.T) {
+	h, err := config.NewHolder(&config.Loader{Embedded: opensi.ConfigFS, Kinds: map[string]bool{
+		"llm.openai": true, "llm.anthropic": true, "llm.gemini": true, "llm.bedrock": true, "official": true, "http": true,
+	}})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	b, now := h.Get(), time.Date(2026, 12, 27, 0, 0, 0, 0, time.UTC)
+	env := func(string) string { return "k" }
+
+	if due, offered := Due(b, nil, env, now), Services(b, env); len(due) != 0 || len(offered) != 0 {
+		t.Errorf("%d evaluations due, %d services offered", len(due), len(offered))
+	}
+
+	// The test sees one that is let through.
+	b.Cost.Cost.MaxCallUSD = 0
+	if len(Due(b, nil, env, now)) == 0 {
+		t.Error("nothing is due without the limit either")
 	}
 }

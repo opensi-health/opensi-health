@@ -51,7 +51,7 @@ type Plan struct {
 	Suffix string // " /mo"
 	// A paid plan sold a year at a time also has a yearly price, the button
 	// that buys it, and what it saves ("Save 27%"). The pricing page opens
-	// on the yearly price.
+	// on the monthly price.
 	YearPrice  string // "$79"
 	YearSuffix string // " /yr"
 	YearHref   string
@@ -1337,7 +1337,7 @@ var pageDescs = map[string]string{
 	"app_connected":   "An app and your OpenSI Health account.",
 	"app_watch":       "Type the address of your website or API. We check it and email you when it stops answering. Free, and only you see it.",
 	"app_connect":     "Get told in Slack, Discord or a webhook when a Super Intelligence service has trouble. No account needed.",
-	"app_sponsor":     "One company at a time gets a lit sign with its logo in the 3D city on the home page of OpenSI Health. What it costs, the rules, and how to ask.",
+	"app_sponsor":     "Get a lit sign with your logo in the 3D city on the home page of OpenSI Health. There are three places. What it costs, the rules, and how to ask.",
 	"app_owner":       "For the people who run a service listed on OpenSI Health: confirm its page and send corrections.",
 	"app_newsletter":  "Confirm or stop the OpenSI Health weekly email.",
 	"app_dashboard":   "Your OpenSI Health alerts, channels, API keys, checks of your own calls and plan.",

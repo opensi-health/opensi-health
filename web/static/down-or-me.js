@@ -81,7 +81,8 @@
     } else if (!covered(message, picked)) {
       known = null;
       out.push(make("h2", "We don’t cover Gemini yet"));
-      out.push(make("p", "This may be a Gemini error. We haven’t checked our answers against Google’s own error page, so we give none. Look it up there."));
+      out.push(make("p", "This may be a Gemini error. We can’t say yet whether it’s them or you. Google’s own words for its error codes are on our Gemini page."));
+      out.push(link("/errors/gemini-api", "What Gemini API error codes mean →"));
     } else {
       out.push(make("h2", "We don’t know this message"));
       out.push(make("p", "We’d rather say so than guess. Look at whether the service is down now, then at the company’s own error page."));

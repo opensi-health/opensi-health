@@ -90,7 +90,11 @@ func MarkAlreadyOpen(inc *Incident, vendorStarted, now time.Time) {
 // provider's page and one we measured. calmLine is what texts stored before
 // them have.
 var (
-	quietLine    = "Resolved: the official status page has shown no problem for " + Human(ResolveAfter) + "."
+	quietLine = "Resolved: the official status page has shown no problem for " + Human(ResolveAfter) + "."
+	// callsLine and goneCalls close one our checks still find a problem after. The page may not have
+	// been read since, so it says no length of time.
+	callsLine    = "Resolved: the official status page reported no problem, and our checks still find one."
+	goneCalls    = "Resolved: the official status page no longer listed it, and our checks still find a problem."
 	measuredLine = "Closed: our checks have found no problem for " + Human(ResolveAfter) + "."
 	goneLine     = "Resolved: the official status page has not listed it as open for " + Human(ResolveAfter) + "."
 )
@@ -115,6 +119,10 @@ func closedText(inc *Incident, at time.Time) string {
 	switch {
 	case !inc.FromOfficial():
 		return measuredLine
+	case inc.Detail.StillBy == StillCalls && inc.Detail.DurationSource == DurationRead:
+		return callsLine + endTaken(inc, at, "our first reading with no problem on the status page")
+	case inc.Detail.StillBy == StillCalls:
+		return callsLine
 	case inc.Detail.DurationSource == DurationRead:
 		return quietLine + endTaken(inc, at, "our first reading with no problem")
 	}

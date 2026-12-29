@@ -2,6 +2,7 @@ package account
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -246,6 +247,13 @@ func (f *sponsorFake) ChangeSponsors(ctx context.Context, id uint64, pay *store.
 		f.payments = append(f.payments, p)
 	}
 
+	// As in the database, a change that fails leaves nothing of itself behind.
+	undo := func() {
+		if pay != nil {
+			f.payments = f.payments[:len(f.payments)-1]
+		}
+	}
+
 	if id == 0 || id > uint64(len(f.orders)) {
 		return false, errors.New("no such order")
 	}
@@ -258,7 +266,13 @@ func (f *sponsorFake) ChangeSponsors(ctx context.Context, id uint64, pay *store.
 	}
 
 	c, err := decide(b)
+	if err == nil && slices.ContainsFunc(c.Dropped, func(id uint64) bool { return f.refunds[id-1].State != store.RefundOwed }) {
+		err = errors.New("a refund that was to be dropped is on its way")
+	}
+
 	if err != nil {
+		undo()
+
 		return false, err
 	}
 
@@ -277,6 +291,12 @@ func (f *sponsorFake) ChangeSponsors(ctx context.Context, id uint64, pay *store.
 
 	for _, id := range c.Dropped {
 		f.refunds[id-1] = store.SponsorRefund{ID: id, State: store.RefundByHand}
+	}
+
+	for _, r := range c.Sooner {
+		if at := &f.refunds[r.ID-1]; at.State == store.RefundOwed && at.Tries == 0 {
+			at.NextAt = r.NextAt
+		}
 	}
 
 	for _, m := range c.Mails {
@@ -401,6 +421,7 @@ type sponsorDodo struct {
 	refund   string         // the state a new refund has, or the code it is refused with
 	refunds  int            // how often one was asked for
 	lost     bool           // it takes a refund, and its answer gets lost
+	left     int            // what it says can still be paid back, when that is not the whole payment
 	down     bool
 }
 
@@ -435,7 +456,8 @@ func (d *sponsorDodo) ServeHTTP(w http.ResponseWriter, req *http.Request) {
 		_, _ = fmt.Fprintf(w, `{"session_id":%q,"checkout_url":"https://checkout.dodo.invalid/%s"}`, s, s)
 	case strings.HasSuffix(id, "/line-items"):
 		p := d.payments[strings.TrimSuffix(id, "/line-items")]
-		_, _ = fmt.Fprintf(w, `{"currency":%q,"partial_refund_allowed":true,"items":[{"items_id":"pdt_sponsor","tax":%d,"refundable_amount":%d}]}`, p.Currency, p.Total-p.Total*100/119, p.Total*100/119)
+		left := cmp.Or(d.left, p.Total)
+		_, _ = fmt.Fprintf(w, `{"currency":%q,"partial_refund_allowed":true,"items":[{"items_id":"pdt_sponsor","tax":%d,"refundable_amount":%d}]}`, p.Currency, p.Total-p.Total*100/119, left)
 	case id != req.URL.Path:
 		_ = json.NewEncoder(w).Encode(d.payments[id])
 	case req.URL.Path == "/refunds":
@@ -584,6 +606,22 @@ func (r *sponsorRig) load() {
 	}
 }
 
+// fills gives places to sponsors who secured them for good.
+func (r *sponsorRig) fills(seats ...int) {
+	now := r.clk.now()
+
+	for _, seat := range seats {
+		id := uint64(len(r.repo.orders) + 1)
+		r.repo.orders = append(r.repo.orders, store.SponsorOrder{
+			ID: id, Name: fmt.Sprintf("Other %d", seat), URL: "https://other.example", Email: "o@other.example", Length: sponsor.Secured, State: store.SponsorApproved,
+			Test: r.s.testing(), Proved: byHandProof, StartsAt: now, EndsAt: now.AddDate(9, 0, 0), SecuredFrom: now, SecuredTo: now.AddDate(9, 0, 0), Seat: seat,
+		})
+		r.s.lit[id] = true
+	}
+
+	r.load()
+}
+
 // later lets time pass, as the minute job sees it.
 func (r *sponsorRig) later(d time.Duration) {
 	r.clk.add(d)
@@ -677,7 +715,7 @@ func (r *sponsorRig) approved(name, length string) store.SponsorOrder {
 	}
 
 	id := len(r.repo.orders)
-	if _, err := r.rest(r.repo.orders[id-1], logoFile(r.t, uint8(id)), "code", r.code()); err != nil {
+	if _, err := r.rest(r.repo.orders[id-1], logoFile(r.t, uint8(1+id%4)), "code", r.code()); err != nil {
 		r.t.Fatalf("the rest of %s: %v", name, err)
 	}
 
@@ -833,4 +871,14 @@ func (r *sponsorRig) letters() []Message {
 	}
 
 	return r.mail.sent
+}
+
+// Sign is the first of the signs that are lit, for a test with one sponsor.
+func (s *Sponsors) Sign(admin bool) (store.SponsorOrder, bool) {
+	up := s.Signs(admin)
+	if len(up) == 0 {
+		return store.SponsorOrder{}, false
+	}
+
+	return up[0], true
 }

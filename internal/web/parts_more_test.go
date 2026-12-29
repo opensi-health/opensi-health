@@ -30,7 +30,7 @@ func TestAReportFileCountsThePartsNotNamed(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if got := strings.TrimSpace(string(body)); !strings.Contains(got, ",parts_not_listed_at_least\n") || !strings.HasSuffix(got, ",https://status.acme.example,3") {
+	if got := strings.TrimSpace(string(body)); !strings.Contains(got, ",parts_not_listed_at_least,our_level_all_along\n") || !strings.HasSuffix(got, ",https://status.acme.example,3,") {
 		t.Errorf("the file is\n%s", got)
 	}
 

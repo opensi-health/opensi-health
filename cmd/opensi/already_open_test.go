@@ -34,3 +34,20 @@ func TestI46TheWeeklyEmailGivesTheProvidersStart(t *testing.T) {
 		}
 	}
 }
+
+// L1: beside how long an incident lasted the weekly email says "at its worst"
+// of one that was not that bad all along.
+func TestL1TheWeeklyEmailDoesNotGiveTheWorstLevelTheWholeTime(t *testing.T) {
+	from := digestTo.Add(-50 * time.Hour)
+
+	for source, want := range map[string]string{"": "Major outage at its worst, found by our own checks", incident.SourceOfficial: "We showed it as a major outage at its worst"} {
+		inc := &incident.Incident{ID: 1, Service: "aws", ServiceName: "AWS", Severity: status.Major, StartedAt: from, ResolvedAt: from.Add(4 * time.Hour),
+			Detail: incident.Detail{Source: source, OfficialTitle: "Errors", VendorStarted: from, OpenedLevel: "major-outage", Timeline: []incident.Entry{
+				{At: from, Text: "Our probes see most requests failing."}, {At: from.Add(time.Hour), Text: "Status changed to degraded."}}}}
+
+		_, body := account.DigestText(digestFacts(&engine.Snapshot{Incidents: []*incident.Incident{inc}}, digestFrom, digestTo, false), "https://health.example")
+		if !strings.Contains(strings.Join(strings.Fields(body), " "), want) {
+			t.Errorf("%q lacks %q:\n%s", source, want, body)
+		}
+	}
+}

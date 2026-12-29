@@ -45,7 +45,7 @@ func (s *Sponsors) next(o store.SponsorOrder) (offered, bool) {
 		return offered{Kind: sponsor.KindSecure, Price: 100 * set.Secure, Currency: set.Currency, From: now, To: to, Now: true}, ok
 	}
 
-	from := sponsor.Free(live, o.Length, now)
+	from := sponsor.FreeFor(live, o, now)
 
 	return offered{
 		Kind: sponsor.KindSlot, Price: o.Price, Currency: o.Currency, From: from, To: from.AddDate(0, 0, sponsor.Days(o.Length)), Now: from.Equal(now),
@@ -245,7 +245,8 @@ func (s *Sponsors) settle(ctx context.Context, p dodoPayment) (bool, error) {
 			return store.SponsorChange{}, errors.New("the payment is not in the book")
 		}
 
-		return sponsor.Pay(b, b.Payments[i], c, now), nil
+		// Of two payments at once the second one decides by a later clock.
+		return sponsor.Pay(b, b.Payments[i], c, s.now()), nil
 	})
 	if err != nil {
 		return false, err
@@ -285,7 +286,7 @@ func (s *Sponsors) stop(ctx context.Context, id uint64, why string) error {
 	now, done := s.now(), false
 
 	_, err := s.repo.ChangeSponsors(ctx, id, nil, now, func(b store.SponsorBook) (store.SponsorChange, error) {
-		c := sponsor.Stop(b, id, why, now)
+		c := sponsor.Stop(b, id, why, s.now())
 		done = len(c.Orders) > 0
 
 		return c, nil
@@ -417,7 +418,6 @@ func (s *Sponsors) sendRefund(ctx context.Context, r store.SponsorRefund, p stor
 	var lines struct {
 		Items []struct {
 			ID   string `json:"items_id"`
-			Tax  int    `json:"tax"`
 			Left int    `json:"refundable_amount"`
 		} `json:"items"`
 		Part bool `json:"partial_refund_allowed"`
@@ -432,9 +432,9 @@ func (s *Sponsors) sendRefund(ctx context.Context, r store.SponsorRefund, p stor
 	whole := r.Amount >= p.Total
 
 	switch line := lines.Items[0]; {
-	// Dodo does not say whether what is left counts the tax. It refuses a
-	// refund that is too large itself.
-	case line.Left+line.Tax < r.Amount:
+	// What is left counts the tax, as the refund does. A whole refund names no
+	// sum, and Dodo refuses one that is too large itself.
+	case !whole && line.Left < r.Amount:
 		return fail(fmt.Sprintf("Dodo Payments can pay back only %s of this payment. Part of it may have been paid back already.", money(line.Left, p.Currency)))
 	case !whole && !lines.Part:
 		return fail("Dodo Payments does not take a part refund of this payment now.")

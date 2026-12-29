@@ -62,6 +62,12 @@ type sponsorOffer struct {
 	Secured, On                    bool
 }
 
+// sponsorUp is a sign that is lit, on the page.
+type sponsorUp struct {
+	Name, To string
+	Secured  bool
+}
+
 func (s *Sponsors) offers(picked string) []sponsorOffer {
 	set, live := s.book()
 	now := s.now()
@@ -110,9 +116,16 @@ func (s *Sponsors) show(ctx *gofr.Context, who *Session, in sponsorAsk, failure 
 		"Test": s.testing(),
 	}
 
-	if up, ok := sponsor.Up(live, s.now()); ok && !sponsor.IsDark(up) {
-		data["Up"], data["UpTo"], data["UpSecured"] = up.Name, longDay(up.End()), sponsor.IsSecured(up, s.now())
+	var lit []sponsorUp
+
+	// That a sign is dark for now is nobody's business.
+	for _, o := range sponsor.Lit(live, s.now()) {
+		if !sponsor.IsDark(o) {
+			lit = append(lit, sponsorUp{Name: o.Name, To: longDay(o.End()), Secured: sponsor.IsSecured(o, s.now())})
+		}
 	}
+
+	data["Up"], data["Free"], data["Seats"] = lit, sponsor.FreeNow(live, s.now()), sponsor.Seats
 
 	return s.h.page(ctx, pageSponsor, who, data, failure)
 }
@@ -340,6 +353,10 @@ func (s *Sponsors) showOrder(ctx *gofr.Context, who *Session, o store.SponsorOrd
 	}
 
 	if f, ok := s.next(o); ok {
+		_, live := s.book()
+		next := o
+		next.StartsAt = f.From
+		data["Own"] = !f.Now && sponsor.FollowsOwn(live, next)
 		data["Offer"], data["OfferPrice"], data["Shown"] = f, money(f.Price, f.Currency), f.shown()
 		data["OfferFrom"], data["OfferTo"], data["OfferDays"] = moment(f.From), moment(f.To), quantity(sponsor.DaysLeft(f.From, f.To), "day", "days")
 	}

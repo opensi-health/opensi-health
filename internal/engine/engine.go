@@ -17,6 +17,7 @@ import (
 	"github.com/opensi-health/opensi-health/internal/config"
 	"github.com/opensi-health/opensi-health/internal/incident"
 	"github.com/opensi-health/opensi-health/internal/probe"
+	"github.com/opensi-health/opensi-health/internal/sched"
 	"github.com/opensi-health/opensi-health/internal/status"
 	"github.com/opensi-health/opensi-health/internal/vendor"
 )
@@ -276,6 +277,11 @@ func (e *Engine) Ingest(r probe.Result) {
 		}
 	}
 
+	// So is a slow answer: one alone is no slowdown.
+	if r.Class == probe.OK && m.Mode == catalog.ModeInference && slow(r.TTFT, e.baseline[m.ID]) {
+		trigger = config.TriggerInference
+	}
+
 	e.mu.Unlock()
 
 	if trigger != "" && e.o.OnTrigger != nil {
@@ -340,6 +346,8 @@ func (e *Engine) eval(m *catalog.Monitor, now time.Time) monitorEval {
 		}
 	}
 
+	ev.w = e.lookBack(m, ring, ev.w, now)
+
 	in := RuleInput{Window: ev.w, Baseline: e.baseline[m.ID], Streak: e.streak[m.ID], LivenessOnly: m.Mode != catalog.ModeInference}
 
 	// With several regions reporting, a major outage has to be confirmed by
@@ -353,6 +361,23 @@ func (e *Engine) eval(m *catalog.Monitor, now time.Time) monitorEval {
 	ev.status = Rule(in)
 
 	return ev
+}
+
+// lookBack widens a window that holds one bad or slow call to the regular call
+// before it. With a call every 5 minutes the window never holds two, and where
+// no closer look can be paid for, an outage would read as one miss after
+// another and never as a problem. e.mu held.
+func (e *Engine) lookBack(m *catalog.Monitor, ring []probe.Result, w Window, now time.Time) Window {
+	if m.Mode != catalog.ModeInference || !lone(w, e.baseline[m.ID]) {
+		return w
+	}
+
+	every := e.every(m)
+	if every < WindowSpan {
+		return w
+	}
+
+	return Compute(ring, w.Latest.Add(-every-2*time.Minute))
 }
 
 func regionSplit(ring []probe.Result, from time.Time) (regions, failing int) {
@@ -404,12 +429,14 @@ type serviceEval struct {
 	affected   []string
 	healthy    []string
 	minSuccess float64
+	worst      float64 // the lowest of a window with MinFailures failures, 1 without one
 	hasSuccess bool
 	last       time.Time
 	own        time.Time // the newest result measured stands on
 	p95        time.Duration
 	live       int
 	sample     bool
+	serverDown bool // the check of the API server fails
 	// endpointOnly: the service has models we call, every one of them is
 	// being refused, and the status comes from its endpoint checks alone.
 	endpointOnly bool
@@ -435,7 +462,7 @@ func viaMonitors(c *catalog.Catalog, slug string) []*catalog.Monitor {
 
 // evalService must be called with e.mu held.
 func (e *Engine) evalService(c *catalog.Catalog, s *catalog.Service, now time.Time) serviceEval {
-	se := serviceEval{evals: map[uint32]monitorEval{}, minSuccess: 1}
+	se := serviceEval{evals: map[uint32]monitorEval{}, minSuccess: 1, worst: 1}
 
 	var (
 		inference, basic []monitorEval
@@ -551,6 +578,12 @@ func (e *Engine) evalService(c *catalog.Catalog, s *catalog.Service, now time.Ti
 			if ev.w.Success < se.minSuccess {
 				se.minSuccess = ev.w.Success
 			}
+
+			// The worst point an incident tells: one failed call alone is
+			// no share of failed requests.
+			if ev.w.N-ev.w.OK >= MinFailures && ev.w.Success < se.worst {
+				se.worst = ev.w.Success
+			}
 		}
 
 		if ev.w.HasTTFT {
@@ -572,6 +605,13 @@ func (e *Engine) evalService(c *catalog.Catalog, s *catalog.Service, now time.Ti
 	}
 
 	se.measured = Combine(statuses, liveness)
+	se.serverDown = liveness.Bad()
+
+	// The one model we call can't show that the others are out too. While the
+	// API server answers, its failure is of some models (I167).
+	if len(inference) > 0 && se.measured == status.Major && liveness != status.Major && e.oneOfSeveral(s) {
+		se.measured = status.Partial
+	}
 
 	// A model called once a day stands beside an API server checked every
 	// minute: the newest of the two dates what they say together.
@@ -646,6 +686,7 @@ func (e *Engine) Step(now time.Time) []incident.Event {
 		}
 
 		w := Compute(e.rings[m.ID], now.Add(-WindowSpan))
+		w = e.lookBack(m, e.rings[m.ID], w, now)
 
 		switch {
 		case w.N == 0:
@@ -673,10 +714,21 @@ func (e *Engine) Step(now time.Time) []incident.Event {
 			ServiceID: s.ID, Service: s.Slug, Name: s.Name, Status: se.headline, Source: se.source,
 			Fresh:   se.last.After(e.observed[s.ID]),
 			Success: se.minSuccess, HasSuccess: se.hasSuccess && se.source == SourceMeasured,
+			Worst: se.worst, HasWorst: true,
 			Reports: cv.LastHour, Baseline: cv.Baseline, CrowdSpike: cv.Spike,
 			Affected: se.affected, Healthy: se.healthy, Region: e.o.Region, Sample: se.sample,
 			Reach:     se.source == SourceMeasured && len(se.affected) == 0,
 			FirstRead: e.firstRead(c, s),
+		}
+
+		// One model of several that fails while the API server answers is
+		// named in what is said of it (I167).
+		if len(se.affected) == 1 && !se.serverDown && e.oneOfSeveral(s) {
+			o.Lone = se.affected[0]
+		}
+
+		if se.hasOff && !se.offSeen.state.Restored && se.official == status.Operational {
+			o.HealthyAt = se.offSeen.at
 		}
 
 		if owner := s.OfficialOwner(); owner != s.Name {
@@ -1081,6 +1133,7 @@ func (e *Engine) view(c *catalog.Catalog, b *config.Bundle, s *catalog.Service, 
 		v.OfficialAt, v.OfficialMsg = se.offSeen.at, se.offSeen.state.Description
 		v.Maintenance = se.offSeen.state.State == probe.OfficialMaintenance
 		v.Unmonitored = se.offSeen.state.Unmonitored
+		v.PageLists = se.offSeen.state.Listed && !se.offSeen.state.Restored && len(probe.UnpackNotices(se.offSeen.state.Notices)) > 0
 		if t := se.offSeen.state.IncidentTitle; t != "" && se.official.Bad() {
 			// The title is of one of the incidents the page holds open: say
 			// how many more there are, as AWS's title does.
@@ -1100,6 +1153,7 @@ func (e *Engine) view(c *catalog.Catalog, b *config.Bundle, s *catalog.Service, 
 		ev := se.evals[m.ID]
 		md := &Model{
 			Monitor: m, Slug: ModelSlug(m.Target), Name: m.Name, Every: b.Interval(m),
+			Closer: closer(b, m),
 			Status: ev.status, NotMonitored: !ev.keyed, Sample: ev.sim, Window: ev.w, Trend: e.slow[m.ID],
 		}
 
@@ -1150,6 +1204,7 @@ func (e *Engine) view(c *catalog.Catalog, b *config.Bundle, s *catalog.Service, 
 
 	v.HasM = hasAPI && anyKeyed
 	v.EndpointOnly = se.endpointOnly
+	v.OneModel = e.oneOfSeveral(s)
 	v.WebsiteCheck = se.site
 	v.NotMonitored = hasAPI && !anyKeyed
 
@@ -1216,7 +1271,7 @@ func (e *Engine) refreshSlow(c *catalog.Catalog, now time.Time) {
 		ids := displayMonitors(c, s, has)
 		calls := ids
 		ids = e.callsCoverTheDay(c, s, ids, has, now)
-		t := e.history(ids, incs, now)
+		t := e.history(ids, incs, e.unread[s.ID], now)
 		noteUnread(t.Days, e.unread[s.ID])
 
 		if len(calls) > 0 {
@@ -1238,7 +1293,7 @@ func (e *Engine) refreshSlow(c *catalog.Catalog, now time.Time) {
 
 		for _, m := range s.Monitors {
 			if m.Mode == catalog.ModeInference && has(m.ID) {
-				t := e.history([]uint32{m.ID}, modelIncidents(incs, m), now)
+				t := e.history([]uint32{m.ID}, modelIncidents(incs, m), e.unread[s.ID], now)
 				ofCalls(t.Days)
 
 				// Of a model called less often than hourly, most of a day has
@@ -1345,7 +1400,8 @@ func (e *Engine) callsCoverTheDay(c *catalog.Catalog, s *catalog.Service, ids []
 	// a day: they say the model answered, not how much of the day it was up.
 	// While endpoint checks run, those are the figures, named for what they
 	// are (I44).
-	if e.allSparse(c, ids) {
+	// Nor is one model of several the service (I167).
+	if e.allSparse(c, ids) || e.oneOfSeveral(s) {
 		return live
 	}
 
@@ -1367,6 +1423,34 @@ func (e *Engine) callsCoverTheDay(c *catalog.Catalog, s *catalog.Service, ids []
 	}
 
 	return ids
+}
+
+// oneOfSeveral reports whether this instance calls exactly one of the models
+// it lists for a service. What that one says is said of it by name, never of
+// the service. It goes by what is configured, so that a refused call or a
+// spent budget doesn't change it from one minute to the next.
+func (e *Engine) oneOfSeveral(s *catalog.Service) bool {
+	b := e.o.Config.Get()
+	if b == nil {
+		return false
+	}
+
+	listed, called := 0, 0
+
+	for _, m := range s.Monitors {
+		if m.Mode != catalog.ModeInference || m.Provider != "" {
+			continue
+		}
+
+		listed++
+
+		sim := e.o.Simulated(m)
+		if !m.Off() && (sim || m.Keyed(e.o.Getenv) && sched.Affordable(m, b.Cost)) {
+			called++
+		}
+	}
+
+	return listed > 1 && called == 1
 }
 
 // allSparse reports whether every call of ids runs on purpose no more than
@@ -1441,7 +1525,9 @@ func (e *Engine) firstAt(ids []uint32, now time.Time) time.Time {
 	return first
 }
 
-func (e *Engine) history(ids []uint32, incs []*incident.Incident, now time.Time) Trend {
+// history is the record of the monitors ids of a service, with its incidents.
+// gaps is the time we had no reading of it.
+func (e *Engine) history(ids []uint32, incs []*incident.Incident, gaps []incident.Period, now time.Time) Trend {
 	h := e.o.History
 	out := Trend{Series: map[string][]Pt{}}
 
@@ -1558,12 +1644,11 @@ func (e *Engine) history(ids []uint32, incs []*incident.Incident, now time.Time)
 
 		var (
 			worst   status.Status
-			total   time.Duration
 			untimed bool
 			minor   bool
 		)
 
-		var spans []incident.Period
+		var inDay []*incident.Incident
 
 		for _, inc := range incs {
 			own := inc.CountedSpans(now)
@@ -1578,21 +1663,21 @@ func (e *Engine) history(ids []uint32, incs []*incident.Incident, now time.Time)
 				continue
 			}
 
-			worst = status.Worst(worst, inc.Severity)
-			spans = append(spans, own...)
+			inDay = append(inDay, inc)
 			// One we did not see start has no duration of ours to show.
 			untimed = untimed || inc.Detail.AlreadyOpen
 		}
 
 		// Time two of them share is one time, and a day holds its own part of
 		// an incident that runs over midnight.
-		total = incident.Covered(spans, d, d.Add(24*time.Hour))
+		said := incident.LevelsIn(inDay, d, d.Add(24*time.Hour), now, gaps)
+		worst = said.Worst
 
 		if worst.Bad() {
 			day.Status = worst
-			day.Tip = fmt.Sprintf("%s · %s, %s", d.Format("2 Jan"), worst.Label(), incident.Human(total))
+			day.Tip = d.Format("2 Jan") + " · " + said.Short()
 			if untimed {
-				day.Tip = fmt.Sprintf("%s · %s, already open when we started watching", d.Format("2 Jan"), worst.Label())
+				day.Tip = fmt.Sprintf("%s · %s, already open when we started watching", d.Format("2 Jan"), said.Word())
 			}
 		}
 

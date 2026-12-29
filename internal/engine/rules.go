@@ -28,7 +28,8 @@ const (
 	MajorStreak = 3
 	// MinFailures is how many failed calls a window needs before its success
 	// rate is believed. At a lean cadence a window holds one or two results,
-	// and a single failed call would otherwise read as "0% success".
+	// and a single failed call would otherwise read as "0% success". A slow
+	// call counts the same way: it takes two to call a model slow.
 	MinFailures = 2
 )
 
@@ -42,7 +43,8 @@ type Window struct {
 	HasTTFT bool
 	P50     time.Duration // TTFT percentiles over successes
 	P95     time.Duration
-	Latest  time.Time // time of the newest result in the window
+	Second  time.Duration // the second slowest TTFT; 0 with fewer than two
+	Latest  time.Time     // time of the newest result in the window
 }
 
 // Compute summarises the results at or after from. Results where the failure
@@ -91,6 +93,11 @@ func Compute(results []probe.Result, from time.Time) Window {
 		w.HasTTFT = true
 		w.P50 = Percentile(ttfts, 0.50)
 		w.P95 = Percentile(ttfts, 0.95)
+
+		// Percentile sorted them.
+		if n := len(ttfts); n > 1 {
+			w.Second = ttfts[n-2]
+		}
 	}
 
 	return w
@@ -114,6 +121,18 @@ func Percentile(d []time.Duration, p float64) time.Duration {
 	}
 
 	return d[rank-1]
+}
+
+// slow reports whether a first token took longer than the latency rule allows.
+// Without a baseline nothing is slow.
+func slow(ttft, baseline time.Duration) bool {
+	return baseline > 0 && float64(ttft) > LatencyFactor*float64(baseline)
+}
+
+// lone reports whether a window rests on one bad call, or on one slow one:
+// too little to judge by, so that the calls before it have to be asked.
+func lone(w Window, baseline time.Duration) bool {
+	return w.N > 0 && w.N < MinFailures && (w.OK < w.N || slow(w.P95, baseline))
 }
 
 // RuleInput is everything a status decision depends on.
@@ -171,7 +190,7 @@ func Rule(in RuleInput) status.Status {
 		return status.Degraded
 	}
 
-	if w.HasTTFT && in.Baseline > 0 && float64(w.P95) > LatencyFactor*float64(in.Baseline) {
+	if w.HasTTFT && slow(w.P95, in.Baseline) && slow(w.Second, in.Baseline) {
 		return status.Degraded
 	}
 

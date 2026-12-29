@@ -45,7 +45,7 @@ func TestAGreenPartWithAListedIncidentIsSaidSo(t *testing.T) {
 
 	now := time.Date(2026, 12, 23, 9, 0, 0, 0, time.UTC)
 	v := svc("acme", "Acme", "", catalog.CatLLM, status.Operational)
-	v.OfficialAt = now
+	v.OfficialAt, v.PageLists = now, true
 	open := &incident.Incident{StartedAt: now.Add(-time.Hour), Detail: incident.Detail{Source: incident.SourceOfficial, VendorID: "x1"}}
 	v.Open = open
 

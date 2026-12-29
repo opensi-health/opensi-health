@@ -237,13 +237,13 @@ func TestSummaryStaysReadable(t *testing.T) {
 	}{
 		{"one model", Incident{ServiceName: "Acme", Severity: status.Partial, StartedAt: t0, ResolvedAt: at(38),
 			Detail: Detail{Models: []string{"Big"}, Healthy: []string{"Small"}, MinSuccess: 0.64, Series: []Point{{At: t0, Success: 0.64}}}},
-			"About 1 in 3 requests to Big failed at the worst point; the incident lasted 38 min. Small was unaffected."},
+			"About 1 in 3 of our requests to Big failed at the worst point; the incident lasted 38 min. Small was unaffected."},
 		{"many models are counted, not listed", Incident{ServiceName: "Gate", Severity: status.Major, StartedAt: t0, ResolvedAt: at(20),
 			Detail: Detail{Models: many, MinSuccess: 0.02, Series: []Point{{At: t0, Success: 0.02}}}},
-			"Nearly all requests to 5 models failed at the worst point; the incident lasted 20 min."},
+			"Nearly all of our requests to 5 models failed at the worst point; the incident lasted 20 min."},
 		{"a small share is given as a percentage", Incident{ServiceName: "Acme", Severity: status.Degraded, StartedAt: t0, ResolvedAt: at(9),
 			Detail: Detail{MinSuccess: 0.96, Series: []Point{{At: t0, Success: 0.96}}}},
-			"About 4% of requests failed at the worst point; the incident lasted 9 min."},
+			"About 4% of our requests failed at the worst point; the incident lasted 9 min."},
 		{"no success rate (official-only service)", Incident{ServiceName: "App", Severity: status.Major, StartedAt: t0, ResolvedAt: at(12), Detail: Detail{MinSuccess: 1}},
 			"App had a major outage; the incident lasted 12 min."},
 	}
@@ -651,7 +651,7 @@ func TestTimelineNotes(t *testing.T) {
 	}
 
 	want := []string{
-		"bad: Our probes see server errors on big from Mumbai.",
+		"bad: Our probes see failing requests on big from Mumbai.",
 		"bad: Incident opened: our checks showed a problem on 2 readings in a row.",
 		"info: User reports climb to 5× the usual level for this hour.",
 		"official: Official status page acknowledges: Elevated error rates.",
@@ -838,7 +838,7 @@ func TestWording(t *testing.T) {
 	}
 
 	for s, want := range map[status.Status]string{
-		status.Degraded: "slow or failing responses", status.Partial: "server errors", status.Major: "most requests failing",
+		status.Degraded: "slow or failing responses", status.Partial: "failing requests", status.Major: "most requests failing",
 	} {
 		if got := symptom(s); got != want {
 			t.Errorf("symptom(%v) = %q", s, got)
@@ -877,7 +877,7 @@ func TestSummaryWording(t *testing.T) {
 	}{
 		{"open, measured, several unaffected", Incident{ServiceName: "Acme", Severity: status.Major, StartedAt: t0,
 			Detail: Detail{Models: []string{"a", "b"}, Healthy: []string{"c", "d"}, MinSuccess: 0.5, Series: []Point{{At: t0, Success: 0.5}}}},
-			at(7), "About half of requests to a and b failed at the worst point; ongoing for 7 min. C and d were unaffected."},
+			at(7), "About half of our requests to a and b failed at the worst point; ongoing for 7 min. C and d were unaffected."},
 		{"healthy models with none affected are not mentioned", Incident{ServiceName: "Acme", Severity: status.Partial, StartedAt: t0,
 			ResolvedAt: at(3), Detail: Detail{Healthy: []string{"c"}, MinSuccess: 1}},
 			at(9), "Acme had a partial outage; the incident lasted 3 min."},
@@ -887,7 +887,7 @@ func TestSummaryWording(t *testing.T) {
 		{"the vendor was first: no lead is claimed", Incident{ServiceName: "Acme", Severity: status.Major, StartedAt: t0, ResolvedAt: at(4),
 			OfficialStartedAt: at(-1), Detail: Detail{MinSuccess: 1}},
 			at(9), "Acme had a major outage; the incident lasted 4 min."},
-		{"a series with nothing below one", Incident{ServiceName: "Acme", Severity: status.Major, StartedAt: t0,
+		{"a series with nothing below one", Incident{ServiceName: "Acme", Severity: status.Major, Current: status.Major, StartedAt: t0,
 			Detail: Detail{MinSuccess: 1, Series: []Point{{At: t0, Success: 1}}}},
 			t0, "Acme had a major outage; ongoing for under a minute."},
 	}

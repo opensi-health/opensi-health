@@ -157,7 +157,7 @@ func TestHomeSaysWhatIsCheckedHowOften(t *testing.T) {
 		p := b.Cost.Active()
 
 		text := squeeze(do(t, w.static_("methodology"), in{}).body)
-		want := Cadence(p) + " from one region (" + incident.RegionName(w.Region) + ")"
+		want := Cadence(p) + duringProblem(time.Minute) + " from one region (" + incident.RegionName(w.Region) + ")"
 
 		if !strings.Contains(text, want) {
 			t.Errorf("%s: the methodology does not say %q", profile, want)
@@ -886,7 +886,7 @@ func TestMethodologySaysWhatThisInstanceDoesToday(t *testing.T) {
 	want := fmt.Sprintf("Today we read the official status pages of %d services and count user reports.", len(pages))
 
 	got := todayLine(s, w.Config.Get().Cost)
-	if !strings.HasPrefix(got, want) || !strings.Contains(got, " We call the models of ") || strings.Contains(got, "We don’t run model calls") {
+	if !strings.HasPrefix(got, want) || !strings.Contains(got, " We call the models of ") || strings.Contains(got, "No model calls run") {
 		t.Errorf("the line is %q, want it to open with %q and say which models are called", got, want)
 	}
 
@@ -899,7 +899,7 @@ func TestMethodologySaysWhatThisInstanceDoesToday(t *testing.T) {
 	one := &engine.Snapshot{Services: []*engine.Service{svc("groq", "Groq", "GroqCloud API", catalog.CatLLM, status.Operational)}}
 	one.Services[0].Def.Official = s.Service("openai").Def.Official
 
-	if got := todayLine(one, w.Config.Get().Cost); got != "Today we read 1 service’s official status page and count user reports. We don’t run model calls yet." {
+	if got := todayLine(one, w.Config.Get().Cost); got != "Today we read 1 service’s official status page and count user reports. No model calls run right now." {
 		t.Errorf("with nothing called the line is %q", got)
 	}
 
@@ -914,7 +914,7 @@ func TestMethodologySaysWhatThisInstanceDoesToday(t *testing.T) {
 
 	one.Services[0].Reached = true
 
-	if got := todayLine(one, noCrowd(w.Config.Get().Cost)); got != "Today we read 1 service’s official status page. For Groq we also check "+Every(p.Liveness.D())+" that the API server answers. We don’t run model calls yet." {
+	if got := todayLine(one, noCrowd(w.Config.Get().Cost)); got != "Today we read 1 service’s official status page. For Groq we also check "+Every(p.Liveness.D())+" that the API server answers. No model calls run right now." {
 		t.Errorf("with one API server checked and no reports the line is %q", got)
 	}
 

@@ -1,4 +1,4 @@
-// Package sponsor keeps the rules of the one sponsor's sign: who has it when,
+// Package sponsor keeps the rules of the sponsors' signs: who has a place when,
 // what a payment buys, what is owed back when a sign goes dark early, and what
 // becomes of a logo that someone sends.
 //
@@ -43,6 +43,10 @@ const (
 
 const day = 24 * time.Hour
 
+// Seats is how many signs can be lit at once. Each has a place of its own, from
+// 0, and an order keeps the one it starts in.
+const Seats = 3
+
 // SecuredDays is how long nobody can take a secured sign.
 const SecuredDays = 7
 
@@ -74,15 +78,19 @@ func Price(c store.SponsorSettings, length string) int {
 	return 0
 }
 
-// Up is the sponsor whose sign is lit, if there is one.
-func Up(orders []store.SponsorOrder, now time.Time) (store.SponsorOrder, bool) {
+// Lit are the sponsors whose signs are up, by their places.
+func Lit(orders []store.SponsorOrder, now time.Time) []store.SponsorOrder {
+	var out []store.SponsorOrder
+
 	for _, o := range orders {
 		if o.Paid() && !o.StartsAt.After(now) && o.End().After(now) {
-			return o, true
+			out = append(out, o)
 		}
 	}
 
-	return store.SponsorOrder{}, false
+	slices.SortStableFunc(out, func(a, b store.SponsorOrder) int { return a.Seat - b.Seat })
+
+	return out
 }
 
 // IsSecured reports whether nobody can take the sign from this sponsor now.
@@ -113,18 +121,68 @@ func free(taken []span, now time.Time, days int) time.Time {
 	return at
 }
 
-// Free is when an order of this length would start if it were paid now. A
-// secured week waits only for other secured weeks: it takes the place of
-// anyone else.
+// Free is when an order of this length would start if it were paid now: in the
+// first place that is free for all of its days. A secured week waits only for
+// other secured weeks. Where every place is taken it takes that of anyone else.
 func Free(orders []store.SponsorOrder, length string, now time.Time) time.Time {
-	return freeFor(orders, 0, length, now)
+	return FreeFor(orders, store.SponsorOrder{Length: length}, now)
 }
 
-func freeFor(orders []store.SponsorOrder, self uint64, length string, now time.Time) time.Time {
+// FreeFor is Free for an order that is known. One website has one place at a
+// time, so it starts after what is paid for that website already.
+func FreeFor(orders []store.SponsorOrder, o store.SponsorOrder, now time.Time) time.Time {
+	_, from := place(orders, o, now)
+
+	return from
+}
+
+// FreeNow counts the places where a week could start now.
+func FreeNow(orders []store.SponsorOrder, now time.Time) int {
+	n := 0
+
+	for i := range Seats {
+		if free(spans(orders, 0, i, Week), now, Days(Week)).Equal(now) {
+			n++
+		}
+	}
+
+	return n
+}
+
+// OwnEnd is when the last sign that is paid for an order's website ends, the
+// order itself aside. It is zero with none.
+func OwnEnd(orders []store.SponsorOrder, o store.SponsorOrder) time.Time {
+	var out time.Time
+
+	for _, k := range orders {
+		if k.Paid() && k.ID != o.ID && k.End().After(out) && domainOf(k.URL) != "" && domainOf(k.URL) == domainOf(o.URL) {
+			out = k.End()
+		}
+	}
+
+	return out
+}
+
+// FollowsOwn reports whether an order starts when another sign of its website
+// ends.
+func FollowsOwn(orders []store.SponsorOrder, o store.SponsorOrder) bool {
+	return slices.ContainsFunc(orders, func(k store.SponsorOrder) bool {
+		return k.Paid() && k.ID != o.ID && k.End().Equal(o.StartsAt) && domainOf(k.URL) != "" && domainOf(k.URL) == domainOf(o.URL)
+	})
+}
+
+// sameSite reports whether two orders are for one website, which has one place
+// at a time.
+func sameSite(a, b store.SponsorOrder) bool {
+	return domainOf(a.URL) != "" && domainOf(a.URL) == domainOf(b.URL)
+}
+
+// spans is what an order of this length can't have in a place.
+func spans(orders []store.SponsorOrder, self uint64, seat int, length string) []span {
 	var taken []span
 
 	for _, o := range orders {
-		if !o.Paid() || (self != 0 && o.ID == self) {
+		if !o.Paid() || o.Seat != seat || (self != 0 && o.ID == self) {
 			continue
 		}
 
@@ -135,7 +193,76 @@ func freeFor(orders []store.SponsorOrder, self uint64, length string, now time.T
 		}
 	}
 
-	return free(taken, now, Days(length))
+	return taken
+}
+
+// place is where and when an order starts. Of the places that are free at the
+// same time a secured week gets one where nobody is up. With somebody in all of
+// them it is that of the sponsor with the least time left. Of places that are
+// still alike it is the one that stood empty for the shortest time before the
+// start, so that the others stay whole for the next buyer.
+func place(orders []store.SponsorOrder, o store.SponsorOrder, now time.Time) (seat int, from time.Time) {
+	// Its own website's days come first.
+	after := now
+	if own := OwnEnd(orders, o); own.After(after) {
+		after = own
+	}
+
+	var least, idle time.Duration
+
+	for i := range Seats {
+		at := free(spans(orders, o.ID, i, o.Length), after, Days(o.Length))
+
+		var lost time.Duration
+		if o.Length == Secured {
+			lost = loss(orders, o.ID, i, at)
+		}
+
+		gap := emptyFor(orders, o.ID, i, now, at)
+
+		if i == 0 || at.Before(from) || at.Equal(from) && (lost < least || lost == least && gap < idle) {
+			seat, from, least, idle = i, at, lost, gap
+		}
+	}
+
+	return seat, from
+}
+
+// emptyFor is how long a place has stood empty, counted from now on, when a
+// sign would start in it then.
+func emptyFor(orders []store.SponsorOrder, self uint64, seat int, now, at time.Time) time.Duration {
+	since := now
+
+	for _, o := range orders {
+		if !o.Paid() || o.Seat != seat || o.ID == self || !o.StartsAt.Before(at) || !o.End().After(since) {
+			continue
+		}
+
+		since = earlier(at, o.End())
+	}
+
+	return at.Sub(since)
+}
+
+// loss is what a secured week that starts then would take from others in a
+// place: the time that is left of the sign that is up. Orders that would only
+// get a later date count for less than any sign.
+func loss(orders []store.SponsorOrder, self uint64, seat int, at time.Time) time.Duration {
+	var out time.Duration
+
+	for _, o := range orders {
+		if !o.Paid() || o.Seat != seat || o.ID == self || !o.End().After(at) || !o.StartsAt.Before(at.Add(SecuredDays*day)) {
+			continue
+		}
+
+		if o.StartsAt.After(at) {
+			out = max(out, 1)
+		} else {
+			out = max(out, o.End().Sub(at)+1)
+		}
+	}
+
+	return out
 }
 
 func earlier(a, b time.Time) time.Time {
@@ -151,12 +278,13 @@ func earlier(a, b time.Time) time.Time {
 // the sign is not up, is secured already, is to be replaced, or has less than a
 // day left.
 func CanSecure(orders []store.SponsorOrder, id uint64, now time.Time) (time.Time, bool) {
-	up, ok := Up(orders, now)
-	if !ok || up.ID != id || !up.CutAt.IsZero() || IsSecured(up, now) || up.EndsAt.Sub(now) < day {
-		return time.Time{}, false
+	for _, up := range Lit(orders, now) {
+		if up.ID == id && up.CutAt.IsZero() && !IsSecured(up, now) && up.EndsAt.Sub(now) >= day {
+			return earlier(up.EndsAt, now.Add(SecuredDays*day)), true
+		}
 	}
 
-	return earlier(up.EndsAt, now.Add(SecuredDays*day)), true
+	return time.Time{}, false
 }
 
 // DaysLeft counts days, a begun one as a whole one.
@@ -208,27 +336,71 @@ func Stop(b store.SponsorBook, id uint64, why string, now time.Time) store.Spons
 	}
 
 	o := b.Orders[i]
+
+	// One that is taken down already stays as it is, whatever the clock of the
+	// one who asks again says. Only a sign that was to make room can still go.
+	if !o.CutAt.IsZero() && o.CutWhy != Replaced {
+		return store.SponsorChange{}
+	}
+
 	c.cut(o, now, why, why != Broke)
 
 	if o.Length == Secured && o.StartsAt.After(now) {
 		c.keep(o)
 	}
 
+	c.spare()
+
 	return c.out
+}
+
+// spare looks for signs that nobody has to make room for any more: when a place
+// came free, a secured week that waits goes there on its date, and the sign that
+// was to end for it stays.
+func (c *change) spare() {
+	for _, week := range c.book.Orders {
+		if week.Length != Secured || !week.StartsAt.After(c.now) || !week.End().After(week.StartsAt) {
+			continue
+		}
+
+		for seat := range Seats {
+			if seat == week.Seat || !free(spans(c.book.Orders, week.ID, seat, Week), week.StartsAt, SecuredDays).Equal(week.StartsAt) {
+				continue
+			}
+
+			if c.keep(week) {
+				week.Seat = seat
+				c.order(week)
+			}
+
+			break
+		}
+	}
 }
 
 // keep lets a sign that was to make room for a week stay, when that week is off
 // before it began: nobody can end another's sign for nothing. It needs that no
 // money went back yet, and that nobody was given its days meanwhile.
-func (c *change) keep(week store.SponsorOrder) {
+func (c *change) keep(week store.SponsorOrder) bool {
+	kept := false
+
 	for _, o := range c.book.Orders {
-		if o.CutWhy != Replaced || !o.CutAt.Equal(week.StartsAt) || !o.EndsAt.After(c.now) {
+		if o.Seat != week.Seat || o.CutWhy != Replaced || !o.CutAt.Equal(week.StartsAt) || !o.EndsAt.After(c.now) {
 			continue
 		}
 
-		if slices.ContainsFunc(c.book.Orders, func(k store.SponsorOrder) bool {
-			return k.ID != o.ID && k.ID != week.ID && k.Paid() && k.StartsAt.Before(o.EndsAt) && k.End().After(o.CutAt)
-		}) {
+		// Its days may be sold by now, or bought again for its website: it then
+		// stays up to the first of those.
+		var upto time.Time
+
+		for _, k := range c.book.Orders {
+			if (k.Seat == o.Seat && k.ID != week.ID || sameSite(k, o)) && k.ID != o.ID && k.Paid() && k.StartsAt.Before(o.EndsAt) && k.End().After(o.CutAt) &&
+				(upto.IsZero() || k.StartsAt.Before(upto)) {
+				upto = k.StartsAt
+			}
+		}
+
+		if !upto.IsZero() && !upto.After(o.CutAt) {
 			continue
 		}
 
@@ -247,16 +419,38 @@ func (c *change) keep(week store.SponsorOrder) {
 		}
 
 		o.CutAt, o.CutWhy = time.Time{}, ""
-		c.out.Orders = append(c.out.Orders, o)
+		c.order(o)
 		c.out.Dropped = append(c.out.Dropped, back...)
-		c.mail(o.ID, "kept")
+		c.book.Refunds = slices.DeleteFunc(slices.Clone(c.book.Refunds), func(r store.SponsorRefund) bool { return slices.Contains(back, r.ID) })
+
+		if upto.IsZero() {
+			c.mail(o.ID, "kept")
+		} else {
+			c.cut(o, upto, Replaced, true)
+		}
+
+		kept = true
 	}
+
+	return kept
 }
 
 type change struct {
 	book store.SponsorBook
 	now  time.Time
 	out  store.SponsorChange
+}
+
+// order writes an order as it is now. What is decided after it goes by that.
+func (c *change) order(o store.SponsorOrder) {
+	c.out.Orders = append(c.out.Orders, o)
+	c.book.Orders = slices.Clone(c.book.Orders)
+
+	for i := range c.book.Orders {
+		if c.book.Orders[i].ID == o.ID {
+			c.book.Orders[i] = o
+		}
+	}
 }
 
 func (c *change) mail(order uint64, kind string) {
@@ -303,7 +497,7 @@ func BoughtNothing(why string) bool { return why == Twice || why == Late || why 
 // slot gives an order its days. Where they begin later than the buyer was told,
 // because another payment came first, the email says so.
 func (c *change) slot(o store.SponsorOrder, pay store.SponsorPayment, told store.SponsorCheckout) {
-	o.StartsAt = freeFor(c.book.Orders, o.ID, o.Length, c.now)
+	o.Seat, o.StartsAt = place(c.book.Orders, o, c.now)
 	o.EndsAt = o.StartsAt.Add(time.Duration(Days(o.Length)) * day)
 
 	if o.Length == Secured {
@@ -329,40 +523,77 @@ func (c *change) slot(o store.SponsorOrder, pay store.SponsorPayment, told store
 	}
 }
 
-// makeRoom clears the days of a secured week. A sign that is up by then goes
-// dark when the week starts, and its unused days are owed back. The orders that
-// have not started keep all their days and their place in the line, and get a
-// later date where they need one.
+// makeRoom clears the days of a secured week in its place. A sign that is up by
+// then goes dark when the week starts, and its unused days are owed back. The
+// orders that have not started keep all their days, and get a later date or
+// another place where they need one.
 func (c *change) makeRoom(week store.SponsorOrder) {
-	taken := []span{{week.StartsAt, week.EndsAt}}
+	var (
+		taken [Seats][]span
+		wait  []store.SponsorOrder
+	)
 
-	var wait []store.SponsorOrder
+	taken[week.Seat] = []span{{week.StartsAt, week.EndsAt}}
 
 	for _, o := range c.book.Orders {
 		switch {
 		case o.ID == week.ID || !o.Paid() || !o.End().After(o.StartsAt):
+		case o.Seat != week.Seat:
+			taken[o.Seat] = append(taken[o.Seat], span{o.StartsAt, o.End()})
 		case o.StartsAt.After(c.now) && o.SecuredTo.IsZero():
 			wait = append(wait, o)
 		case o.StartsAt.Before(week.EndsAt) && o.End().After(week.StartsAt):
 			c.cut(o, week.StartsAt, Replaced, true)
 		default:
-			taken = append(taken, span{o.StartsAt, o.End()})
+			taken[o.Seat] = append(taken[o.Seat], span{o.StartsAt, o.End()})
 		}
 	}
 
 	slices.SortStableFunc(wait, func(a, b store.SponsorOrder) int { return a.StartsAt.Compare(b.StartsAt) })
 
-	for _, o := range wait {
-		was, length := o.StartsAt, o.EndsAt.Sub(o.StartsAt)
-		o.StartsAt = free(taken, was, int(length/day))
-		o.EndsAt = o.StartsAt.Add(length)
-		taken = append(taken, span{o.StartsAt, o.EndsAt})
+	// set are the orders whose days stand: all but those that wait for theirs.
+	set := []store.SponsorOrder{week}
 
-		if o.StartsAt.Equal(was) {
+	for _, o := range c.book.Orders {
+		if o.ID != week.ID && o.Paid() && !slices.ContainsFunc(wait, func(w store.SponsorOrder) bool { return w.ID == o.ID }) {
+			set = append(set, o)
+		}
+	}
+
+	for _, o := range wait {
+		was, seat, length := o.StartsAt, o.Seat, o.EndsAt.Sub(o.StartsAt)
+		// Nor can it have the days on which its website is up in another place.
+		var own []span
+
+		for _, k := range set {
+			if sameSite(k, o) {
+				own = append(own, span{k.StartsAt, k.End()})
+			}
+		}
+
+		open := func(i int) time.Time { return free(slices.Concat(taken[i], own), was, int(length/day)) }
+		o.StartsAt = open(seat)
+
+		for i := range Seats {
+			if at := open(i); at.Before(o.StartsAt) {
+				o.Seat, o.StartsAt = i, at
+			}
+		}
+
+		o.EndsAt = o.StartsAt.Add(length)
+		taken[o.Seat] = append(taken[o.Seat], span{o.StartsAt, o.EndsAt})
+		set = append(set, o)
+
+		if o.StartsAt.Equal(was) && o.Seat == seat {
 			continue
 		}
 
 		c.out.Orders = append(c.out.Orders, o)
+
+		// Another place on the same day is nothing to its sponsor.
+		if o.StartsAt.Equal(was) {
+			continue
+		}
 
 		for _, p := range c.book.Payments {
 			if p.OrderID == o.ID && p.From.Equal(was) {
@@ -379,11 +610,19 @@ func (c *change) makeRoom(week store.SponsorOrder) {
 // payments.
 func (c *change) cut(o store.SponsorOrder, at time.Time, why string, back bool) {
 	o.CutAt, o.CutWhy = at, why
-	c.out.Orders = append(c.out.Orders, o)
+	c.order(o)
 	c.mail(o.ID, why)
 
 	if !back {
 		return
+	}
+
+	// What waits for a later day this sign was to go dark is due with this one.
+	for _, r := range c.book.Refunds {
+		if r.OrderID == o.ID && r.State == store.RefundOwed && r.Tries == 0 && r.NextAt.After(at) {
+			r.NextAt = at
+			c.out.Sooner = append(c.out.Sooner, r)
+		}
 	}
 
 	for _, p := range c.book.Payments {

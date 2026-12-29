@@ -57,8 +57,8 @@ func (a *accounts) wireSponsors(app *gofr.App, s settings, holder *config.Holder
 	site.Sponsors = func(admin bool) web.SponsorSpot {
 		spot := web.SponsorSpot{Open: a.sponsors.Sells(admin)}
 
-		if o, ok := a.sponsors.Sign(admin); ok {
-			spot.Sign = web.NewSponsorSign(o.Name, o.URL, account.SponsorLogoURL(o.LogoID), o.End())
+		for _, o := range a.sponsors.Signs(admin) {
+			spot.Signs = append(spot.Signs, web.NewSponsorSign(o.Name, o.URL, account.SponsorLogoURL(o.LogoID), o.End(), o.Seat))
 		}
 
 		return spot

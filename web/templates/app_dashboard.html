@@ -358,7 +358,7 @@
 {{$keep := false}}{{with .FreePro}}{{$keep = .Soon}}{{end}}{{$fold := and .Pro (not $keep)}}
 {{if $fold}}<details class="pane" id="compare"><summary class="pane-h"><h2>Compare the plans</h2>{{icon "down"}}</summary><div class="pane-b">{{end}}
 <div class="period ph mid"><h2 class="h-sm">Plans</h2>
-<span class="sg" role="radiogroup" aria-label="Billing period"><input type="radio" name="period" id="per-month"><label for="per-month">Monthly</label><input type="radio" name="period" id="per-year" checked><label for="per-year">Yearly{{range .Cards}}{{with .Save}}, {{lower .}}{{end}}{{end}}</label></span></div>
+<span class="sg" role="radiogroup" aria-label="Billing period"><input type="radio" name="period" id="per-month"{{if not .Yearly}} checked{{end}}><label for="per-month">Monthly</label><input type="radio" name="period" id="per-year"{{if .Yearly}} checked{{end}}><label for="per-year">Yearly{{range .Cards}}{{with .Save}}, {{lower .}}{{end}}{{end}}</label></span></div>
 <div class="plans" id="{{if .TestUpgrades}}test-billing{{else}}plans{{end}}">
 {{range .Cards}}{{$cur := eq .Name $.PlanName}}
 <section class="pane plan{{if ne .Plan "free"}} pro{{end}}{{if $cur}} cur{{end}}">

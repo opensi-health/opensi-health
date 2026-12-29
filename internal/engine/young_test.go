@@ -93,7 +93,7 @@ func TestAYoungDeploymentHasUptimeAndASparkline(t *testing.T) {
 		e.o.History.AddMinute(7, b)
 	}
 
-	tr := e.history([]uint32{7}, nil, now)
+	tr := e.history([]uint32{7}, nil, nil, now)
 
 	if !tr.HasUptime || tr.Uptime24h != 1 {
 		t.Errorf("uptime = %v (has %v), want 1 from four good minutes", tr.Uptime24h, tr.HasUptime)
@@ -142,7 +142,7 @@ func TestBaselineNeedsRealHistory(t *testing.T) {
 }
 
 func TestSlowCallWithoutABaselineIsNotDegraded(t *testing.T) {
-	w := Window{N: 1, OK: 1, Success: 1, HasTTFT: true, P95: 9 * time.Second}
+	w := Window{N: 2, OK: 2, Success: 1, HasTTFT: true, P95: 9 * time.Second, Second: 9 * time.Second}
 
 	if got := Rule(RuleInput{Window: w}); got != status.Operational {
 		t.Errorf("no baseline: %v, want operational", got)

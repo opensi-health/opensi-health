@@ -41,8 +41,9 @@ func TestI121ThePageKeepsThePastedMessageToItself(t *testing.T) {
 		t.Error("the page does not say to take out keys first")
 	}
 
-	if !strings.Contains(box, "data-notyet=") || !strings.Contains(string(b), "We don’t cover Gemini yet") || !strings.Contains(body, "We don’t cover Gemini yet.") {
-		t.Error("the page does not say that Gemini is not covered")
+	if !strings.Contains(box, "data-notyet=") || !strings.Contains(string(b), "We don’t cover Gemini yet") ||
+		!strings.Contains(string(b), `"/errors/gemini-api"`) || !strings.Contains(body, `href="/errors/gemini-api">what its error codes mean<`) {
+		t.Error("the page does not send a Gemini error to its page")
 	}
 
 	for _, r := range errorwords.Rules {

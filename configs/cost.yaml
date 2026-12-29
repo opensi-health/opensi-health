@@ -4,10 +4,15 @@ cost:
   profile: lean                  # lean | standard | full
   # The most all model calls together may cost in a UTC day. No call starts
   # unless the most it can cost still fits. 0 makes no model call at all.
-  # As shipped it has room for one check of the cheapest priced model and its
-  # three retries, and for nothing dearer: $0.00004 is about a cent in eight
-  # months. Raise it in CONFIG_DIR/cost.yaml to call more.
-  daily_budget_usd: 0.00004
+  # As shipped it holds the 288 calls that Claude Haiku 5.5 gets at one every
+  # 5 minutes ($0.00257 at the very most, 8 cents in a month of 31 days) and
+  # some closer looks while something is wrong. A month of one running instance can't pass 15 cents.
+  daily_budget_usd: 0.0048
+  # The most ONE call may cost. A model whose call could cost more is never
+  # called, however much of the budget is left, so a bigger budget starts no
+  # dearer model by itself. 0 or left out: no limit but the budget. To call
+  # other models, raise both in CONFIG_DIR/cost.yaml.
+  max_call_usd: 0.00001
 profiles:
   lean:     { liveness: 60s, inference: 5m,  flagship: 15m, drift: weekly, official: 2m, http: 2m }
   standard: { liveness: 60s, inference: 2m,  flagship: 5m,  drift: daily,  official: 2m, http: 2m }
@@ -21,7 +26,7 @@ adaptive:
 # from the provider's own reply. A model with no price here is charged
 # "default", which is set above any price we know, so that a missing price
 # stops calls instead of hiding what they cost.
-# Claude: https://platform.claude.com/docs/en/about-claude/pricing, 2026-12-12.
+# Claude: https://platform.claude.com/docs/en/about-claude/pricing, 2026-12-26.
 prices:
   default: { in: 50.0, out: 250.0 }
   claude-haiku-5-5: { in: 0.10, out: 0.50 }

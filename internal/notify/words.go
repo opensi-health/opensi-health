@@ -19,6 +19,11 @@ func (v *view) say(inc *incident.Incident, reopened bool) {
 	}
 
 	if !inc.FromOfficial() {
+		// One model of several is all that failed: it is named (I167).
+		if m := inc.Detail.Lone; m != "" {
+			v.Name += "’s " + m
+		}
+
 		has, now := clauses(inc.Current)
 		v.Head, v.NowHead = v.Name+" "+has, v.Name+" "+now
 		v.Changed = "The incident on " + v.Name + " changed: it " + now + "."
@@ -64,8 +69,12 @@ func (v *view) say(inc *incident.Incident, reopened bool) {
 		v.Gone = page + " no longer lists " + which + " as open."
 
 		// It never listed one: it had a headline, or a part in trouble.
-		if !inc.Listed() && !v.StillBad {
+		if !inc.Listed() && (!v.StillBad || inc.Detail.StillBy == incident.StillCalls) {
 			v.Gone = page + " reports no problem any more."
+			// Our calls still fail, and the page may not have been read since.
+			if inc.Detail.StillBy == incident.StillCalls {
+				v.Gone = page + " reported no problem."
+			}
 		}
 	}
 
@@ -82,6 +91,10 @@ func (v *view) say(inc *incident.Incident, reopened bool) {
 		v.Gone += " It still lists another open incident."
 	case incident.StillCalls:
 		v.Still = "Our own checks of " + v.Name + " still show a problem."
+		if m := inc.Detail.StillModel; m != "" {
+			v.Still = "Our calls to " + m + " still show a problem."
+		}
+
 		v.Gone += " " + v.Still
 	default:
 		v.Still = page + " still reports a problem."

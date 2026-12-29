@@ -43,10 +43,19 @@ type ReportIncident struct {
 	Parts []string `json:"parts,omitempty"`
 	// MoreParts is how many more it named than Parts holds, at the least.
 	MoreParts int `json:"more_parts,omitempty"`
-	// Mark is the provider's own mark of it: "minor" or "above minor", and ""
-	// when we hold none. Level is what we show it as, at its worst.
-	Mark  string `json:"mark,omitempty"`
-	Level string `json:"level,omitempty"`
+	// Mark is "minor" for one that is counted as minor (incident.Minor). Level
+	// is what we show it as, at its worst. PageMark is the highest mark the
+	// status page itself gave: "minor" or "above minor", and "" when we hold
+	// none, as in a report stored before it was kept.
+	Mark     string `json:"mark,omitempty"`
+	Level    string `json:"level,omitempty"`
+	PageMark string `json:"page_mark,omitempty"`
+	// Eased says that it was not as bad as Level for all of its length, or
+	// that the record doesn't say so.
+	Eased bool `json:"eased,omitempty"`
+	// Read says that Eased was looked up: a report made before it was holds
+	// neither.
+	Read bool `json:"level_read,omitempty"`
 	// Reopened says that the provider closed it and opened it again: the
 	// time in between is not in Length.
 	Reopened bool `json:"reopened,omitempty"`
@@ -62,7 +71,7 @@ type ReportIncident struct {
 	LongRunning bool `json:"long_running,omitempty"`
 }
 
-// The marks of a provider that ReportIncident.Mark holds.
+// The marks that ReportIncident.Mark and PageMark hold.
 const (
 	markMinor = "minor"
 	markAbove = "above minor"
@@ -91,14 +100,21 @@ func reportTitle(inc *incident.Incident) (title string, posted bool) {
 // the two pages give one length.
 func reportIncident(v *engine.Service, inc *incident.Incident, now time.Time) ReportIncident {
 	d := inc.Detail
-	out := ReportIncident{ID: inc.ID, Slug: v.Def.Slug, Service: v.Def.FullName(), Parts: slices.Clone(d.Parts), MoreParts: d.MoreParts, Level: strings.ToLower(inc.Severity.Label()), Reopened: len(d.Periods) > 0}
+	out := ReportIncident{ID: inc.ID, Slug: v.Def.Slug, Service: v.Def.FullName(), Parts: slices.Clone(d.Parts), MoreParts: d.MoreParts, Level: strings.ToLower(inc.Severity.Label()), Reopened: len(d.Periods) > 0,
+		Eased: !inc.OneLevel(), Read: true}
 	out.Title, out.Posted = reportTitle(inc)
 
-	switch {
-	case inc.Minor():
+	if inc.Minor() {
 		out.Mark = markMinor
-	case inc.FromOfficial() && d.Impact == probe.ImpactHigher:
-		out.Mark = markAbove
+	}
+
+	if inc.FromOfficial() {
+		switch d.PageMark {
+		case probe.ImpactMinor:
+			out.PageMark = markMinor
+		case probe.ImpactHigher:
+			out.PageMark = markAbove
+		}
 	}
 
 	if inc.FromOfficial() {
@@ -372,7 +388,12 @@ func (i ReportIncident) LevelLine() string {
 		return ""
 	}
 
-	return strings.ToUpper(i.Level[:1]) + i.Level[1:]
+	line := strings.ToUpper(i.Level[:1]) + i.Level[1:]
+	if i.Eased {
+		line += " at its worst"
+	}
+
+	return line
 }
 
 // When is the start and the end of an incident with both known, or its start
@@ -397,8 +418,17 @@ func (i ReportIncident) When() string {
 	return line
 }
 
+// allAlong is the file's word on whether an incident was at Level all along.
+func (i ReportIncident) allAlong() string {
+	if !i.Read {
+		return ""
+	}
+
+	return yesNo(!i.Eased)
+}
+
 // csvHeader names the columns of a report's file.
-var csvHeader = []string{"service", "title", "start", "end", "minutes", "times_from", "parts", "provider_mark", "our_level", "already_open", "long_running", "reopened", "source", "parts_not_listed_at_least"}
+var csvHeader = []string{"service", "title", "start", "end", "minutes", "times_from", "parts", "provider_mark", "our_level", "already_open", "long_running", "reopened", "source", "parts_not_listed_at_least", "our_level_all_along"}
 
 // timesFrom says whose the start and the end are. A time we do not hold has
 // no source.
@@ -481,7 +511,7 @@ func (r *Report) CSV(base string) ([]byte, error) {
 			more = strconv.Itoa(it.MoreParts)
 		}
 
-		line := []string{it.Service, it.Title, csvTime(it.Start), csvTime(it.End), minutes, it.timesFrom(), strings.Join(it.Parts, "; "), it.Mark, it.Level, yesNo(it.Before), yesNo(it.LongRunning), yesNo(it.Reopened), source, more}
+		line := []string{it.Service, it.Title, csvTime(it.Start), csvTime(it.End), minutes, it.timesFrom(), strings.Join(it.Parts, "; "), it.PageMark, it.Level, yesNo(it.Before), yesNo(it.LongRunning), yesNo(it.Reopened), source, more, it.allAlong()}
 		for i := range line {
 			line[i] = csvSafe(line[i])
 		}

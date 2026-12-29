@@ -68,8 +68,8 @@ func TestI29APageSaysModelCallsRunOnlyWhileTheyDo(t *testing.T) {
 		}
 	}
 
-	// The same calls on the shipped budget: it holds one small call a day,
-	// not a day at these intervals. No page says that models are called.
+	// The same calls on the shipped budget: it holds a day of one small model,
+	// not of all of them. No page says that models are called.
 	shipped, err := config.NewHolder(&config.Loader{Embedded: opensi.ConfigFS, Kinds: probe.Kinds()})
 	if err != nil {
 		t.Fatal(err)
@@ -91,7 +91,7 @@ func TestI29APageSaysModelCallsRunOnlyWhileTheyDo(t *testing.T) {
 	none := func(why string, got said) {
 		t.Helper()
 
-		if !strings.HasSuffix(got.today, " We don’t run model calls yet.") {
+		if !strings.HasSuffix(got.today, " No model calls run right now.") {
 			t.Errorf("%s: the sentence is %q", why, got.today)
 		}
 
@@ -144,7 +144,7 @@ func TestI29APageSaysModelCallsRunOnlyWhileTheyDo(t *testing.T) {
 		sample.Services = append(sample.Services, &c)
 	}
 
-	if got := todayLine(&sample, b.Cost); !strings.HasSuffix(got, " We don’t run model calls yet.") {
+	if got := todayLine(&sample, b.Cost); !strings.HasSuffix(got, " No model calls run right now.") {
 		t.Errorf("with sample data only the sentence is %q", got)
 	}
 
@@ -152,7 +152,7 @@ func TestI29APageSaysModelCallsRunOnlyWhileTheyDo(t *testing.T) {
 		t.Errorf("with sample data only the line under the hero is %q", got)
 	}
 
-	// The shipped budget does hold Claude Haiku 5.5 once a day, the interval
+	// The shipped budget does hold Claude Haiku 5.5 every 5 minutes, the interval
 	// the catalog gives it: a page may say that (I32).
 	var haiku *catalog.Monitor
 
@@ -171,7 +171,7 @@ func TestI29APageSaysModelCallsRunOnlyWhileTheyDo(t *testing.T) {
 	daily.Services[0].Measured = status.Operational
 	daily.Services[0].Models = []*engine.Model{{Monitor: haiku, Status: status.Operational}}
 
-	if got := todayLine(daily, b.Cost); !strings.HasSuffix(got, " We call Anthropic’s Claude Haiku 5.5 every 24 h.") {
-		t.Errorf("with one small call a day on the shipped budget the sentence is %q", got)
+	if got := todayLine(daily, b.Cost); !strings.HasSuffix(got, " We call Anthropic’s Claude Haiku 5.5 every 5 min.") {
+		t.Errorf("with the one small model on the shipped budget the sentence is %q", got)
 	}
 }

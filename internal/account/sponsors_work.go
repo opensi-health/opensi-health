@@ -90,16 +90,17 @@ func (s *Sponsors) sendOwed(ctx context.Context, r store.SponsorRefund) error {
 // tellLit owes the operators the email about a sign that went up on its date. One
 // that goes up with its payment has it already.
 func (s *Sponsors) tellLit(ctx context.Context) error {
-	up, ok := s.Sign(true)
-	if !ok || s.lit[up.ID] {
-		return nil
-	}
+	for _, up := range s.Signs(true) {
+		if s.lit[up.ID] {
+			continue
+		}
 
-	if err := s.repo.OwedSponsorMail(ctx, up.ID, "lit", s.now()); err != nil {
-		return err
-	}
+		if err := s.repo.OwedSponsorMail(ctx, up.ID, "lit", s.now()); err != nil {
+			return err
+		}
 
-	s.lit[up.ID] = true
+		s.lit[up.ID] = true
+	}
 
 	return nil
 }

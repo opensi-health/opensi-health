@@ -985,6 +985,14 @@ func boot(ctx *gofr.Context, s settings, st *store.Store, holder *config.Holder,
 	}
 
 	acct.boot(ctx, now)
+
+	// After the record of gaps, which now holds the stop that just ended.
+	for _, inc := range eng.MarkStop(now) {
+		if writer != nil {
+			writer.AddIncident(incident.Event{Kind: incident.Updated, At: now, Incident: inc})
+		}
+	}
+
 	eng.Build(now)
 
 	ctx.Logger.Infof("opensi ready: %d services, %d monitors, profile %s, region %s, %d rollups, %d incidents, %d recent probes",

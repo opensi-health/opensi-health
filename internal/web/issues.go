@@ -72,7 +72,7 @@ type talkTopic struct{ Key, Label, Hint string }
 var talkTopics = []talkTopic{
 	{aboutQuestion, "A question", ""},
 	{talkWrong, "Something is wrong", "Say what you did, and what happened."},
-	{aboutCustom, "A custom setup", "For example your own services, many people, your own alerts or an invoice. Say what you need, in your own words."},
+	{aboutCustom, "A custom setup", "For example many people, your own alerts or an invoice. Say what you need, in your own words."},
 	{aboutPartner, "A partnership", "Say who you are, and what you have in mind."},
 }
 

@@ -112,10 +112,19 @@ func Ceiling(m *catalog.Monitor, cost *config.Cost) float64 {
 	return Estimate(cost.PriceFor(m.Target), probe.PromptCeiling, probe.TokenLimit(m))
 }
 
-// Affordable reports whether one call to m fits a whole day's budget. If it
-// does not, m is never called.
+// Affordable reports whether one call to m fits a whole day's budget and the
+// limit of a single call. If it does not, m is never called.
 func Affordable(m *catalog.Monitor, cost *config.Cost) bool {
-	return cost.Cost.DailyBudgetUSD > 0 && Ceiling(m, cost) <= cost.Cost.DailyBudgetUSD+rounding
+	usd := Ceiling(m, cost)
+
+	return cost.Cost.DailyBudgetUSD > 0 && usd <= cost.Cost.DailyBudgetUSD+rounding && Allowed(usd, cost)
+}
+
+// Allowed reports whether a single call that can cost usd is within
+// cost.max_call_usd. The daily budget alone doesn't choose the models: one
+// that holds a day of calls to a cheap model also holds a few to a dear one.
+func Allowed(usd float64, cost *config.Cost) bool {
+	return cost.Cost.MaxCallUSD <= 0 || usd <= cost.Cost.MaxCallUSD+rounding
 }
 
 // rounding absorbs the inexact sums of prices; it is a billionth of a cent.
@@ -127,6 +136,18 @@ func (g *Guard) fits(usd float64, cost *config.Cost, now time.Time) bool {
 	g.roll(now)
 
 	return cost.Cost.DailyBudgetUSD > 0 && g.total+g.held+usd <= cost.Cost.DailyBudgetUSD+rounding
+}
+
+// spare reports whether a call that can cost usd leaves enough for the calls
+// still to come today, each at the most it can cost, below the point where the
+// guard slows them down.
+func (g *Guard) spare(usd, toCome float64, cost *config.Cost, now time.Time) bool {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+
+	g.roll(now)
+
+	return g.total+g.held+usd+toCome <= ThrottleAt*cost.Cost.DailyBudgetUSD+rounding
 }
 
 // Fits reports whether a call that can cost usd could start now.

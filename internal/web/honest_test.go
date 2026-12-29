@@ -103,7 +103,7 @@ func TestI18NoPageClaimsModelCallsWhenNoneRun(t *testing.T) {
 	}
 
 	want := Count(official, "service", "services")
-	sentence := "Today we read the official status pages of " + want + " and count user reports. For Anthropic and OpenRouter we also check " + Every(p.Liveness.D()) + " that the API server answers. We don’t run model calls yet."
+	sentence := "Today we read the official status pages of " + want + " and count user reports. For Anthropic and OpenRouter we also check " + Every(p.Liveness.D()) + " that the API server answers. No model calls run right now."
 
 	if got := w.whatWeDo(s); got != sentence {
 		t.Fatalf("the sentence is\n%q, want\n%q", got, sentence)

@@ -85,9 +85,9 @@
 
 {{define "plans"}}{{$year := false}}{{$save := ""}}{{range .}}{{if .YearPrice}}{{$year = true}}{{with .Save}}{{$save = .}}{{end}}{{end}}{{end}}
 <div class="periods flex flex-col gap-5">
-{{if $year}}<input type="radio" name="period" id="period-year" value="year" class="sr" checked>
-<input type="radio" name="period" id="period-month" value="month" class="sr">
-<div class="period-pick"><label for="period-year">Yearly{{with $save}} <span class="period-save">{{.}}</span>{{end}}</label><label for="period-month">Monthly</label></div>{{end}}
+{{if $year}}<input type="radio" name="period" id="period-month" value="month" class="sr" checked>
+<input type="radio" name="period" id="period-year" value="year" class="sr">
+<div class="period-pick"><label for="period-month">Monthly</label><label for="period-year">Yearly{{with $save}} <span class="period-save">{{.}}</span>{{end}}</label></div>{{end}}
 <div class="cols-cards grid gap-4">
 {{range .}}
 {{if .Featured}}

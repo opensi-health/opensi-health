@@ -84,7 +84,8 @@ func historyOf(s *engine.Snapshot, v *engine.Service, now time.Time) *history {
 
 // statusDays is one bar for each day from since to today, at most the days
 // the site keeps, for a service we hold no day of data for. A day is as bad
-// as the worst incident that touched it; an open incident runs to now. A day
+// as its incidents were in it, or, where the record doesn't hold when one was
+// how bad, as bad as that one ever was; an open incident runs to now. A day
 // without an incident is operational.
 func statusDays(v *engine.Service, incs []*incident.Incident, since, now time.Time) []dayBar {
 	today := now.UTC().Truncate(24 * time.Hour)
@@ -112,7 +113,7 @@ func statusDays(v *engine.Service, incs []*incident.Incident, since, now time.Ti
 
 		var (
 			worst   status.Status
-			spans   []incident.Period
+			day     []*incident.Incident
 			already bool
 			minor   bool
 		)
@@ -133,28 +134,23 @@ func statusDays(v *engine.Service, incs []*incident.Incident, since, now time.Ti
 				continue
 			}
 
-			worst = status.Worst(worst, inc.Severity)
-			spans = append(spans, own...)
+			day = append(day, inc)
 			// One we did not see start has no time of ours to show.
 			already = already || inc.Detail.AlreadyOpen
 		}
 
 		// Time two incidents share is one time.
-		total := incident.Covered(spans, d, next)
+		said := incident.LevelsIn(day, d, next, now, v.Unread)
+		worst = said.Worst
 
 		bar := dayBar{Date: d, Status: status.Operational, Tip: d.Format("2 Jan") + ": " + none}
 
 		if worst.Bad() {
-			long := "for " + incident.Human(total)
-			if total >= 24*time.Hour {
-				long = "all day"
-			}
-
 			bar.Status = worst
-			bar.Tip = d.Format("2 Jan") + ": " + strings.ToLower(worst.Label()) + " " + long + from
+			bar.Tip = d.Format("2 Jan") + ": " + said.Words() + from
 
 			if already {
-				bar.Tip = d.Format("2 Jan") + ": " + strings.ToLower(worst.Label()) + ", " + alreadyOpenNote
+				bar.Tip = d.Format("2 Jan") + ": " + strings.ToLower(said.Word()) + ", " + alreadyOpenNote
 			}
 		}
 

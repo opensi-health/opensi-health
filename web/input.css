@@ -120,9 +120,9 @@
   .btn-ghost { @apply inline-flex min-h-12 cursor-pointer items-center justify-center rounded-full text-center border border-line-strong bg-transparent px-5 text-body text-ink no-underline; font-family: inherit; }
   .btn-ghost:hover { @apply bg-ground text-ink; }
 
-  /* The pricing page's yearly/monthly switch: two radios ahead of the
+  /* The pricing page's monthly/yearly switch: two radios ahead of the
      cards, and each price or button marked with the period it is for.
-     Yearly is checked when the page opens. */
+     Monthly is checked when the page opens. */
   .period-pick { @apply mx-auto inline-flex gap-1 rounded-full border border-line-strong bg-surface p-1; }
   .period-pick label { @apply inline-flex min-h-11 cursor-pointer items-center gap-2 rounded-full px-5 text-body text-ink-3; }
   .periods:has(#period-year:checked) label[for="period-year"],

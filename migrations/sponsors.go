@@ -150,3 +150,15 @@ var sponsorChecks = []string{
 		ADD COLUMN tries   TINYINT UNSIGNED NOT NULL DEFAULT 0,
 		ADD COLUMN next_at DATETIME(3)      NULL`,
 }
+
+// sponsorSeatsKey lets three signs be lit at once.
+const sponsorSeatsKey = 20261228080001
+
+// seat is which of the places a sign has. The one sign there was has the first.
+// A sign can be cut short more than once, so a payment can be owed back in more
+// than one part for the same reason.
+var sponsorSeats = []string{
+	`ALTER TABLE sponsor_orders ADD COLUMN seat TINYINT UNSIGNED NOT NULL DEFAULT 0`,
+	`ALTER TABLE sponsor_refunds ADD KEY ix_sponsor_refunds_payment (payment)`,
+	`ALTER TABLE sponsor_refunds DROP KEY uq_sponsor_refunds_why`,
+}

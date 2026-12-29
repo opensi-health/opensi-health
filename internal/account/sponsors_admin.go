@@ -36,6 +36,7 @@ var sponsorsDone = map[string]string{
 // sponsorRow is an order as the operators see it.
 type sponsorRow struct {
 	ID                               uint64
+	Place                            int // from 1
 	Name, URL, Email, Length, Price  string
 	Asked, State, Days, Note, Listed string
 	Logo                             template.URL
@@ -61,7 +62,7 @@ func (s *Sponsors) row(ctx *gofr.Context, o store.SponsorOrder) sponsorRow {
 	now := s.now()
 	step := orderStep(o, now)
 	r := sponsorRow{
-		ID: o.ID, Name: o.Name, URL: o.URL, Email: o.Email, Length: sponsorLength(o.Length), Price: money(o.Price, o.Currency), Asked: shortDay(o.CreatedAt),
+		ID: o.ID, Place: o.Seat + 1, Name: o.Name, URL: o.URL, Email: o.Email, Length: sponsorLength(o.Length), Price: money(o.Price, o.Currency), Asked: shortDay(o.CreatedAt),
 		State: sponsorSteps[step], Days: "None yet", Test: o.Test, Up: step == "up", Secured: sponsor.IsSecured(o, now), Takes: o.Length == sponsor.Secured && o.StartsAt.After(now), Paid: o.Paid(),
 		Stops: step == "up" || step == "waits",
 	}

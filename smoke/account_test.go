@@ -453,24 +453,24 @@ func TestCheckoutWithBillingUnconfigured(t *testing.T) {
 		failf(t, "/pricing: the plan buttons are %q, want %q", got, want)
 	}
 
-	// The page opens on the yearly price: its button shows, the monthly one
+	// The page opens on the monthly price: its button shows, the yearly one
 	// waits behind the switch, and the switch shows it.
 	shown := `[...document.querySelectorAll("main [data-period]")].filter(e => e.offsetParent !== null).map(e => e.dataset.period + ":" + e.textContent.trim()).join(" | ")`
-	if got := p.str(shown); got != "year:$79 /yr | year:Choose Pro" {
-		failf(t, "/pricing opens on %q, want the yearly price and its button", got)
+	if got := p.str(shown); got != "month:$9 /mo | month:Choose Pro" {
+		failf(t, "/pricing opens on %q, want the monthly price and its button", got)
 	}
 
 	if !strings.Contains(p.text(".periods"), "Save 27%") || !strings.Contains(p.body(), "14-day free trial") {
 		failf(t, "/pricing: the switch does not say what a year saves, or the card does not name the trial")
 	}
 
-	p.click("/pricing Monthly", `label[for="period-month"]`)
+	p.click("/pricing Yearly", `label[for="period-year"]`)
 
-	if got := p.str(shown); got != "month:$9 /mo | month:Choose Pro" {
-		failf(t, "/pricing after Monthly shows %q, want the monthly price and its button", got)
+	if got := p.str(shown); got != "year:$79 /yr | year:Choose Pro" {
+		failf(t, "/pricing after Yearly shows %q, want the yearly price and its button", got)
 	}
 
-	p.shot("/pricing monthly")
+	p.shot("/pricing yearly")
 
 	// The Pro card lists what works on this instance, the own calls first.
 	pro := p.str(`[...document.querySelectorAll("main .plan h2")].filter(s => s.textContent.trim() === "Pro").map(s => [...s.closest(".plan").querySelectorAll("li")].map(li => li.textContent.trim()).join(" | ")).join("")`)
@@ -490,11 +490,11 @@ func TestCheckoutWithBillingUnconfigured(t *testing.T) {
 	}
 
 	// Signed out, a plan button asks you to sign in first.
-	for _, href := range []string{"/app/billing/checkout?plan=pro&period=year&price=7900", "/app/billing/checkout?plan=pro&price=900"} {
+	for _, href := range []string{"/app/billing/checkout?plan=pro&price=900", "/app/billing/checkout?plan=pro&period=year&price=7900"} {
 		p.goTo("/pricing")
 
-		if !strings.Contains(href, "period=year") {
-			p.click("/pricing Monthly", `label[for="period-month"]`)
+		if strings.Contains(href, "period=year") {
+			p.click("/pricing Yearly", `label[for="period-year"]`)
 		}
 
 		p.see("/pricing "+href+", signed out", p.clickThrough("/pricing "+href, `main a[href="`+href+`"]`), 200, "Sign in")
@@ -525,7 +525,7 @@ func TestCheckoutWithBillingUnconfigured(t *testing.T) {
 	for _, path := range []string{"/pricing"} {
 		p.goTo(path)
 
-		st := p.clickThrough(path+" Choose Pro, signed in", `a[href="/app/billing/checkout?plan=pro&period=year&price=7900"]`)
+		st := p.clickThrough(path+" Choose Pro, signed in", `a[href="/app/billing/checkout?plan=pro&price=900"]`)
 		p.shot(path + " choose pro with billing unconfigured")
 		if st != 400 || p.h1() != "Billing" || !strings.HasPrefix(p.alert(), "Pro is not on sale yet.") {
 			failf(t, "%s Choose Pro, signed in: HTTP %d, heading %q, alert %q; want the billing page saying that Pro is not on sale yet", path, st, p.h1(), p.alert())

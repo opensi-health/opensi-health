@@ -10,7 +10,7 @@ import (
 	"github.com/opensi-health/opensi-health/internal/status"
 )
 
-// Of a service with one model call a day, a check of its API server and a
+// Of a service with one model of several called, a check of its API server and a
 // page: the call is not "right now", the page's word is said once, and our
 // checks agree on no more than what they reach.
 func TestADailyCallIsSaidAsTheLastOne(t *testing.T) {
@@ -29,7 +29,7 @@ func TestADailyCallIsSaidAsTheLastOne(t *testing.T) {
 	v.Source, v.Status, v.Measured, v.Reached, v.EndpointOnly = "measured", status.Operational, status.Operational, true, false
 
 	detail := answerDetail(&v, now, false)
-	mustHave(t, "the detail", detail, "Our last daily model call to the Claude API got an answer, and its API server answers our checks.")
+	mustHave(t, "the detail", detail, "Our last call to Claude Haiku 5.5 got an answer, and its API server answers our checks.")
 	mustLack(t, "the detail", detail, "right now")
 
 	if got := verdictAfter(&v, detail).Text; got != "" {
@@ -40,12 +40,29 @@ func TestADailyCallIsSaidAsTheLastOne(t *testing.T) {
 		t.Errorf("verdict = %q, want %q", got, want)
 	}
 
+	// One missed call changes no status, and it got no answer.
+	for _, m := range v.Models {
+		m.Window.N, m.Window.OK = 2, 1
+	}
+
+	v.HasUptime = true
+	mustLack(t, "after one missed call", answerDetail(&v, now, false), "got an answer")
+	mustLack(t, "the verdict after one missed call", verdictOf(&v).Text, "got an answer")
+
 	// A call that failed is not said to have got an answer.
 	for _, m := range v.Models {
 		m.Status = status.Degraded
 	}
 
 	mustLack(t, "after a failed call", answerDetail(&v, now, false), "got an answer")
+
+	// Two that failed are said of the model that we called, by its name.
+	v.Status, v.Measured = status.Partial, status.Partial
+	mustHave(t, "the detail of a failing model", answerDetail(&v, now, false),
+		"Our calls to Claude Haiku 5.5 show a partial outage right now. It is the only Anthropic model we call.")
+	mustHave(t, "the verdict on a failing model", verdictOf(&v).Text, "Our own calls to Claude Haiku 5.5 find a problem.")
+	mustHave(t, "the answer on a failing model", Answer(&v, false), "our calls to Claude Haiku 5.5 show a partial outage")
+	mustLack(t, "the answer on a failing model", Answer(&v, false), "is down", "Claude has")
 }
 
 // Between the first green reading and the close, a problem read from the

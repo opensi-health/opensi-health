@@ -61,6 +61,7 @@ func All() map[int64]migration.Migrate {
 		sponsorsKey:       run(sponsors...),
 		sponsorChecksKey:  run(sponsorChecks...),
 		freeProWordsKey:   run(freeProWords...),
+		sponsorSeatsKey:   run(sponsorSeats...),
 	}
 }
 
@@ -430,10 +431,12 @@ func run(stmts ...string) migration.Migrate {
 	}}
 }
 
-// The errors MySQL answers an ALTER with that adds what is already there.
+// The errors MySQL answers an ALTER with that adds what is already there, or
+// drops what is gone.
 const (
 	errDuplicateColumn = 1060
 	errDuplicateKey    = 1061
+	errNothingToDrop   = 1091
 )
 
 // applied reports whether err says that the ALTER stmt ran before. MySQL
@@ -443,12 +446,13 @@ const (
 // none did, and the one thing that adds these columns is this very statement.
 // It would not be enough for a column that something else may have added: a
 // migration must never add a column or key that another one adds, and a
-// shipped statement is never edited to add one more.
+// shipped statement is never edited to add one more. A key is dropped by an
+// ALTER that does nothing else.
 func applied(stmt string, err error) bool {
 	var my *mysql.MySQLError
 
 	return strings.HasPrefix(stmt, "ALTER TABLE ") && errors.As(err, &my) &&
-		(my.Number == errDuplicateColumn || my.Number == errDuplicateKey)
+		(my.Number == errDuplicateColumn || my.Number == errDuplicateKey || my.Number == errNothingToDrop && strings.Contains(stmt, " DROP KEY "))
 }
 
 const tableOpts = ` ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci`

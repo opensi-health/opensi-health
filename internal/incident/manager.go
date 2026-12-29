@@ -1,6 +1,7 @@
 package incident
 
 import (
+	"cmp"
 	"fmt"
 	"math"
 	"slices"
@@ -39,6 +40,15 @@ type Observation struct {
 	// Success is the lowest success rate among the service's monitors.
 	Success    float64
 	HasSuccess bool
+	// Worst is the lowest success rate that may be told as the worst point,
+	// where HasWorst is set: a window with one failed call alone gives none.
+	Worst    float64
+	HasWorst bool
+	// HealthyAt is when the official page was read, where that reading reports
+	// no problem; zero where it reports one or could not be read.
+	HealthyAt time.Time
+	// Lone is the one model of several that we call, while it alone fails.
+	Lone string
 	// Source is where the status came from: "measured" or "official".
 	Source string
 
@@ -124,24 +134,95 @@ type state struct {
 	counted time.Time
 	// resumed: okSince was stored before a restart, and no reading with no
 	// problem has come since.
-	resumed  bool
-	open     *Incident
-	pre      []Point
-	measured []bool    // per point of pre: a success rate, not a drawn step
-	ack      time.Time // when the vendor's page first said so in this bad run
-	crowd    bool      // the crowd-spike line has been written
-	recover  bool      // the "recovering" line has been written
-	seenOK   bool      // this lane has had an operational observation
+	resumed bool
+	open    *Incident
+	pre     []Point
+	worst   []float64 // of each point of pre; 1 where nothing was measured
+	ack     time.Time // when the vendor's page first said so in this bad run
+	crowd   bool      // the crowd-spike line has been written
+	recover bool      // the "recovering" line has been written
+	seenOK  bool      // this lane has had an operational observation
 	// parked are further open long-running incidents of the service. They
 	// close when open does: one reading covers all long-running events.
 	parked []*Incident
 	// green: the page lists the incident while it shows no problem.
 	green bool
+	// healthy counts the readings of the page that reported no problem since
+	// it last reported one, and healthyAt is when the newest was taken.
+	healthy   int
+	healthyAt time.Time
+	// pageFirst: the problem in this lane was the page's first (takeOver).
+	pageFirst bool
 	// restored: its incident was open when the process started.
 	restored bool
 	// unsure: the level it had then is not known for certain. Current holds
 	// its worst one, or none, until a reading gives the level.
 	unsure bool
+	// readAt is when its incident was last read, zero after a restart.
+	readAt time.Time
+}
+
+// seen keeps that the incident was read at now. It reports whether that came
+// after so long without a reading that how bad it was meanwhile is not known,
+// and records it (Detail.LevelGap).
+func (s *state) seen(o Observation, now time.Time) bool {
+	if o.Status == status.NoData {
+		return false
+	}
+
+	gap := !s.readAt.IsZero() && now.Sub(s.readAt) > startSlack && !s.open.Detail.LevelGap
+	s.readAt = now
+
+	if gap {
+		s.open.Detail.LevelGap = true
+	}
+
+	return gap
+}
+
+// MissedLevel reports whether how bad an open incident was is not known for a
+// stretch of gaps, the time without a reading of it: more than startSlack of
+// it fell in one of them.
+func MissedLevel(inc *Incident, gaps []Period, now time.Time) bool {
+	return inc.Open() && slices.ContainsFunc(gaps, func(p Period) bool {
+		from, to := p.From, p.To
+		if from.Before(inc.StartedAt) {
+			from = inc.StartedAt
+		}
+
+		if to.After(now) {
+			to = now
+		}
+
+		return to.Sub(from) > startSlack
+	})
+}
+
+// SetLevelGap records Detail.LevelGap on the followed incidents of ids. It is
+// for boot: a restored incident has no reading to count a gap from (seen).
+func (m *Manager) SetLevelGap(ids map[uint64]bool) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+
+	set := func(s *state) {
+		for _, inc := range append([]*Incident{s.open}, s.parked...) {
+			if inc != nil && ids[inc.ID] {
+				inc.Detail.LevelGap = true
+			}
+		}
+	}
+
+	for _, lane := range []map[uint32]*state{m.st, m.other, m.long} {
+		for _, s := range lane {
+			set(s)
+		}
+	}
+
+	for _, ns := range m.sets {
+		for _, t := range ns.tracks {
+			set(t)
+		}
+	}
 }
 
 // eased reports whether a reading's level is lower only than a level that is
@@ -265,6 +346,8 @@ func (m *Manager) Restore(open []Incident) {
 		s.resume(&inc)
 		lane[inc.ServiceID] = s
 	}
+
+	m.handedOn(open)
 }
 
 // keepLong puts an open long-running incident in its lane. The oldest is the
@@ -382,10 +465,14 @@ func (m *Manager) Observe(o Observation, now time.Time) []Event {
 	}
 
 	if s.open == nil {
+		if s.pageFirst && s.lapsed(now) {
+			s.forget()
+		}
+
 		if !math.IsNaN(pt.Success) {
-			s.pre, s.measured = append(s.pre, pt), append(s.measured, o.HasSuccess)
+			s.pre, s.worst = append(s.pre, pt), append(s.worst, o.worst())
 			if len(s.pre) > seriesLead {
-				s.pre, s.measured = s.pre[len(s.pre)-seriesLead:], s.measured[len(s.measured)-seriesLead:]
+				s.pre, s.worst = s.pre[len(s.pre)-seriesLead:], s.worst[len(s.worst)-seriesLead:]
 			}
 		}
 
@@ -396,7 +483,7 @@ func (m *Manager) Observe(o Observation, now time.Time) []Event {
 
 			if o.Status == status.Operational {
 				s.seenOK = true
-				s.bad, s.firstBad, s.ack = 0, time.Time{}, time.Time{}
+				s.forget()
 			}
 
 			return nil
@@ -527,8 +614,8 @@ func (m *Manager) open(s *state, o Observation, now time.Time) Event {
 		Severity: o.Status, Current: o.Status, StartedAt: s.firstBad,
 		Detail: Detail{
 			Models: o.Affected, Healthy: o.Healthy, MinSuccess: 1, PeakReports: o.Reports,
-			Series: append([]Point(nil), s.pre...), Sample: o.Sample, Reach: o.Reach,
-			OpenedLevel: o.Status.Slug(),
+			Series: append([]Point(nil), s.pre...), Sample: o.Sample, Reach: o.Reach, Lone: o.Lone, PageFirst: s.pageFirst || o.Source != SourceOfficial && m.listedBefore(s, o),
+			OpenedLevel: o.Status.Slug(), PageMark: ImpactUnmarked,
 		},
 	}
 
@@ -575,10 +662,8 @@ func (m *Manager) open(s *state, o Observation, now time.Time) Event {
 
 	// Only a measured point is a success rate; the step drawn for an
 	// official-only service is not.
-	for i, p := range inc.Detail.Series {
-		if s.measured[i] && p.Success < inc.Detail.MinSuccess {
-			inc.Detail.MinSuccess = p.Success
-		}
+	for _, w := range s.worst[:len(inc.Detail.Series)] {
+		inc.Detail.MinSuccess = min(inc.Detail.MinSuccess, w)
 	}
 
 	if o.Source == "official" {
@@ -605,6 +690,12 @@ func (m *Manager) open(s *state, o Observation, now time.Time) Event {
 		first += ". " + inc.ShownLine()
 	}
 
+	// The first line is of the reading the incident is dated from, when the
+	// page reported no problem.
+	if s.pageFirst && o.Source == SourceOfficial {
+		first = "Our checks still found a problem after the official status page reported none."
+	}
+
 	// What opened it: our own checks, or the provider's page saying so on
 	// consecutive readings. Nothing was measured in the second case.
 	opened := measuredOpened
@@ -621,13 +712,33 @@ func (m *Manager) open(s *state, o Observation, now time.Time) Event {
 		inc.Detail.Timeline = alreadyLines(inc)
 	}
 
+	pageMarked(inc, o)
+
 	s.open, s.okSince, s.crowd, s.recover = inc, time.Time{}, false, false
+	s.readAt = now
 	m.note(s, o, now)
 	remark(inc, o.Remarks, now)
 
 	inc.Summary = Summarise(inc, now)
 
 	return Event{Kind: Opened, At: now, Incident: clone(inc)}
+}
+
+// pageMarked keeps the highest mark the page itself gave (Detail.PageMark),
+// and reports whether it changed. What was stored before a restart is no
+// reading of the page. One opened before the mark was kept takes none.
+func pageMarked(inc *Incident, o Observation) bool {
+	was := inc.Detail.PageMark
+
+	switch {
+	case was == "" || o.Restored || o.Source != SourceOfficial && !o.OfficialBad:
+	case o.OfficialImpact == probe.ImpactHigher:
+		inc.Detail.PageMark = probe.ImpactHigher
+	case o.OfficialImpact == probe.ImpactMinor && was == ImpactUnmarked:
+		inc.Detail.PageMark = probe.ImpactMinor
+	}
+
+	return inc.Detail.PageMark != was
 }
 
 // mark keeps the highest mark the vendor gave an open incident, and reports
@@ -668,14 +779,14 @@ func (m *Manager) advance(s *state, o Observation, pt Point, now time.Time) []Ev
 			inc.Detail.Series = append(inc.Detail.Series, pt)
 		}
 
-		if o.HasSuccess && pt.Success < inc.Detail.MinSuccess {
-			inc.Detail.MinSuccess = pt.Success
-		}
+		inc.Detail.MinSuccess = min(inc.Detail.MinSuccess, o.worst())
 	}
 
 	m.note(s, o, now)
 
-	noted := remark(inc, o.Remarks, now)
+	gap := s.seen(o, now)
+	noted := remark(inc, o.Remarks, now) || gap
+	noted = pageMarked(inc, o) || noted
 	if closedIs(inc, o.ClosedTitle, o.ClosedStarted) {
 		noted = remark(inc, o.ClosedRemarks, now) || noted
 	}
@@ -702,17 +813,56 @@ func (m *Manager) advance(s *state, o Observation, pt Point, now time.Time) []Ev
 		events = append(events, Event{Kind: Updated, Marked: true, At: now, Incident: clone(inc)})
 	}
 
+	s.readPage(o)
+
+	// Kept while only our calls fail, for the incident they open after this one.
+	if !(o.Restored && o.Source == SourceOfficial) && inc.onlyCalls(o, now) {
+		inc.Summary, noted = Summarise(inc, now), true
+	}
+
 	switch {
 	case o.Restored && o.Source == SourceOfficial && (s.resumed || o.Status == status.Operational):
 		// What was stored of the page before a restart is no reading of it:
 		// it ends nothing, and does not say that a problem is back.
 
+	case inc.FromOfficial() && callsOnly(o) && !o.HealthyAt.IsZero():
+		// The page reports no problem and only our calls see one. What they
+		// see is not the page's word: the page's incident is followed to its
+		// end, and they open their own after it.
+		s.good(now)
+		inc.Detail.StillBy = StillCalls
+		m.recovers(s, o, now)
+
+		if s.over(o, now) {
+			events = append(events, m.settle(s, o, now)...)
+		}
+
+	case inc.FromOfficial() && callsOnly(o) && inc.Recovering() && (s.healthy > 0 || inc.Detail.StillBy == StillCalls):
+		// The page reported no problem and can't be read now. Our calls open
+		// their own incident after ResolveAfter; this one does not wait for it.
+		if s.okSince.IsZero() {
+			break
+		}
+
+		// Our calls are readings: after a restart the wait goes on by them.
+		s.good(now)
+
+		if s.over(o, now) {
+			inc.Detail.StillBy = StillCalls
+			events = append(events, m.settle(s, o, now)...)
+		}
+
 	case o.Status.Bad():
-		s.okSince, s.recover = time.Time{}, false
-		inc.Detail.RecoveringSince = time.Time{}
+		s.okSince, s.recover, s.healthy = time.Time{}, false, 0
+		inc.Detail.RecoveringSince, inc.Detail.StillBy = time.Time{}, ""
 
 		if len(o.Affected) > 0 {
 			inc.Detail.Models = union(inc.Detail.Models, o.Affected)
+		}
+
+		// Another model or the API server fails too: it is not that one's.
+		if o.Lone == "" && (len(o.Affected) > 0 || o.Reach) {
+			inc.Detail.Lone = ""
 		}
 
 		if eased := s.eased(o.Status); o.Status != inc.Current {
@@ -737,76 +887,11 @@ func (m *Manager) advance(s *state, o Observation, pt Point, now time.Time) []Ev
 
 	case o.Status == status.Operational:
 		s.good(now)
-
-		if inc.Detail.RecoveringSince.IsZero() {
-			inc.Detail.RecoveringSince, inc.Detail.RecoverySaved = s.okSince, true
-		}
-
-		if !s.recover {
-			s.recover = true
-			text := "Success rate recovering."
-
-			if len(o.Healthy) > 0 && len(inc.Detail.Models) > 0 && len(inc.Detail.Healthy) > 0 {
-				text = "Success rate recovering; " + list(inc.Detail.Healthy) + " never affected."
-			}
-
-			if inc.ServerCheck() {
-				text = serverBack
-			}
-
-			// No success rate was measured: say what the page says.
-			if inc.FromOfficial() {
-				text = "The official status page reports no problem."
-			}
-
-			inc.Detail.Timeline = append(inc.Detail.Timeline, Entry{At: now, Text: text, Tone: ToneInfo})
-		}
-
-		m.officialEnd(s, o, now)
+		inc.Detail.StillBy = ""
+		m.recovers(s, o, now)
 
 		if now.Sub(s.counted) >= ResolveAfter {
-			// The incident ended at the first reading with no problem. The
-			// wait since then was our confirmation, not the provider's outage.
-			// For an incident nobody measured, the provider's own end time is
-			// the better one, when its page gave one we can believe.
-			end := s.okSince
-			if at := inc.Detail.OfficialResolvedAt; !at.IsZero() {
-				end = at
-			}
-
-			inc.ResolvedAt, inc.Current = end, status.Operational
-			inc.Detail.RecoveringSince = time.Time{}
-
-			// The duration of an incident nobody measured is the window
-			// the provider stated, or else runs from posted to resolved.
-			if inc.FromOfficial() {
-				inc.Detail.DurationSource = DurationPosted
-				if inc.Detail.OfficialResolvedAt.IsZero() {
-					inc.Detail.DurationSource = DurationRead
-				}
-
-				if !inc.Detail.ImpactStart.IsZero() {
-					inc.Detail.DurationSource = DurationImpact
-				}
-			}
-
-			inc.sayWindow(now)
-			inc.Detail.Timeline = append(inc.Detail.Timeline, Entry{At: now, Text: resolvedText(inc, now), Tone: ToneOK})
-			inc.Summary = Summarise(inc, now)
-
-			events = append(events, Event{Kind: Resolved, At: now, Incident: clone(inc)})
-
-			for _, p := range s.parked {
-				p.ResolvedAt, p.Current = end, status.Operational
-				p.Detail.RecoveringSince = time.Time{}
-				p.Detail.DurationSource = DurationRead
-				p.Detail.Timeline = append(p.Detail.Timeline, Entry{At: now, Text: resolvedText(p, now), Tone: ToneOK})
-				p.Summary = Summarise(p, now)
-
-				events = append(events, Event{Kind: Resolved, At: now, Incident: clone(p)})
-			}
-
-			*s = state{seenOK: true}
+			events = append(events, m.settle(s, o, now)...)
 		}
 	}
 
@@ -950,13 +1035,14 @@ func summarise(inc *Incident, now time.Time, dated bool) string {
 	official := false
 
 	switch {
-	case inc.Detail.MinSuccess < 1 && len(inc.Detail.Series) > 0 && !inc.Detail.AlreadyOpen:
+	case !inc.FromOfficial() && inc.Detail.MinSuccess < 1 && len(inc.Detail.Series) > 0 && !inc.Detail.AlreadyOpen:
 		failed := 1 - inc.Detail.MinSuccess
 
 		if inc.ServerCheck() {
 			b.WriteString(ofChecks(share(failed)))
 		} else {
-			fmt.Fprintf(&b, "%s requests%s failed at the worst point", share(failed), to(inc.Detail.Models))
+			// A handful of calls of ours, not everybody's.
+			fmt.Fprintf(&b, "%s of our requests%s failed at the worst point", strings.TrimSuffix(share(failed), " of"), to(inc.Detail.Models))
 		}
 	case inc.FromOfficial():
 		official = true
@@ -965,8 +1051,12 @@ func summarise(inc *Incident, now time.Time, dated bool) string {
 		// The model calls beside the failed checks were answered.
 		fmt.Fprintf(&b, "The %s API server did not answer our checks", inc.ServiceName)
 	default:
-		if inc.Severity == status.Degraded {
+		if inc.Severity == status.Degraded && len(inc.Detail.Models) > 0 {
+			fmt.Fprintf(&b, "Slow or failing responses from %s", list(inc.Detail.Models))
+		} else if inc.Severity == status.Degraded {
 			fmt.Fprintf(&b, "%s was degraded, with slow or failing responses", inc.ServiceName)
+		} else if !inc.OneLevel() {
+			fmt.Fprintf(&b, "%s had a problem, %s at its worst", inc.ServiceName, inc.Severity.Shown())
 		} else {
 			fmt.Fprintf(&b, "%s had a %s", inc.ServiceName, strings.ToLower(inc.Severity.Label()))
 		}
@@ -1128,8 +1218,18 @@ func recovering(inc *Incident, now time.Time) string {
 	line := inc.FirstWithout(now)
 	line = strings.ToUpper(line[:1]) + line[1:]
 
-	return line + ". The incident closes after " +
-		Human(ResolveAfter) + map[bool]string{true: ".", false: " with no problem."}[inc.Detail.VendorID != ""]
+	// Where our calls still fail it closes whether or not the page can be read
+	// again (see over).
+	if inc.Detail.VendorID == "" && inc.Detail.StillBy == StillCalls {
+		return line + ". The incident closes within " + Human(ResolveAfter) + " of that reading unless the status page shows a problem again."
+	}
+
+	rest := " with no problem."
+	if inc.Detail.VendorID != "" {
+		rest = "."
+	}
+
+	return line + ". The incident closes after " + Human(ResolveAfter) + rest
 }
 
 // FirstWithout says when we first read no problem of a recovering incident:
@@ -1137,8 +1237,11 @@ func recovering(inc *Incident, now time.Time) string {
 // no length up to now, as there may be minutes in which we read nothing.
 func (i *Incident) FirstWithout(now time.Time) string {
 	what := "with no problem"
-	if i.Detail.VendorID != "" {
+	switch {
+	case i.Detail.VendorID != "":
 		what = "that no longer listed it as open"
+	case i.Detail.StillBy == StillCalls:
+		what = "with no problem on the status page"
 	}
 
 	at := i.Detail.RecoveringSince.UTC()
@@ -1162,8 +1265,8 @@ func Title(inc *Incident) string {
 	}
 
 	// One model's incident is not the whole provider's: the title says which.
-	if inc.Detail.Model != "" {
-		return inc.ServiceName + " " + strings.ToLower(inc.Severity.Label()) + " on " + inc.Detail.Model
+	if model := cmp.Or(inc.Detail.Model, inc.Detail.Lone); model != "" {
+		return inc.ServiceName + " " + strings.ToLower(inc.Severity.Label()) + " on " + model
 	}
 
 	return inc.ServiceName + " " + strings.ToLower(inc.Severity.Label())
@@ -1220,7 +1323,7 @@ func symptom(s status.Status) string {
 		return "most requests failing"
 	}
 
-	return "server errors"
+	return "failing requests"
 }
 
 func on(models []string) string {
@@ -1377,4 +1480,115 @@ func addParts(d *Detail, parts []string) bool {
 	d.Parts, d.MoreParts = all, more
 
 	return changed
+}
+
+// worst is what this reading adds to an incident's lowest success rate.
+func (o Observation) worst() float64 {
+	switch {
+	case !o.HasSuccess:
+		return 1
+	case o.HasWorst:
+		return o.Worst
+	}
+
+	return o.Success
+}
+
+// readPage counts the readings of the page that report no problem.
+func (s *state) readPage(o Observation) {
+	if o.HealthyAt.After(s.healthyAt) {
+		s.healthy, s.healthyAt = s.healthy+1, o.HealthyAt
+	}
+}
+
+// callsOnly reports whether it is our calls alone that see a problem.
+func callsOnly(o Observation) bool {
+	return o.Status.Bad() && o.Source != SourceOfficial && !o.OfficialBad
+}
+
+// recovers marks an open incident as having had no problem at this reading,
+// and takes the end the page gives, if it gives one.
+func (m *Manager) recovers(s *state, o Observation, now time.Time) {
+	inc := s.open
+
+	if inc.Detail.RecoveringSince.IsZero() {
+		inc.Detail.RecoveringSince, inc.Detail.RecoverySaved = s.okSince, true
+	}
+
+	if !s.recover {
+		s.recover = true
+		text := "Success rate recovering."
+
+		if len(o.Healthy) > 0 && len(inc.Detail.Models) > 0 && len(inc.Detail.Healthy) > 0 {
+			text = "Success rate recovering; " + list(inc.Detail.Healthy) + " never affected."
+		}
+
+		if inc.ServerCheck() {
+			text = serverBack
+		}
+
+		// No success rate was measured: say what the page says.
+		if inc.FromOfficial() {
+			text = "The official status page reports no problem."
+		}
+
+		inc.Detail.Timeline = append(inc.Detail.Timeline, Entry{At: now, Text: text, Tone: ToneInfo})
+	}
+
+	m.officialEnd(s, o, now)
+}
+
+// settle closes an incident once nothing was wrong with it for ResolveAfter,
+// and those parked beside it.
+func (m *Manager) settle(s *state, o Observation, now time.Time) []Event {
+	inc := s.open
+
+	// The incident ended at the first reading with no problem. The
+	// wait since then was our confirmation, not the provider's outage.
+	// For an incident nobody measured, the provider's own end time is
+	// the better one, when its page gave one we can believe.
+	end := s.okSince
+	if at := inc.Detail.OfficialResolvedAt; !at.IsZero() {
+		end = at
+	}
+
+	inc.ResolvedAt, inc.Current = end, status.Operational
+	inc.Detail.RecoveringSince = time.Time{}
+
+	// The duration of an incident nobody measured is the window
+	// the provider stated, or else runs from posted to resolved.
+	if inc.FromOfficial() {
+		inc.Detail.DurationSource = DurationPosted
+		if inc.Detail.OfficialResolvedAt.IsZero() {
+			inc.Detail.DurationSource = DurationRead
+		}
+
+		if !inc.Detail.ImpactStart.IsZero() {
+			inc.Detail.DurationSource = DurationImpact
+		}
+	}
+
+	// Our calls still show a problem where only the page stopped reporting one.
+	if inc.Detail.StillBy == StillCalls {
+		inc.Detail.StillBad, inc.Detail.StillModel = true, o.Lone
+	}
+
+	inc.sayWindow(now)
+	inc.Detail.Timeline = append(inc.Detail.Timeline, Entry{At: now, Text: resolvedText(inc, now), Tone: ToneOK})
+	inc.Summary = Summarise(inc, now)
+
+	events := []Event{{Kind: Resolved, At: now, Incident: clone(inc)}}
+
+	for _, p := range s.parked {
+		p.ResolvedAt, p.Current = end, status.Operational
+		p.Detail.RecoveringSince = time.Time{}
+		p.Detail.DurationSource = DurationRead
+		p.Detail.Timeline = append(p.Detail.Timeline, Entry{At: now, Text: resolvedText(p, now), Tone: ToneOK})
+		p.Summary = Summarise(p, now)
+
+		events = append(events, Event{Kind: Resolved, At: now, Incident: clone(p)})
+	}
+
+	*s = state{seenOK: true}
+	return append(events, m.follows(s, inc, o, now)...)
 }

@@ -15,21 +15,21 @@
 {{else if eq .Step "approved"}}
 {{if .Offer}}<p class="lead">Your logo and your website passed. Pay, and your sign goes up{{if .Offer.Now}} at once{{else}} on its date{{end}}.</p>
 <dl class="facts"><div><dt>{{.Length}}</dt><dd class="num">{{.OfferPrice}}</dd></div><div><dt>{{if .Offer.Now}}Up from{{else}}Waits, then up from{{end}}</dt><dd>{{if .Offer.Now}}Now{{else}}{{.OfferFrom}}{{end}}</dd></div><div><dt>Dark from</dt><dd>{{.OfferTo}}</dd></div></dl>
-{{if not .Offer.Now}}<p id="wait">{{if eq $o.Length "secured"}}Another sponsor has a secured week, so yours starts after it.{{else}}Another sponsor’s sign is up or paid for before you, so yours starts after it.{{end}} You pay now and keep that date.</p>{{end}}
+{{if not .Offer.Now}}<p id="wait">{{if .Own}}You have days paid for already, so these start after them.{{else if eq $o.Length "secured"}}Every place has another sponsor’s secured week first, so yours starts after one of those.{{else}}No place is free for all of your days yet, so yours starts when one is.{{end}} You pay now and keep that date.</p>{{end}}
 <p class="small">Keep the address of this page: it always says where your sign stands.</p>
 {{if eq $o.Length "secured"}}<p>Nobody can take your place in these {{.OfferDays}}.</p>
-{{else}}<p><b>Your sign can be replaced.</b> A sponsor who pays for a secured week takes its place, or moves its date if it isn’t up yet. You then get back what you paid for every day you lose.</p>{{end}}
+{{else}}<p><b>Your sign can be replaced.</b> When all three places are taken or booked, a sponsor who pays for a secured week takes the one with the fewest days left that isn’t secured, or moves the date of a sign that isn’t up yet. If your sign loses days, you get back what you paid for them.</p>{{end}}
 <div><a class="btn big" rel="nofollow" href="/sponsor/pay?token={{.Token}}&amp;shown={{.Shown}}">Pay {{.OfferPrice}}</a></div>
 <p class="fine">Paid once, never renewed. Before tax: Dodo Payments, our merchant of record, adds sales tax or VAT where it applies and shows the total before you pay. The price holds until {{.PayBy}}. By paying you agree to the <a href="/terms#sponsor">Terms</a> and the <a href="/sponsor#rules">rules</a>.</p>
 {{else}}<p class="lead">Your logo and your website passed. We take no payments at this moment. Please try again later.</p>{{end}}
 {{else if eq .Step "waits"}}<p class="lead">It goes up on {{.From}} and goes dark on {{.To}}.</p>
 <p>{{if .Secured}}Nobody can take your place.{{else if eq $o.Length "secured"}}Nobody can take your place in this week.{{else}}A sponsor who pays for a secured week can move your date. You lose no day, and you can have all your money back before it goes up.{{end}}</p>
 <details class="folded" id="undo"><summary class="go">Take it back before it goes up {{icon "down"}}</summary><form method="post" action="/sponsor/order" class="stack sm"><input type="hidden" name="token" value="{{.Token}}">
-<p>The sign is then off for good, and all you paid goes back to the card or account you paid with.</p><div><button class="btn2" type="submit" name="do" value="undo">Take it back and return my money</button></div></form></details>
+<p>The sign is then off for good, and all you paid comes back to you: to the card or account you paid with, or another way if the payment is over 30 days old.</p><div><button class="btn2" type="submit" name="do" value="undo">Take it back and return my money</button></div></form></details>
 {{else if eq .Step "up"}}<p class="lead">{{if not .Dark}}It is in the city on the <a href="/">home page</a> until {{if .Replaced}}{{.Cut}}{{else}}{{.To}}{{end}}, and goes dark by itself.{{else}}Its days run on until {{.To}}.{{end}}</p>
-{{if .Replaced}}<p id="replaced">Another sponsor has paid for a secured week that starts then. What you paid for the days after it is paid back that day. If they take their week back before it starts, your sign stays.</p>
+{{if .Replaced}}<p id="replaced">Another sponsor has paid for a secured week that starts then. What you paid for the days after it is paid back that day. If they take their week back before it starts, your sign stays, unless your days are sold by then.</p>
 {{else if .Secured}}<p id="secured">It is secured: nobody can take your place until {{.SecuredTo}}.</p>
-{{else}}<p>It can be replaced by a sponsor who pays for a secured week. You then get back what you paid for every day you didn’t use.</p>{{end}}
+{{else}}<p>When all three places are taken or booked, a sponsor who pays for a secured week takes the one with the fewest days left that isn’t secured. If that is yours, you get back what you paid for every day you didn’t use.</p>{{end}}
 {{if .Offer}}<section class="card pad stack" id="secure"><h2>Secure your place</h2>
 <p>For {{.OfferPrice}} nobody can take your place for the next {{.OfferDays}}, until {{.OfferTo}}. That is what is left of your time, 7 days at most. It doesn’t make your sign stay longer.</p>
 <div><a class="btn" rel="nofollow" href="/sponsor/pay?token={{.Token}}&amp;shown={{.Shown}}">Pay {{.OfferPrice}}</a></div>
@@ -40,7 +40,7 @@
 
 {{if .Back}}<section class="stack sm" id="back"><h2>Money back</h2>
 <ul class="rows lined">{{range .Back}}<li class="sign-back"><b class="num">{{.Amount}}</b><span>{{.For}}</span><span class="small">{{.State}}</span></li>{{end}}</ul>
-<p class="fine">It goes to the card or account you paid with. Your bank decides how long it takes to show.</p></section>{{end}}
+<p class="fine">It goes to the card or account you paid with, or another way if the payment is over 30 days old. Your bank decides how long it takes to show.</p></section>{{end}}
 {{with .Contact}}<p class="small">Questions? Write to <a href="mailto:{{.}}">{{.}}</a>.</p>{{end}}
 </div>
 {{end}}

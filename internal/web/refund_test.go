@@ -112,7 +112,7 @@ func TestTheRefundPolicyIsLinkedWhereSomethingIsSold(t *testing.T) {
 	}
 
 	pricing := page("/pricing")
-	mustHave(t, "/pricing", pricing, `id="checkout-soon"`, "nobody can be charged today", "/waitlist?feature=plan_pro", "$79<small", "Save 27%", `id="period-year" value="year" checked`, `id="tax"`, "adds sales tax or VAT where it applies")
+	mustHave(t, "/pricing", pricing, `id="checkout-soon"`, "nobody can be charged today", "/waitlist?feature=plan_pro", "$79<small", "Save 27%", `id="period-month" value="month" checked`, `id="tax"`, "adds sales tax or VAT where it applies")
 	// One paid plan is offered; the others stay in the code, off the page.
 	mustLack(t, "/pricing", pricing, "/waitlist?feature=plan_team", "10 seats")
 

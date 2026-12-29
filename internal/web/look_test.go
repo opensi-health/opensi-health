@@ -64,7 +64,7 @@ func TestAStripSaysInWordsWhatItsColoursSay(t *testing.T) {
 
 	days := somedays(5, map[int]status.Status{0: status.Partial, 2: status.Degraded, 3: status.Degraded})
 
-	if got, want := daysLabel(days, 30), "Last 30 days: 1 day partial outage, 2 days degraded, 25 with no data"; got != want {
+	if got, want := daysLabel(days, 30), "Last 30 days: 1 day with a partial outage at worst, 2 days degraded, 25 with no data"; got != want {
 		t.Errorf("got %q, want %q", got, want)
 	}
 

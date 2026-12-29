@@ -2148,6 +2148,8 @@ func (h *Handlers) billingData(ctx *gofr.Context, s *Session, data map[string]an
 	data["CancelWords"] = CancelWords
 
 	data["Cards"] = cards
+	// The prices open on the monthly one, unless the link names the year.
+	data["Yearly"] = httpx.From(ctx).Query.Get("period") == "year"
 	data["Pro"] = s.Plan != Free
 	data["BillingOn"] = h.Billing.Configured()
 	data["Trial"] = Trial()

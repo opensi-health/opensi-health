@@ -289,8 +289,8 @@ type ModelSpec struct {
 	// or "between_tools". Not every model accepts either; empty sends none.
 	Thinking string `yaml:"thinking"`
 	Name     string `yaml:"name"` // display name; defaults to ID
-	// Every overrides the profile's interval for this one model: "24h" for
-	// a model the shipped budget pays to call once a day. PROBE_INTERVALS
+	// Every overrides the profile's interval for this one model: "5m" for
+	// the one model the shipped budget pays for. PROBE_INTERVALS
 	// still wins on an instance that sets it. Zero means "use the profile".
 	Every Duration `yaml:"every"`
 	// Provider is the slug of the service that actually serves this model when

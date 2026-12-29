@@ -1011,8 +1011,14 @@ func digestFacts(s *engine.Snapshot, from, to time.Time, sample bool) account.Di
 
 		f.Sample = f.Sample || inc.Detail.Sample
 
+		// The line gives how long it lasted beside how bad it was.
+		severity := inc.SeverityWord()
+		if !inc.Minor() && !inc.OneLevel() {
+			severity += " at its worst"
+		}
+
 		line := account.DigestIncident{
-			Service: inc.ServiceName, Severity: inc.SeverityWord(), Shown: inc.ShownLine(), Started: inc.CountStart(), Open: inc.Open(),
+			Service: inc.ServiceName, Severity: severity, Shown: inc.ShownLine(), Started: inc.CountStart(), Open: inc.Open(),
 			Official: inc.FromOfficial(), Model: inc.Detail.Model, ByPage: inc.Detail.ByPage,
 			Recovering: inc.Recovering(), Earlier: !known || start.Before(from),
 			ID: inc.ID, Level: inc.Severity, Minor: inc.Minor(), InWeek: inWeek(inc, start, from, to),

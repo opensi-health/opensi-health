@@ -79,7 +79,7 @@ func TestNoPageClaimsCallsThatDoNotRun(t *testing.T) {
 	}
 
 	none := &engine.Snapshot{}
-	if got := today(none); !strings.Contains(got, "We don’t run model calls yet.") || strings.Contains(got, "tiny real request") {
+	if got := today(none); !strings.Contains(got, "No model calls run right now.") || strings.Contains(got, "tiny real request") {
 		t.Errorf("with no calls: %q", got)
 	}
 

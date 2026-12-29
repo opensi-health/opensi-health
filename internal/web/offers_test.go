@@ -132,3 +132,60 @@ func TestThePricingLinksNameTheProvider(t *testing.T) {
 		t.Error("the pricing page's links name no provider")
 	}
 }
+
+// Prices open on the monthly one: the first choice, the one that is picked, and
+// the first price in the data for search engines. The yearly choice says what
+// it saves, and a link that names the year opens on the year.
+func TestThePricesOpenOnTheMonthlyOne(t *testing.T) {
+	w, page, forget := offerSite(t)
+	w.Quote = quoteOf("", 0)
+
+	const (
+		month = `id="period-month" value="month"`
+		year  = `id="period-year" value="year"`
+	)
+
+	inOrder := func(name, body string, parts ...string) {
+		t.Helper()
+
+		at := 0
+		for _, p := range parts {
+			i := strings.Index(body[at:], p)
+			if i < 0 {
+				t.Errorf("%s: %q is missing, or not after what comes before it in %q", name, p, parts)
+
+				return
+			}
+
+			at += i + len(p)
+		}
+	}
+
+	open := page("/pricing")
+	inOrder("/pricing", open, month+" checked>Monthly</label>", year+`>Yearly <span class="save">Save 27%</span></label>`,
+		`data-period="month">$9<small> /mo`, `data-period="year">$79<small> /yr`,
+		`price=900" data-period="month"`, `price=7900" data-period="year"`)
+
+	// The kept copy of the one is not given for the other.
+	named := page("/pricing?period=year")
+	inOrder("the link of the year", named, month+">Monthly</label>", year+" checked>Yearly")
+	mustHave(t, "/pricing again", page("/pricing"), month+" checked")
+
+	for i, block := range strings.Split(open, `<script type="application/ld+json">`)[1:] {
+		block, _, _ = strings.Cut(block, "</script>")
+		if y, m := strings.Index(block, "$79"), strings.Index(block, "$9 "); y >= 0 && (m < 0 || y < m) {
+			t.Errorf("structured data %d names the yearly price first: %s", i, block)
+		}
+	}
+
+	inOrder("/refund", page("/refund"), "$9 per month", "$79 per year")
+
+	// The same while checkout is not open and the button is the waitlist's.
+	w.Plans = []Plan{{Name: "Free", Price: "$0", CTA: "Start free", Href: "/signup"}, {Name: "Pro", CTA: "Coming soon", Href: "/waitlist?feature=plan_pro"}}
+	w.Caps = capsNone
+	forget()
+	inOrder("/pricing before checkout opens", page("/pricing"), month+" checked>Monthly", year+">Yearly", "$9<small", "$79<small", "/waitlist?feature=plan_pro")
+
+	// The stylesheet hides the year until it is picked.
+	mustHave(t, "look.css", lookCSS(t), `.periods:not(:has(#period-year:checked)) [data-period="year"]`, `.periods:has(#period-year:checked) [data-period="month"]`)
+}

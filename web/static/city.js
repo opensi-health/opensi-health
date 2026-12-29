@@ -18,9 +18,10 @@
  * The number of logos is fixed: ten on a wide screen, five on a narrow one. A
  * service with a problem takes the place of a healthy one until it is over.
  *
- * A company can pay for one of those places (#city-sponsor). Its sign stands on
- * a dark tower, says "Sponsor", has no ring of state, and stays where it is
- * whatever happens round it. It hides nothing that has a problem.
+ * Up to three companies can pay for one of those places (#city-sponsor). Such a
+ * sign stands on a dark tower, says "Sponsor", has no ring of state, and stays
+ * where it is whatever happens round it. It hides nothing that has a problem. A
+ * narrow screen has one place for them, and they take turns there (pass).
  *
  * openSICity(box, stage) draws a city into any box with a canvas in it. With
  * stage, the caller gives the readings (set), the project (name) and the time
@@ -92,17 +93,17 @@ window.openSICity = function (box, stage) {
     var mine = !stage && !document.getElementById('watch-url') ? null : { s: '', n: 'Your app', mine: true, st: 5, up: 0, k: 0, x: rows[rows.length - 1].w * 0.22, z: z / 2 + 1.05, w: 1.15, e: 1.15, h: 2, to: 2, say: '' };
     if (mine) all.push(mine);
     var r = Math.max(z, rows.reduce(function (m, r) { return Math.max(m, r.w); }, 0)) / 2;
-    var size = landmarks(all, mine, r);
+    var on = landmarks(all, mine, r);
     if (mine) slabs.push({ x: mine.x, z: mine.z, w: 1.75, e: 1.75 });
     var seats = all.filter(function (s) { return s.sign; }).sort(known);
-    return { mine: mine, all: all, slabs: slabs, r: r, sign: size, spare: spare, seats: seats, signs: seats, paid: [] };
+    return { mine: mine, all: all, slabs: slabs, r: r, may: on, spare: spare, seats: seats, signs: seats, paid: [] };
   }
   /* The ones with a cell on the picture of signs come first, in its order, then
      others with a logo, the most used first. */
   function known(a, b) { return (b.cell > 0) - (a.cell > 0) || (a.cell > 0 ? a.cell - b.cell : b.logo - a.logo || b.up - a.up); }
-  /* The towers with a sign stand apart from each other as the eye sees them,
-     and each is tall enough that nothing before it hides its sign. A narrow
-     frame has fewer signs, and larger ones beside its buildings. */
+  /* The towers with a sign stand apart from each other, and each is about as
+     tall as it has to be for its sign to be seen (apart() makes sure of it). A
+     narrow frame has fewer signs, and larger ones beside its buildings. */
   var ANGLE = 0.62;
   function landmarks(all, mine, r) {
     var small = slim, room = W - words0, k = (small ? W / 2 : wide(room, high0)) / r;
@@ -138,7 +139,7 @@ window.openSICity = function (box, stage) {
         s.h = Math.max(s.h, top - (v(o) - v(s)) * lean - gap * 0.6);
       });
     });
-    return size;
+    return function (o) { return o !== mine && u(o) > lo && u(o) < hi && v(o) > back * 0.62; };
   }
   /* Two buildings change places. The plots look as they did: only who stands
      there is another. */
@@ -151,24 +152,57 @@ window.openSICity = function (box, stage) {
     if (d) try { l = [].concat(JSON.parse(d.textContent)); } catch (e) { l = []; }
     return l.filter(function (s) { return s && s.t * 1000 > Date.now() && /^https:\/\//.test(s.u); });
   }
+  /* The sponsors that are shown now, each with the tower of its own place, so
+     that nobody moves when another one comes or goes. A narrow frame has one:
+     whose turn it is, and at first any of them. */
+  var turn = '', desk = null, stood = '';
+  function key(p) { return (p.k || 0) + ' ' + p.u; }
+  function places(n, l) {
+    if (n < 9 && l.length > 1) {
+      /* The logos of the others are there when their turn comes. */
+      l.forEach(function (p) { pic({ sponsor: true, img: p.i }); });
+      l = l.filter(function (p) { return key(p) === turn; }).concat(l[Math.floor(Math.random() * l.length)]).slice(0, 1);
+    }
+    if (n < 9 && l.length) turn = key(l[0]);
+    var used = [];
+    return l.slice(0, n < 9 ? 1 : 3).map(function (p) {
+      var k = n < 9 ? 0 : p.k || 0;
+      while (used.indexOf(k) >= 0) k = (k + 1) % 3;
+      used.push(k);
+      return { p: p, at: n > 8 && desk ? desk[k][0] : n - 1 - k };
+    }).filter(function (q) { return q.at > 0; });
+  }
+  /* Which towers the three places have is settled once for a frame, as if all
+     were taken: where each sign is seen whole beside the other two, and how
+     high it has to stand for that. A service there stands as high. */
+  function desks() {
+    var was = [held, tower], homes;
+    raise(); homes = city.seats.map(function (s) { return [s.x, s.z]; }); stood = homes.join();
+    if (homes.length < 9 || W < 2) return;
+    settle([0, 1, 2].map(function (k) { return { u: '', k: k }; }));
+    fit(); clear();
+    desk = city.paid.map(function (s) { for (var i = 0; i < homes.length; i++) if (homes[i][0] === s.x && homes[i][1] === s.z) return [i, s.h]; });
+    held = was[0]; tower = was[1];
+  }
   /* Who has the towers with a sign. Each is a service's by itself (its home).
      The sponsors have the last ones, a narrow frame one of them. In the others
      whatever has a problem comes first, as the page ranks it, in place of the
      least known of the healthy ones. Who has a place keeps it while the page
      is open, so that a second problem moves nobody. */
   var held = {}, tower = 0;
-  function settle() {
-    var home = city.seats, n = home.length, paid = sponsors().slice(0, n < 9 ? 1 : 3), cap, out = [], i;
+  function settle(l) {
+    var home = city.seats, n = home.length, paid = places(n, l), out = [], i;
+    if (n > 8 && desk && paid.length) desk.forEach(function (d) { home[d[0]].h = d[1]; });
     if (n !== tower) { held = {}; tower = n; }
-    paid = paid.slice(0, Math.max(0, n - 1)); cap = n - paid.length;
-    var bad = city.all.filter(function (s) { return s.need > 0 && s.logo; }).sort(function (a, b) { return a.need - b.need; }).slice(0, cap);
+    var bad = city.all.filter(function (s) { return s.need > 0 && s.logo; }).sort(function (a, b) { return a.need - b.need; }).slice(0, n - paid.length);
+    function open(i) { return i >= 0 && i < n && !out[i] && !paid.some(function (q) { return q.at === i; }); }
     function free(s) { return out.indexOf(s) < 0; }
-    bad.forEach(function (s) { var at = held[s.s]; if (at < cap) out[at] = s; });
-    bad.filter(free).forEach(function (s) { var at = home.indexOf(s); if (at >= 0 && at < cap && !out[at]) out[at] = s; });
-    bad.filter(free).forEach(function (s) { for (i = cap - 1; i >= 0; i--) if (!out[i]) { out[i] = s; return; } });
+    bad.forEach(function (s) { if (open(held[s.s])) out[held[s.s]] = s; });
+    bad.filter(free).forEach(function (s) { var at = home.indexOf(s); if (open(at)) out[at] = s; });
+    bad.filter(free).forEach(function (s) { for (i = n - 1; i >= 0; i--) if (open(i)) { out[i] = s; return; } });
     /* Its own service again, unless that one has another place already. */
-    for (i = 0; i < cap; i++) if (!out[i] && free(home[i])) out[i] = home[i];
-    for (i = 0; i < cap; i++) if (!out[i]) out[i] = home.filter(free)[0];
+    for (i = 0; i < n; i++) if (open(i) && free(home[i])) out[i] = home[i];
+    for (i = 0; i < n; i++) if (open(i)) out[i] = home.filter(free)[0];
     held = {};
     var now = home.slice();
     out.forEach(function (s, i) {
@@ -177,9 +211,9 @@ window.openSICity = function (box, stage) {
       var at = now.indexOf(s); if (at >= 0) now[at] = now[i];
       trade(s, now[i]); now[i] = s;
     });
-    city.signs = out; city.paid = [];
-    paid.forEach(function (p, j) {
-      var was = now[cap + j], s = { sponsor: true, s: 'sponsor ' + p.u, n: p.n, url: p.u, img: p.i, say: 'Sponsor', st: 0, up: 0, k: 0, x: was.x, z: was.z, w: 0.56, e: 0.56, h: was.h, low: was.h, sign: was.sign, gap: was.gap };
+    city.signs = out.filter(Boolean); city.paid = [];
+    paid.forEach(function (q, j) {
+      var was = now[q.at], s = paying({ sponsor: true, say: 'Sponsor', st: 0, up: 0, k: 0, x: was.x, z: was.z, w: 0.56, e: 0.56, h: was.h, low: was.h, sign: was.sign, gap: was.gap }, q.p);
       /* The service that would stand here gets an empty plot. */
       var to = city.spare.shift();
       if (!to) { to = { x: -city.r - 1 - j * 1.2, z: 0 }; city.slabs.push({ x: to.x, z: 0, w: 1.1, e: 1.1 }); }
@@ -188,6 +222,7 @@ window.openSICity = function (box, stage) {
     });
     city.signs.concat(city.paid).forEach(function (s, i) { s.seat = i; });
   }
+  function paying(s, p) { s.s = 'sponsor ' + key(p); s.n = p.n; s.url = p.u; s.img = p.i; return s; }
   /* Half the width of the city in the space beside the words. */
   function wide(room, high) { return Math.max(1, Math.min(room * 0.53, (high || H) * 0.59)); }
   function top(s) { return s.sign ? s.h + s.gap + s.sign : s.h; }
@@ -247,7 +282,7 @@ window.openSICity = function (box, stage) {
     'vec3 logo=texture(s,vec2((mod(B.x,5.)+u.x)/5.,(floor(B.x/5.)+u.y)/2.)).rgb;' +
     'float in1=smoothstep(w,-w,d),ring=smoothstep(w,-w,d-.075);vec3 glow=B.rgb*0.;glow=B.yzw*exp(-max(d,0.)*7.)*.5*smoothstep(.6,.25,d)*(1.-ring);' +
     /* the sponsor's: no ring, so no state, only light */
-    'if(B.y<0.){c=vec4((logo*in1+vec3(.62,.70,.72)*exp(-max(d,0.)*9.)*.55*smoothstep(.6,.2,d)*(1.-in1))*on,in1*on);return;}' +
+    'if(B.y<0.){on*=B.z;c=vec4((logo*in1+vec3(.62,.70,.72)*exp(-max(d,0.)*9.)*.55*smoothstep(.6,.2,d)*(1.-in1))*on,in1*on);return;}' +
     'vec3 k3=mix(B.yzw,logo,in1);c=vec4((k3*ring+glow)*on,ring*on);}';
 
   function prog(v, f) {
@@ -309,13 +344,16 @@ window.openSICity = function (box, stage) {
      brings news. Until it is here its service has a label like one with none. */
   function retry() { Object.keys(pics).forEach(function (k) { var p = pics[k]; if (p.bad && p.bad < 6 && !p.ok) p.i.src = k; }); }
   var texture = null;
-  function hang() {
+  function hang(quiet) {
     var who = city.signs.concat(city.paid), c = document.createElement('canvas'), g = c.getContext('2d'), any = false;
     c.width = CELL * 5; c.height = CELL * 2; g.imageSmoothingQuality = 'high';
     who.forEach(function (s, i) {
       var p = s.sponsor || s.logo ? pic(s) : { p: {} }; s.here = !!p.p.ok; s.lost = !s.here && (!!p.p.bad || !(s.sponsor || s.logo));
       if (s.here) { any = true; g.drawImage(p.p.i, p.x, p.y, p.w, p.h, i % 5 * CELL, Math.floor(i / 5) * CELL, CELL, CELL); }
     });
+    /* On a narrow frame a sponsor whose logo doesn't come gives the turn to one
+       whose logo is here. */
+    if (city.paid.length === 1 && city.seats.length < 9 && city.paid[0].lost && !then && (then = upcoming(sponsors()))) { swapped(); wake(); return; }
     var is = who.map(function (s) { return s.here ? s.s : ''; }).join();
     mark(); told();
     if (!any) { fill(); return; }
@@ -327,7 +365,7 @@ window.openSICity = function (box, stage) {
       gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, c); gl.generateMipmap(gl.TEXTURE_2D);
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
     }
-    fill(); wake();
+    fill(); if (!quiet) wake();
   }
   function file(s) { return (box.getAttribute('data-logos') || '/static/logos/') + s.s + '.webp'; }
 
@@ -343,16 +381,31 @@ window.openSICity = function (box, stage) {
      change, or make the frame a line higher. */
   function suit() {
     if (!given.length || slim === slim0 && Math.abs(W - frame0) < 8) return false;
-    var best = 1e9; frame0 = W; slim0 = slim; words0 = edge; high0 = H; shelves = 3;
+    var best = 1e9; frame0 = W; slim0 = slim; words0 = edge; high0 = H; shelves = 3; desk = null;
     if (slim) for (var n = 2; n < 7; n++) { city = made(n); fit(); if (far[0] < best) { best = far[0]; shelves = n; } }
     return true;
   }
+  /* The city of this frame, with every sign seen whole. */
+  function raise() {
+    city = made(shelves);
+    if (W < 2) return;
+    /* The words beside it may be wider now, or the frame a line higher. The
+       towers stand as they did when the page opened. */
+    var was = [edge, H]; edge = stage ? edge : words0; H = high0 || H;
+    fit(); apart();
+    edge = was[0]; H = was[1];
+  }
   var timer = 0;
   function set(list) {
-    given = list; city = made(shelves); settle();
+    given = list;
+    var l = sponsors();
+    raise();
+    /* Another service on the list can mean other towers. */
+    if (l.length && city.seats.length > 8 && (!desk || stood !== city.seats.map(function (s) { return [s.x, s.z]; }).join())) { desks(); raise(); }
+    settle(l);
     /* A sponsor's time ends on the second, also when no news comes. */
     clearTimeout(timer);
-    var ends = sponsors().map(function (s) { return s.t * 1000 - Date.now(); }).sort(function (a, b) { return a - b; })[0];
+    var ends = l.map(function (s) { return s.t * 1000 - Date.now(); }).sort(function (a, b) { return a - b; })[0];
     if (ends < 864e5) timer = setTimeout(read, ends + 500);
     if (over) { var was = over.s; over = null; city.all.forEach(function (s) { if (was && s.s === was) over = s; }); if (!over || tip.classList.contains('on')) hover(over); }
     fill();
@@ -431,7 +484,7 @@ window.openSICity = function (box, stage) {
         a.push(s.x, s.z, s.w, s.e, s.h, 7.2, 0, 0);
         if (!s.here) return;
         legs();
-        g.push(s.x, s.h + s.gap + s.sign / 2, s.z, s.sign, s.seat, -1, 0, 0); l.push(s.x, s.z, 0, 3, 0.16, 0.20, 0.20, 1.6);
+        g.push(s.x, s.h + s.gap + s.sign / 2, s.z, s.sign, s.seat, -1, fade, 0); l.push(s.x, s.z, 0, 3, 0.16, 0.20, 0.20, 1.6);
         return;
       }
       a.push(s.x, s.z, s.w, s.e, s.h, s.st, s.k, s === over || s.mine ? 1 : 0);
@@ -499,31 +552,92 @@ window.openSICity = function (box, stage) {
     }
     far = [D, 1 - (b[0] + b[2]) / W, (b[1] + b[3]) / H - 1];
   }
-  /* A sponsor's tower is as much taller as its word needs to stand clear of the
-     signs before it, and it hides nothing that has a problem: a building with
-     one that would stand behind it changes places with the nearest one that
-     doesn't. Seen from the middle and from both ends of the camera's swing. */
+  /* What the eye can come to see: the middle, and the four ends of what the
+     camera's swing and a pointer do to it. Each is a matrix for at(). */
+  function sights() {
+    return [[0, 0], [-1, 1], [-1, -1], [1, 1], [1, -1]].map(function (d) { view(ANGLE + d[0] * (slim ? 0.12 : 0.18), (slim ? 0.5 : 0.42) + d[1] * 0.02); return M.slice(); });
+  }
+  /* A building in the frame: left, top, right, bottom and how far away. */
+  function block(s, h) {
+    var b = [1e9, 1e9, -1e9, -1e9, at(s.x, 0, s.z)[2]];
+    [-0.5, 0.5].forEach(function (i) { [-0.5, 0.5].forEach(function (j) { [0, h].forEach(function (y) { var p = at(s.x + i * s.w, y, s.z + j * s.e); b = [Math.min(b[0], p[0]), Math.min(b[1], p[1]), Math.max(b[2], p[0]), Math.max(b[3], p[1]), b[4]]; }); }); });
+    return b;
+  }
+  /* A sign with its ring, or with the word under it. */
+  function board(s) {
+    var q = spread(s), w = s.sponsor ? Math.max(0, 66 - q[2]) / 2 : 0, o = q[2] * 0.075;
+    return [q[0] - Math.max(w, o), q[1] - o, q[0] + q[2] + Math.max(w, o), q[1] + q[2] + (s.sponsor ? 22 : o)];
+  }
+  function hit(a, b, m) { return a[0] < b[2] + m && b[0] < a[2] + m && a[1] < b[3] + m && b[1] < a[3] + m; }
+  /* Is this sign seen whole from everywhere, and does its tower leave the signs
+     of the others whole? */
+  function whole(s, others, from) {
+    return from.every(function (m) {
+      M.set(m);
+      var a = board(s), t = block(s, s.h);
+      if (a[1] < 1 || a[0] < (slim ? 1 : edge) || a[2] > W - 1) return false;
+      if (others.some(function (o) { var b = board(o), k = block(o, o.h); return hit(a, b, 3) || hit(k[4] < t[4] ? k : t, k[4] < t[4] ? a : b, 0); })) return false;
+      return !city.all.some(function (o) {
+        if (o === s || o.sign || at(o.x, 0, o.z)[2] >= t[4]) return false;
+        return hit(block(o, o.mine ? 5.6 : o.h + (o.h > 2.4 ? 0.9 : 0)), a, 0);
+      });
+    });
+  }
+  /* The lowest height at which that is so. */
+  function tall(s, others, from) {
+    var low = s.h;
+    for (var i = 0; i < 16; i++) { s.h = low + s.sign * 0.12 * i; if (whole(s, others, from)) return true; }
+    s.h = low;
+    return false;
+  }
+  /* No sign may cover another, whoever stands there: the far ones look lower
+     than their height says, so each is tried where it is seen. The nearest comes
+     first. One that no height helps moves to the nearest building where it is
+     seen, and where that is not enough all of them get a little smaller. */
+  function apart() {
+    var l = city.seats, was = l.map(function (s) { return s.h; }), all = city.all;
+    function near(a, b) { return function (o, q) { return Math.hypot(o.x - a, o.z - b) - Math.hypot(q.x - a, q.z - b); }; }
+    for (var k = 0; k < 6 && l.length; k++) {
+      var from = sights(), done = [];
+      M.set(from[0]);
+      var ok = l.slice().sort(function (a, b) { return at(a.x, 0, a.z)[2] - at(b.x, 0, b.z)[2]; }).every(function (s) {
+        var here = tall(s, done, from) || all.filter(function (o) { return !o.sign && city.may(o); }).sort(near(s.x, s.z)).some(function (o) {
+          site(s, o);
+          if (tall(s, done, from)) return true;
+          site(s, o);
+          return false;
+        });
+        done.push(s);
+        return here;
+      });
+      /* Taller towers make the whole of a narrow frame smaller: look again. */
+      if (slim) { fit(); from = sights(); ok = ok && l.every(function (s) { return whole(s, l.filter(function (o) { return o !== s; }), from); }); }
+      if (ok) return;
+      l.forEach(function (s, i) { s.h = was[i]; s.sign *= 0.93; s.gap *= 0.93; });
+      fit();
+    }
+  }
+  /* What the smoke test asks: from each of those views every sign, and every
+     tower that could stand before one. */
+  box.sights = function () {
+    var was = M.slice(), l = sights().map(function (m) {
+      M.set(m);
+      return {
+        signs: city.signs.concat(city.paid).map(function (s) { return { s: s.s, at: board(s), far: at(s.x, 0, s.z)[2] }; }),
+        towers: city.all.map(function (s) { return { s: s.s, at: block(s, s.h) }; })
+      };
+    });
+    M.set(was);
+    return l;
+  };
+  function site(a, b) { ['x', 'z'].forEach(function (k) { var was = a[k]; a[k] = b[k]; b[k] = was; }); }
+  /* The same for the sponsors, who come to a city that stands. And a sponsor's
+     sign hides nothing that has a problem: a building with one that would stand
+     behind it changes places with the nearest one that doesn't. */
   function clear() {
-    var small = slim, front;
     if (!city.paid.length) return;
-    function views(f) {
-      return [0, -1, 1].map(function (d) { view(ANGLE + d * (small ? 0.09 : 0.17), small ? 0.5 : 0.42); return { m: M.slice(), is: f() }; });
-    }
-    function rect(s, h) {
-      var b = [1e9, 1e9, -1e9, -1e9];
-      [-0.5, 0.5].forEach(function (i) { [-0.5, 0.5].forEach(function (j) { [0, h].forEach(function (y) { var p = at(s.x + i * s.w, y, s.z + j * s.e); b = [Math.min(b[0], p[0]), Math.min(b[1], p[1]), Math.max(b[2], p[0]), Math.max(b[3], p[1])]; }); }); });
-      return b;
-    }
-    function hit(a, b) { return a[0] < b[2] + 3 && b[0] < a[2] + 3 && a[1] < b[3] + 3 && b[1] < a[3] + 3; }
-    /* A sign with its word under it. */
-    function sign(s) { var q = spread(s), w = s.sponsor ? Math.max(0, 66 - q[2]) / 2 : 0; return [q[0] - w, q[1], q[0] + q[2] + w, q[1] + q[2] + (s.sponsor ? 22 : 0)]; }
-    function stands(s) {
-      for (var i = 0; i < 9; i++) {
-        s.h = s.low + s.sign * 0.15 * i;
-        if (!views(function () { return city.signs.concat(city.paid).some(function (o) { return o !== s && hit(sign(s), sign(o)); }); }).some(function (v) { return v.is; })) return true;
-      }
-      return false;
-    }
+    var from = sights(), all = city.signs.concat(city.paid), front;
+    function stands(s) { s.h = s.low; return tall(s, all.filter(function (o) { return o !== s; }), from); }
     /* Where no height will do, the sponsor and a service change towers. */
     city.paid.forEach(function (s) {
       if (stands(s)) return;
@@ -531,12 +645,12 @@ window.openSICity = function (box, stage) {
       for (var i = city.signs.length - 1; i >= 0; i--) { swap(city.signs[i]); if (stands(s)) return; swap(city.signs[i]); }
       s.h = s.low + s.sign * 0.45;
     });
-    front = views(function () { return city.paid.reduce(function (l, s) { return l.concat([sign(s).concat(0), rect(s, s.h).concat(at(s.x, 0, s.z)[2])]); }, []); });
+    front = from.map(function (m) { M.set(m); return city.paid.reduce(function (l, s) { var t = block(s, s.h); return l.concat([board(s).concat(0), t]); }, []); });
     function hidden(s) {
-      return front.some(function (v) {
-        M.set(v.m);
-        var b = rect(s, s.h + (s.h > 2.4 ? 0.8 : 0)), d = at(s.x, 0, s.z)[2];
-        return v.is.some(function (o) { return o[4] < d && hit(o, b); });
+      return from.some(function (m, i) {
+        M.set(m);
+        var b = block(s, s.h + (s.h > 2.4 ? 0.8 : 0));
+        return front[i].some(function (o) { return o[4] < b[4] && hit(o, b, 3); });
       });
     }
     city.all.forEach(function (s) {
@@ -554,8 +668,37 @@ window.openSICity = function (box, stage) {
     return [((M[0] * x + M[4] * y + M[8] * z + M[12]) / w * 0.5 + 0.5) * W, (0.5 - (M[1] * x + M[5] * y + M[9] * z + M[13]) / w * 0.5) * H, w];
   }
 
+  /* The sponsors of a narrow frame take turns, each for as long: the sign goes
+     dark, and lights with the next one's logo. Only while somebody can see it,
+     and not under a finger. A still picture changes at once, and one that is
+     still because the visitor asked for that doesn't change. */
+  var TURN = 10000, FADE = 450, fade = 1, faded = 0, then = null;
+  function pass() {
+    var l = sponsors();
+    if (city.paid.length !== 1 || city.seats.length > 8 || l.length < 2 || !seen || document.hidden || still.matches || then || (over && over.sponsor)) return;
+    then = upcoming(l);
+    if (!then) return;
+    if (flat || calm) { swapped(); wake(); return; }
+    faded = performance.now(); rest = Math.max(rest, faded + 3 * FADE);
+    if (!id) id = requestAnimationFrame(frame);
+  }
+  /* The next one whose logo is here. */
+  function upcoming(l) {
+    for (var i = 0; i < l.length; i++) if (key(l[i]) === turn) break;
+    for (var j = 1; j <= l.length; j++) { var p = l[(i + j) % l.length]; if (key(p) !== turn && pics[p.i] && pics[p.i].ok) return p; }
+    return null;
+  }
+  function swapped() { turn = key(then); if (city.paid[0]) paying(city.paid[0], then); then = null; hang(true); }
+  function dim() {
+    var e = (performance.now() - faded) / FADE;
+    if (e >= 1 && then) swapped();
+    fade = e < 1 ? 1 - e : Math.min(1, e - 1);
+    if (e >= 2) faded = 0;
+    fill();
+  }
   function draw(t) {
     aim(t);
+    if (faded) dim();
     if (flat) { paint(); return; }
     var m = city.mine;
     if (m && Math.abs(m.to - m.h) > 0.01) { m.h += (m.to - m.h) * 0.14; fill(); }
@@ -619,16 +762,14 @@ window.openSICity = function (box, stage) {
       });
       if (s === over) { g.lineWidth = 1.5; [east, south, top].forEach(function (p) { side(p, '', '#f1f8f5'); }); }
     }
-    /* The sponsor's: a dark tower, and a sign with soft light round it. */
+    /* The sponsor's, with soft light round it. */
     function hoard(s) {
-      body(s, 0, s.h, 1);
-      if (!s.here) return;
       var q = spread(s), w = q[2];
       g.fillStyle = 'rgba(120,150,146,.6)'; g.fillRect(q[0] + w * 0.22, q[1] + w, 2, w * 0.24); g.fillRect(q[0] + w * 0.75, q[1] + w, 2, w * 0.24);
       g.save(); g.shadowColor = 'rgba(200,220,224,.55)'; g.shadowBlur = w * 0.35; g.fillStyle = '#fff'; g.beginPath(); g.roundRect(q[0], q[1], w, w, w * 0.22); g.fill(); g.restore();
       g.save(); g.beginPath(); g.roundRect(q[0], q[1], w, w, w * 0.22); g.clip(); logo(s, q); g.restore();
     }
-    function board(s) {
+    function lamp(s) {
       var q = spread(s), w = q[2], c = AMB[s.st] || (s.st ? '115,133,130' : '159,242,208'), d = w * 0.075;
       g.fillStyle = 'rgba(' + c + ',.5)'; g.fillRect(q[0] + w * 0.22, q[1] + w, 2, w * 0.24); g.fillRect(q[0] + w * 0.75, q[1] + w, 2, w * 0.24);
       g.save(); g.shadowColor = 'rgba(' + c + ',.6)'; g.shadowBlur = w * 0.4; g.fillStyle = 'rgb(' + c + ')'; g.beginPath(); g.roundRect(q[0] - d, q[1] - d, w + 2 * d, w + 2 * d, w * 0.28); g.fill(); g.restore();
@@ -638,9 +779,8 @@ window.openSICity = function (box, stage) {
     g.lineWidth = 1;
     city.slabs.forEach(function (s) { side([[-1, -1], [1, -1], [1, 1], [-1, 1]].map(function (c) { return at(s.x + c[0] * s.w / 2, 0, s.z + c[1] * s.e / 2); }), '#17282b', 'rgba(84,150,134,.55)'); });
     city.all.slice().sort(function (a, b) { return at(b.x, 0, b.z)[2] - at(a.x, 0, a.z)[2]; }).forEach(function (s) {
-      if (s.sponsor) { hoard(s); return; }
       body(s, 0, s.h, 1);
-      if (s.sign && s.here) board(s); else if (s.h > 2.4 && s.st !== 5) body(s, s.h, s.h + 0.42 + s.k * 0.5, 0.62);
+      if (!(s.sign && s.here) && !s.sponsor && s.h > 2.4 && s.st !== 5) body(s, s.h, s.h + 0.42 + s.k * 0.5, 0.62);
     });
     g.globalCompositeOperation = 'lighter';
     city.all.forEach(function (s) {
@@ -651,6 +791,8 @@ window.openSICity = function (box, stage) {
       l = g.createRadialGradient(b[0], b[1], 0, b[0], b[1], w * 5); l.addColorStop(0, 'rgba(' + c + ',.4)'); l.addColorStop(1, 'rgba(' + c + ',0)'); g.fillStyle = l; g.fillRect(b[0] - w * 5, b[1] - w * 5, w * 10, w * 10);
     });
     g.globalCompositeOperation = 'source-over';
+    /* The signs last: nothing stands before one, and no light of another falls on it. */
+    city.signs.concat(city.paid).forEach(function (s) { if (s.here) (s.sponsor ? hoard : lamp)(s); });
     box.setAttribute('data-on', '');
     label();
     if (over) point();
@@ -706,7 +848,7 @@ window.openSICity = function (box, stage) {
     /* Fewer than 25 turns a second, and scrolling would stutter too: this
        device keeps the picture and is spared the rest. */
     if (!from) { from = now; ticks = 0; } else if (++ticks && now - from > SPAN) {
-      if (ticks < ENOUGH) { calm = true; size(); return; }
+      if (ticks < ENOUGH) { calm = true; if (then) swapped(); faded = 0; fade = 1; size(); return; }
       from = 0;
     }
     if (now < rest) id = requestAnimationFrame(frame); else from = 0;
@@ -786,6 +928,7 @@ window.openSICity = function (box, stage) {
     built = true;
     if (stage) return;
     read(); t0 = performance.now(); size();
+    setInterval(pass, TURN);
     new ResizeObserver(size).observe(box);
     new IntersectionObserver(function (l) { seen = l[0].isIntersecting; if (seen) wake(); }).observe(box);
   }
@@ -808,7 +951,7 @@ window.openSICity = function (box, stage) {
     var r = cv.getBoundingClientRect(), was = over, s = pick(e.clientX - r.left, e.clientY - r.top, finger ? 24 : 0);
     /* The sponsor's sign is wider than a finger: one press opens its site, by
        the link that says whose it is. */
-    if (s && s.sponsor) { hover(s); tip.click(); }
+    if (s && s.sponsor) { hover(s); tip.click(); if (finger) hover(null); }
     else if (s && (!finger || s === was)) location.href = '/status/' + s.s;
     else { hover(s); wake(); }
   });

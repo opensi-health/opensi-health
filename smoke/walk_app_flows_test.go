@@ -279,8 +279,8 @@ func walkAPro(t *testing.T, v walkAView) {
 		p.visit(pg[0], pg[1])
 	}
 
-	p.click("Monthly", `label[for="per-month"]`)
-	p.look("pro billing monthly")
+	p.click("Yearly", `label[for="per-year"]`)
+	p.look("pro billing yearly")
 
 	// API keys.
 	p.goTo("/app/keys")

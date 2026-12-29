@@ -406,7 +406,7 @@ func (w *Web) budgetNeed(now time.Time) *need {
 
 	switch {
 	case !sched.Affordable(m, cost):
-		n.Title, n.Text = "The day’s budget is too small for one call to a model", "So no model is called."+goOn
+		n.Title, n.Text = "No model costs little enough to call", "One call would cost more than max_call_usd or the day’s budget in cost.yaml allows, so no model is called."+goOn
 	case !w.Sched.Guard().Fits(sched.Ceiling(m, cost), cost, now):
 		n.Title, n.Text = "Today’s budget for calls is used up", "No model is called until midnight UTC."+goOn
 	case w.Sched.Guard().State(cost, now) == sched.GuardThrottled:

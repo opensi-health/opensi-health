@@ -206,7 +206,7 @@ func TestTheOverviewSaysWhenTheBudgetIsSpent(t *testing.T) {
 		// Under the whole budget, and still no call fits what is left.
 		{"no room for a call", keyed, budget, budget - cheapest/2, "Today’s budget for calls is used up"},
 		{"all of it", keyed, budget, budget, "Today’s budget for calls is used up"},
-		{"too small for a call", keyed, cheapest / 2, 0, "The day’s budget is too small for one call to a model"},
+		{"too small for a call", keyed, cheapest / 2, 0, "No model costs little enough to call"},
 		{"no model is called", nil, budget, budget, ""},
 	} {
 		cost.Cost.DailyBudgetUSD = c.budget

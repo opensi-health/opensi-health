@@ -79,6 +79,8 @@ type Cost struct {
 	Cost struct {
 		Profile        string  `yaml:"profile"`
 		DailyBudgetUSD float64 `yaml:"daily_budget_usd"`
+		// MaxCallUSD is the most one call may cost; 0 sets no such limit.
+		MaxCallUSD float64 `yaml:"max_call_usd"`
 	} `yaml:"cost"`
 	Profiles map[string]Profile `yaml:"profiles"`
 	Adaptive Adaptive           `yaml:"adaptive"`
@@ -107,6 +109,10 @@ func (c *Cost) validate() error {
 
 	if c.Cost.DailyBudgetUSD < 0 {
 		errs = append(errs, errors.New("cost.daily_budget_usd is negative"))
+	}
+
+	if c.Cost.MaxCallUSD < 0 {
+		errs = append(errs, errors.New("cost.max_call_usd is negative"))
 	}
 
 	for name, p := range c.Profiles {

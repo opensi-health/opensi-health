@@ -116,7 +116,7 @@ func TestI104AnEasedIncidentSaysWhatItIsNowAndAtItsWorst(t *testing.T) {
 	o = read(status.Degraded, note("a", "Errors", probe.OfficialDegraded, at(0)))
 	inc := only(t, m.Observe(o, at(2)), Updated)[0]
 
-	if inc.SeverityWord() != "Partial outage" || inc.LevelWord() != "Degraded" ||
+	if inc.SeverityWord() != "Partial outage" || inc.LevelWord() != "Degraded now" ||
 		!strings.Contains(inc.Summary, "We show it as degraded now, a partial outage at its worst.") {
 		t.Errorf("listed as %q, summary %q", inc.SeverityWord(), inc.Summary)
 	}

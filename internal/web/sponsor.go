@@ -2,28 +2,29 @@ package web
 
 import "time"
 
-// SponsorSign is the sign of the one sponsor in the city of the home page.
+// SponsorSign is the sign of a sponsor in the city of the home page.
 // Nothing else on the site shows it, and it stands in no list of services.
 type SponsorSign struct {
 	Name  string `json:"n"`
 	URL   string `json:"u"`
 	Logo  string `json:"i"`
 	Until int64  `json:"t"` // when it goes dark, in Unix seconds
+	Seat  int    `json:"k"` // which of the places for a sponsor it has
 }
 
-// SponsorSpot is what there is of it now. Open: somebody can ask for the sign,
+// SponsorSpot is what there is of them now, by their places. Open: somebody can ask for the sign,
 // so the button under the city is there.
 type SponsorSpot struct {
-	Sign *SponsorSign
-	Open bool
+	Signs []SponsorSign
+	Open  bool
 }
 
 // NewSponsorSign builds one.
-func NewSponsorSign(name, site, logo string, until time.Time) *SponsorSign {
-	return &SponsorSign{Name: name, URL: site, Logo: logo, Until: until.Unix()}
+func NewSponsorSign(name, site, logo string, until time.Time, seat int) SponsorSign {
+	return SponsorSign{Name: name, URL: site, Logo: logo, Until: until.Unix(), Seat: seat}
 }
 
-// Sponsor is what the viewer sees of it: nothing where the feature is off, and
+// Sponsor is what the viewer sees of them: nothing where the feature is off, and
 // nothing on a plan without ads. Operators see it on every plan, to check it.
 func (p *Page) Sponsor() SponsorSpot {
 	if p.sponsors == nil || (p.Viewer.NoAds && !p.Viewer.Admin) {

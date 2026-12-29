@@ -1,6 +1,7 @@
 package web
 
 import (
+	"regexp"
 	"strings"
 	"time"
 	"unicode"
@@ -54,7 +55,10 @@ type IncidentLine struct {
 // beside the line.
 func RowLine(inc *incident.Incident, now time.Time) IncidentLine {
 	title, posted, lang := inc.Detail.OfficialTitle, "", ""
-	if title != "" && hasHan(title) {
+	if own := englishHalf(title); own != "" {
+		// The whole of what they posted stays beside it.
+		title, posted, lang = own, title, "zh"
+	} else if hasHan(title) {
 		// We do not translate a provider's words: the row says in English
 		// what we know, and shows theirs as posted.
 		title, posted, lang = "The official status page lists an incident", cut(title, rowTitleMax), "zh"
@@ -140,6 +144,46 @@ func cut(s string, n int) string {
 	}
 
 	return strings.TrimRight(string(r[:n-1]), " ,;:·-") + "…"
+}
+
+// problemWord matches a word by which a title says that something is wrong.
+var problemWord = regexp.MustCompile(`(?i)\b(degraded|degradation|errors?|outages?|unavailable|unavailability|not available|down|downtime|` +
+	`slow|slower|slowness|slowdown|elevated|disrupted|disruptions?|incidents?|fail|fails|failed|failing|failures?|latency|timeouts?|` +
+	`timed out|issues?|interrupted|interruptions?|abnormal|delays?|delayed)\b`)
+
+// englishHalf is the English half of a title that a provider wrote in Chinese
+// and, in brackets at its end, in English: "网页性能下降（Web Degraded
+// Performance）". It is the provider's own wording, not a translation of ours.
+// "" when the title has no such half: what stands in its last brackets may be
+// a time or the names of parts, so it has to say that something is wrong.
+func englishHalf(title string) string {
+	r := []rune(strings.TrimSpace(title))
+	if !hasHan(title) || len(r) == 0 || r[len(r)-1] != ')' && r[len(r)-1] != '）' {
+		return ""
+	}
+
+	// Back to the bracket that the last one closes.
+	depth := 0
+
+	for i := len(r) - 1; i >= 0; i-- {
+		switch r[i] {
+		case ')', '）':
+			depth++
+		case '(', '（':
+			depth--
+		}
+
+		if depth == 0 {
+			body := strings.TrimSpace(string(r[i+1 : len(r)-1]))
+			if hasHan(body) || len(strings.Fields(body)) < 2 || !problemWord.MatchString(body) {
+				return ""
+			}
+
+			return body
+		}
+	}
+
+	return ""
 }
 
 // hasHan reports whether a text holds Chinese characters.

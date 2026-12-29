@@ -398,6 +398,7 @@ func TestHistoryFeedsTheSlowView(t *testing.T) {
 
 	// Latency judged against the baseline: 320 ms normal, 900 ms is degraded.
 	f.probe("acme", "small", probe.OK, 900*time.Millisecond)
+	f.probe("acme", "small", probe.OK, 900*time.Millisecond)
 
 	if got := f.eng.Build(f.now).Service("acme").Models[0].Status; got != status.Degraded {
 		t.Fatalf("p95 at nearly 3x the 7-day baseline = %s, want degraded", got.Label())

@@ -19,7 +19,9 @@ func serverLine(region string) string {
 // ofChecks says a share of our checks: "Nearly all of our checks failed at
 // the worst point".
 func ofChecks(share string) string {
-	return strings.TrimSuffix(share, " of") + " of our checks failed at the worst point"
+	share = strings.TrimSuffix(strings.TrimSuffix(share, " of our"), " of")
+
+	return share + " of our checks failed at the worst point"
 }
 
 // What the same texts were before.

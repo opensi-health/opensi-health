@@ -119,8 +119,8 @@ func (d *Dispatcher) Resume(ctx context.Context, incidentOf func(uint64) (incide
 }
 
 func (d *Dispatcher) resume(ctx context.Context, inc *incident.Incident, rows []store.Unsent, from, abandoned time.Time) error {
-	// In line with what else is told about the incident.
-	turn := d.events.take(inc.ID)
+	// In line with what else is told about the service's incidents.
+	turn := d.events.take(uint64(inc.ServiceID))
 	defer turn.done()
 
 	turn.wait()
@@ -136,7 +136,7 @@ func (d *Dispatcher) resume(ctx context.Context, inc *incident.Incident, rows []
 	}
 
 	rows = slices.DeleteFunc(rows, func(r store.Unsent) bool {
-		return d.unclaimed.any(onLine{r.ChannelID, inc.ID}) || !slices.ContainsFunc(latest, func(l store.Unsent) bool { return l.ID == r.ID })
+		return d.unclaimed.any(aboutIncident{r.ChannelID, inc.ID}) || !slices.ContainsFunc(latest, func(l store.Unsent) bool { return l.ID == r.ID })
 	})
 
 	matches, err := d.repo.MatchingRules(qctx, inc.ServiceID, store.RuleStatus, uint8(inc.Severity))
