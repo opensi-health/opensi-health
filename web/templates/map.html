@@ -1,14 +1,15 @@
 {{define "content"}}
 {{$d := .D}}
-<section class="wrap stack">
+<section class="wrap stack map-head">
 {{template "look-crumbs" .Crumbs}}
 <h1>Who uses whom</h1>
-<p class="lead">Each provider below is one that a service we track uses or can use, or names as a cause, by its own word or a supplier’s or partner’s. Using a provider does not mean a service fails with it.</p>
+<p class="lead">The providers that the services we track use, or name as a cause, by their own word or a supplier’s or partner’s.</p>
+<p class="pg-tagline">{{kicon "help"}}<span>Using a provider does not mean a service fails with it.</span></p>
 </section>
 <div class="mapwrap">{{template "outage-3d" $d.View}}</div>
-<div id="live" class="wrap stack"{{template "live" .}}>
+<div id="live" class="wrap stack map-list"{{template "live" .}}>
+<div class="between"><h2>Providers <span class="sec-count">{{len $d.Providers}}</span></h2><a href="/methodology#links" class="go">How links and causes are read →</a></div>
 <ul class="tiles tight">{{range $d.Providers}}<li><a href="/affected-by/{{.Slug}}" class="tile">
 <b>{{.Name}}</b><span>{{template "look-status-pill" .}}</span><span class="small">{{.Count}}</span></a></li>{{end}}</ul>
-<div><a href="/methodology#links" class="go">How links and causes are read →</a></div>
 </div>
 {{end}}

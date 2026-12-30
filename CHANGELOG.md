@@ -5,7 +5,31 @@ first. A new section here, merged to `main`, is a release: CI tags it
 `vX.Y.Z` and pushes the image to `ghcr.io/opensi-health/opensi-health` as
 `:vX.Y.Z` and `:latest`.
 
-## v0.1.52 (2026-12-31)
+## v0.1.53 (2026-12-30)
+
+### Changed
+
+- The public pages have a new look: one typeface, one set of icons, more room,
+  and one left line on every page. White and cool greys as before, light and
+  dark. By Piyush Singh, finished with the maintainers.
+- Home: a city in green stands beside the words. Below it are this week's
+  incidents day by day, what you can do here in three pictures, and the
+  services people ask about, each with its status.
+- A service's page puts the answer first, beside a tower with one floor for
+  each of the last 24 hours. An hour we have no reading of is dark.
+- Pricing: both plans start on one line, with the button above the list.
+- Billing says when the next payment is, also during the free trial, and no
+  longer offers to change the card of a plan that has ended. After a checkout it
+  opens under its plain address.
+- Drawings move once, when they come into view, and then stand still. With
+  "reduce motion" set they don't move.
+
+### Added
+
+- `THIRD-PARTY-NOTICES.md` names the makers of the icons and fonts and their
+  licences.
+
+## v0.1.52 (2026-12-30)
 
 ### Added
 

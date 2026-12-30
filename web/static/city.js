@@ -39,17 +39,18 @@ window.openSICity = function (box, stage) {
   if (!gl && !flat) { box.setAttribute('data-off', ''); return; }
   if (flat) calm = true;
 
-  /* By day the city is a model in pale stone, on a dark page it is night. It
-     follows the page, also when the visitor changes the theme. */
-  var day = 0, dark = matchMedia('(prefers-color-scheme: dark)');
-  function light() {
-    var t = document.documentElement.getAttribute('data-theme');
-    return stage || box.closest('.night') || (t ? t === 'dark' : dark.matches) ? 0 : 1;
-  }
-  day = light();
+  /* One city in both themes, in the site's green: a lit face and a shaded
+     face, pale roofs, and the far blocks fading into the page. Healthy is green, a service
+     that is down is red, one with problems amber, and your own app stays
+     green. By night it is the same city with the
+     lights low and a few windows lit. The page says which (--city: day or night on
+     its surface), so the picture follows the theme the visitor picked. */
+  var day = false;
+  function sky() { var d = getComputedStyle(box).getPropertyValue('--city').trim() === 'day'; if (d !== day) { day = d; return true; } return false; }
+  sky();
 
   var BAD = { deg: 1, part: 2, maj: 3 };
-  var RGB = { 1: [0.98, 0.70, 0.25], 2: [0.98, 0.50, 0.24], 3: [1.0, 0.36, 0.32] };
+  var RGB = { 1: [0.93, 0.66, 0.20], 2: [0.86, 0.20, 0.18], 3: [0.86, 0.20, 0.18] };
 
   /* ---------- the plan of the city ---------- */
 
@@ -99,7 +100,7 @@ window.openSICity = function (box, stage) {
     all.concat(slabs, spare).forEach(function (s) { s.z -= z / 2; });
     /* The visitor's own building stands only where the page has the box for
        its address, and in stage mode, where the caller names it. */
-    var mine = !stage && !document.getElementById('watch-url') ? null : { s: '', n: 'Your app', mine: true, st: 5, up: 0, k: 0, x: rows[rows.length - 1].w * 0.22, z: z / 2 + 1.05, w: 1.15, e: 1.15, h: 2, to: 2, say: '' };
+    var mine = !stage && !document.getElementById('watch-url') ? null : { s: '', n: 'Your app', mine: true, st: 5, up: 0, k: 0, x: rows[rows.length - 1].w * (slim ? 0.22 : 0.28), z: z / 2 + 1.05, w: 1.15, e: 1.15, h: 2, to: 2, say: '' };
     if (mine) all.push(mine);
     var r = Math.max(z, rows.reduce(function (m, r) { return Math.max(m, r.w); }, 0)) / 2;
     var on = landmarks(all, mine, r);
@@ -110,15 +111,15 @@ window.openSICity = function (box, stage) {
   /* The ones with a cell on the picture of signs come first, in its order, then
      others with a logo, the most used first. */
   function known(a, b) { return (b.cell > 0) - (a.cell > 0) || (a.cell > 0 ? a.cell - b.cell : b.logo - a.logo || b.up - a.up); }
-  /* The towers with a sign stand apart from each other, and each is about as
-     tall as it has to be for its sign to be seen (apart() makes sure of it). A
-     narrow frame has fewer signs, and larger ones beside its buildings. */
+  /* The towers with a sign stand apart from each other as the eye sees them,
+     and each is tall enough that nothing before it hides its sign. A narrow
+     frame has fewer signs, and larger ones beside its buildings. */
   var ANGLE = 0.62;
   function landmarks(all, mine, r) {
     var small = slim, room = W - words0, k = (small ? W / 2 : wide(room, high0)) / r;
     var size = (small ? W < 600 ? 44 : 56 : Math.max(44, 0.108 * wide(room, high0))) / k, gap = size * 0.2;
     var few = small ? 5 : room < 640 ? 5 : 10;
-    var c = Math.cos(ANGLE), n = Math.sin(ANGLE), lean = Math.tan(small ? 0.5 : 0.42);
+    var c = Math.cos(ANGLE), n = Math.sin(ANGLE), lean = Math.tan(small ? 0.42 : 0.42);
     function u(s) { return s.x * c - s.z * n; }
     function v(s) { return s.x * n + s.z * c; }
     var far = 0, back = 0, put = [];
@@ -236,51 +237,44 @@ window.openSICity = function (box, stage) {
   }
   function paying(s, p) { s.s = 'sponsor ' + key(p); s.n = p.n; s.url = p.u; s.img = p.i; return s; }
   /* Half the width of the city in the space beside the words. */
-  function wide(room, high) { return Math.max(1, Math.min(room * 0.53, (high || H) * 0.59)); }
+  function wide(room, high) { return Math.max(1, Math.min(room * 0.56, (high || H) * 0.6)); }
   function top(s) { return s.sign ? s.h + s.gap + s.sign : s.h; }
 
   /* ---------- the drawing ---------- */
 
   var BOXV = '#version 300 es\nprecision highp float;' +
     'layout(location=0) in vec3 p;layout(location=1) in vec3 n;layout(location=2) in vec4 a;layout(location=3) in vec4 b;' +
-    'uniform mat4 m;uniform float t,up,r;out vec3 q;out vec3 o;out vec3 N;flat out vec4 B;out float far;' +
+    'uniform mat4 m;uniform float t,up,r;uniform vec2 ev;out vec3 q;out vec3 o;out vec3 N;flat out vec4 B;out float far;out float back;' +
     'void main(){float d=length(a.xy)/r;float g=b.y>8.?1.:1.-pow(1.-clamp(t*1.25-d*.7,0.,1.),3.);' +
     'vec3 s=vec3(a.z,b.x*g,a.w);vec3 w=vec3(a.x,0.,a.y)+(p+vec3(0.,.5,0.))*s;' +
-    'q=(p+vec3(0.,.5,0.))*s;o=s;N=n;B=b;far=length(w.xz)/r;gl_Position=m*vec4(w.x,w.y*up,w.z,1.);}';
-  var BOXF = '#version 300 es\nprecision highp float;in vec3 q;in vec3 o;in vec3 N;flat in vec4 B;in float far;out vec4 c;' +
-    'uniform float t,dim,day;uniform vec3 eye;' +
+    'q=(p+vec3(0.,.5,0.))*s;o=s;N=n;B=b;far=length(w.xz)/r;back=-dot(w.xz,ev)/r;gl_Position=m*vec4(w.x,w.y*up,w.z,1.);}';
+  var BOXF = '#version 300 es\nprecision highp float;in vec3 q;in vec3 o;in vec3 N;flat in vec4 B;in float far;in float back;out vec4 c;' +
+    'uniform float t,dim,day,ngt;' +
     'float h(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}' +
-    /* by day: a face is as light as the sun makes it, windows are grey glass, and
-       a building with a problem is tinted in its colour */
-    'vec4 sun(){float st=B.y;bool bad=st>.5&&st<3.5;vec3 amb=st>2.5?vec3(.86,.24,.24):st>1.5?vec3(.90,.42,.16):vec3(.86,.58,.05);' +
-    'vec2 e=.5*o.xz-abs(q.xz);float te=min(e.x,e.y),se=min(abs(N.x)>.5?e.y:e.x,o.y-q.y);' +
-    'if(st>4.5&&st<7.){float ex=N.y>.5?te:min(se,q.y);float a=dim*(.03+.85*(1.-smoothstep(.015,.05,ex)));return vec4(vec3(.06,.09,.10)*a,a);}' +
-    'if(st>7.5&&st<8.)return vec4(vec3(.62,.67,.68),1.)*dim;' +
-    'float f=N.y>.5?.985:N.z>.5?.93:N.x<-.5?.90:N.x>.5?.845:.88;vec3 k=vec3(f,f+.006,f+.008);' +
-    'if(st>8.){k=N.y>.5?vec3(.952,.960,.962):vec3(.86,.875,.88);if(N.y>.5)k-=vec3(.05)*smoothstep(.05,.0,te);return vec4(k*dim,dim);}' +
-    'if(st>7.&&st<7.5){k=k*.42-vec3(.02);k+=vec3(.25)*smoothstep(.045,.02,N.y>.5?te:se);}' +
-    'else if(st>3.5){float g=fract((q.x+q.z+q.y)*3.2);k=k*.93-vec3(.07)*smoothstep(.40,.5,g)*smoothstep(.60,.5,g);}' +
-    'else if(N.y>.5){float rim=smoothstep(.06,.02,te);if(bad)k=mix(k,amb,.55+.35*rim);else k-=vec3(.10)*rim;}' +
-    'else{if(bad)k=mix(k,amb,.16);k*=1.-.09*exp(-q.y*1.8);float W=abs(N.x)>.5?o.z:o.x;float u=(abs(N.x)>.5?q.z:q.x)/W+.5;float nx=max(3.,floor(W*7.));' +
-    'vec2 g=vec2(u*nx,q.y*5.6),r=fract(g),i=floor(g),fw=fwidth(g);float aa=max(fw.x,fw.y);' +
-    'float win=smoothstep(.2-aa,.2+aa,r.x)*smoothstep(.8+aa,.8-aa,r.x)*smoothstep(.26-aa,.26+aa,r.y)*smoothstep(.74+aa,.74-aa,r.y);win=mix(win,.29,smoothstep(.45,1.1,aa));' +
-    'if(q.y>o.y-.09||q.y<.05)win=0.;float id=h(i+B.z*91.7+N.xz*13.);vec3 glass=bad?amb:mix(vec3(.60,.67,.69),vec3(.78,.83,.84),id)*(f+.07);' +
-    'k=mix(k,glass,win*(bad?.35+.6*id:.92)*smoothstep(.35,1.1,t-far*.8));k-=vec3(.05)*smoothstep(.03,.01,se);}' +
-    'if(B.w>.5&&N.y>.5)k=mix(k,vec3(.06,.09,.10),.25);' +
-    'float al=dim*(1.-smoothstep(.72,1.25,far)*.55);return vec4(k*al,al);}' +
-    'void main(){if(day>.5){c=sun();return;}float st=B.y;bool bad=st>.5&&st<3.5;' +
-    'vec3 amb=st>2.5?vec3(1.,.36,.32):st>1.5?vec3(.98,.5,.24):vec3(.98,.7,.25);vec3 k;' +
+    'void main(){float st=B.y;bool bad=st>.5&&st<3.5;float lit=0.;' +
+    'vec3 amb=st>1.5?vec3(.86,.2,.18):vec3(.93,.66,.2);vec3 k;' +
+    /* Your app, not checked yet: a building of glass, drawn like a plan.
+       Floor lines and a frame instead of windows, its edges lit, a band of
+       light rising up it like the check that will read it, and a ring
+       going out from its roof. */
     'if(st>4.5&&st<7.){vec2 e=.5*o.xz-abs(q.xz);float ey=min(q.y,o.y-q.y);float ex=abs(N.y)>.5?min(e.x,e.y):min(abs(N.x)>.5?e.y:e.x,ey);' +
-    'float L=1.-smoothstep(.015,.05,ex);float s=smoothstep(.0,.06,abs(fract(q.y*2.2-t*.18)-.5)-.44);float a=dim*(.10+.9*L+.16*s*step(abs(N.y),.5));c=vec4(vec3(.93,.95,1.)*a,a*.55);return;}' +
-    'if(st>7.5&&st<8.){c=vec4(vec3(.42,.44,.48),1.)*dim;return;}' +
+    'float L=1.-smoothstep(.015,.05,ex);bool nt=ngt>.5||day<.5;' +
+    'vec3 G=nt?vec3(.56,.93,.76):vec3(.16,.40,.28);vec3 F=nt?vec3(.10,.19,.16):vec3(.84,.92,.87);float g=0.,ring=0.;' +
+    'if(abs(N.y)<.5){float W=abs(N.x)>.5?o.z:o.x;float u=(abs(N.x)>.5?q.z:q.x)/W+.5;vec2 gg=vec2(u*3.,q.y*2.2);vec2 fw=fwidth(gg);' +
+    'vec2 d=min(fract(gg),1.-fract(gg))/max(fw,vec2(1e-4));g=max((1.-smoothstep(.5,1.5,d.y))*.6,(1.-smoothstep(.5,1.5,d.x))*.35);}' +
+    'else{float r=length(q.xz)/(.5*min(o.x,o.z));float f=fract(t*.32);ring=(1.-smoothstep(0.,.09,abs(r-f)))*(1.-f)*step(r,1.);}' +
+    'float y=q.y/o.y;float sc=exp(-pow((y-fract(t*.11)*1.2+.1)*10.,2.))*step(abs(N.y),.5);' +
+    'float m=clamp(L+g+sc*.9+ring,0.,1.);float a=dim*(nt?.42+.58*m:.62+.38*m)*(N.y>.5?1.:N.z>.5?.92:.8);' +
+    'c=vec4(mix(F,G,m)*a,a);return;}' +
+    'if(st>7.5&&st<8.){c=vec4((day>.5?vec3(.52,.62,.56):vec3(.35,.55,.5))*(ngt>.5?.3:1.),1.)*dim;return;}' +
     /* the sponsor's tower: dark, with no window and no state, only its edges lit */
-    'if(st>7.&&st<7.5){vec2 e=.5*o.xz-abs(q.xz);float ex=N.y>.5?min(e.x,e.y):min(abs(N.x)>.5?e.y:e.x,o.y-q.y);k=vec3(.095,.10,.11)*(N.y>.5?1.5:N.z>.5?1.25:.8)+vec3(.30,.35,.36)*smoothstep(.045,.02,ex)+vec3(.10,.11,.135)*exp(-q.y*2.4)*.6;}' +
-    'else if(st>8.){k=N.y>.5?vec3(.082,.086,.096):vec3(.058,.061,.069);vec2 e=.5*o.xz-abs(q.xz);if(N.y>.5)k+=vec3(.085,.09,.10)*smoothstep(.07,.0,min(e.x,e.y));}' +
-    'else if(st>3.5){float g=fract((q.x+q.z+q.y)*3.2);vec2 e=.5*o.xz-abs(q.xz);k=vec3(.215,.225,.24)*(N.y>.5?1.25:N.z>.5?1.:.72)+vec3(.07)*smoothstep(.42,.5,g)*smoothstep(.58,.5,g);if(N.y>.5)k+=vec3(.12)*smoothstep(.07,.02,min(e.x,e.y));}' +
-    'else if(N.y>.5){vec2 e=.5*o.xz-abs(q.xz);float rim=smoothstep(.07,.02,min(e.x,e.y));k=vec3(.150,.158,.172)+vec3(.115,.12,.13)*rim;if(bad)k=mix(k,amb,.35+.5*rim);}' +
-    'else{float side=N.x>.5?.0:N.x<-.5?.45:N.z>.5?1.:.2;k=mix(vec3(.070,.075,.085),vec3(.128,.135,.150),side);' +
-    'k+=vec3(.10,.11,.135)*exp(-q.y*2.4);' +
-    'float W=abs(N.x)>.5?o.z:o.x;float u=(abs(N.x)>.5?q.z:q.x)/W+.5;float nx=max(3.,floor(W*7.));vec2 g=vec2(u*nx,q.y*5.6);vec2 f=fract(g),i=floor(g);' +
+    'if(st>7.&&st<7.5){vec2 e=.5*o.xz-abs(q.xz);float ex=N.y>.5?min(e.x,e.y):min(abs(N.x)>.5?e.y:e.x,o.y-q.y);k=vec3(.085,.12,.13)*(N.y>.5?1.5:N.z>.5?1.25:.8)+vec3(.30,.35,.36)*smoothstep(.045,.02,ex)+vec3(.10,.24,.20)*exp(-q.y*2.4)*.6;}' +
+    'else if(st>8.){k=N.y>.5?vec3(.085,.145,.155):vec3(.06,.105,.115);vec2 e=.5*o.xz-abs(q.xz);if(N.y>.5)k+=vec3(.10,.19,.17)*smoothstep(.07,.0,min(e.x,e.y));if(day>.5){k=N.y>.5?vec3(.87,.91,.88)+vec3(.1)*smoothstep(.07,.0,min(e.x,e.y)):vec3(.76,.83,.79);}}' +
+    'else if(st>3.5){float g=fract((q.x+q.z+q.y)*3.2);vec2 e=.5*o.xz-abs(q.xz);k=vec3(.20,.235,.245)*(N.y>.5?1.25:N.z>.5?1.:.72)+vec3(.07)*smoothstep(.42,.5,g)*smoothstep(.58,.5,g);if(N.y>.5)k+=vec3(.12)*smoothstep(.07,.02,min(e.x,e.y));if(day>.5)k=vec3(.80,.84,.81)*(N.y>.5?1.08:N.z>.5?.95:.84);}' +
+    'else if(N.y>.5){vec2 e=.5*o.xz-abs(q.xz);float rim=smoothstep(.07,.02,min(e.x,e.y));k=vec3(.115,.185,.19)+vec3(.10,.17,.155)*rim;if(bad)k=mix(k,amb,.35+.5*rim);if(day>.5){k=(ngt>.5?vec3(.173,.227,.192):vec3(.663,.827,.725))+vec3(.04)*rim;if(bad)k=ngt>.5?(st>1.5?vec3(.816,.341,.294):vec3(.902,.714,.282)):(st>1.5?vec3(.878,.471,.427):vec3(.925,.753,.40));}}' +
+    'else{float side=N.x>.5?.0:N.x<-.5?.45:N.z>.5?1.:.2;k=mix(vec3(.055,.10,.11),vec3(.10,.165,.17),side);' +
+    'k+=vec3(.10,.24,.20)*exp(-q.y*2.4);' +
+    'float W=abs(N.x)>.5?o.z:o.x;float u=(abs(N.x)>.5?q.z:q.x)/W+.5;float nx=max(2.,floor(W*4.5));vec2 g=vec2(u*nx,q.y*3.8);vec2 f=fract(g),i=floor(g);' +
     'vec2 fw=fwidth(g);float aa=max(fw.x,fw.y);' +
     'float win=smoothstep(.2-aa,.2+aa,f.x)*smoothstep(.8+aa,.8-aa,f.x)*smoothstep(.26-aa,.26+aa,f.y)*smoothstep(.74+aa,.74-aa,f.y);' +
     'win=mix(win,.29,smoothstep(.45,1.1,aa));' +
@@ -290,8 +284,18 @@ window.openSICity = function (box, stage) {
     'on=mix(on,bad?.07:.64,smoothstep(.5,1.3,aa));' +
     'vec3 warm=h(i.yx+B.z*7.)>.62?vec3(1.,.83,.55):vec3(.84,.89,1.);if(bad)warm=amb;' +
     'k+=warm*win*on*tw*(.75+.75*h(i+3.7))*smoothstep(.35,1.1,t-far*.8);' +
-    'if(bad)k+=amb*.16*exp(-q.y*1.4);if(B.w>.5)k+=vec3(.13);}' +
-    'float al=dim*(1.-smoothstep(.72,1.25,far)*.55);c=vec4(k*al,al);}';
+    'if(bad)k+=amb*.16*exp(-q.y*1.4);if(B.w>.5)k+=vec3(.10,.16,.14);' +
+    /* Two flat tones per building, a lit face and a shaded one, a little
+       darker at the foot, with a calm grid of set-in windows. Some are lit:
+       pale by day and by night. Down is red, problems amber. */
+    'if(day>.5){vec3 L=ngt>.5?vec3(.078,.227,.161):vec3(.18,.478,.333);vec3 S=ngt>.5?vec3(.055,.165,.118):vec3(.114,.341,.239);' +
+    'if(bad){L=ngt>.5?(st>1.5?vec3(.722,.267,.231):vec3(.788,.541,.18)):(st>1.5?vec3(.816,.341,.294):vec3(.878,.643,.227));' +
+    'S=ngt>.5?(st>1.5?vec3(.557,.165,.141):vec3(.604,.40,.094)):(st>1.5?vec3(.651,.231,.20):vec3(.725,.49,.11));}' +
+    'k=mix(S,L,side)*(.9+.1*smoothstep(0.,.5,q.y));if(B.w>.5)k+=vec3(.04);' +
+    'float on2=win*smoothstep(.35,1.1,t-far*.8);float lt=step(ngt>.5?.62:.72,id);' +
+    'k=mix(k,k*(ngt>.5?.55:.72),win);' +
+    'k=mix(k,ngt>.5?(bad?vec3(1.,.62,.5):vec3(.80,.93,.85)):(bad?vec3(1.,.86,.8):vec3(.90,.97,.93)),on2*lt*(ngt>.5?.9:.75));}}' +
+    'float al=dim*(1.-(bad||B.w>.5?.15:.72)*smoothstep(-.1,.95,back));c=vec4(k*al,al);}';
   /* Light in the air: a pool on the ground and a beam over each problem. */
   var AIRV = '#version 300 es\nprecision highp float;layout(location=0) in vec2 p;layout(location=1) in vec4 a;layout(location=2) in vec4 b;' +
     'uniform mat4 m;uniform vec3 rt;out vec2 u;out vec3 col;flat out float kind;void main(){u=p;col=b.rgb;kind=a.w;vec3 w;' +
@@ -312,13 +316,10 @@ window.openSICity = function (box, stage) {
     'void main(){vec2 k=abs(q)-.28;float d=length(max(k,0.))+min(max(k.x,k.y),0.)-.22;float w=fwidth(d);' +
     'float on=smoothstep(0.,.5,t-.9-B.x*.09);vec2 u=clamp(vec2(q.x,-q.y)+.5,.012,.988);' +
     'vec3 logo=texture(s,vec2((mod(B.x,5.)+u.x)/5.,(floor(B.x/5.)+u.y)/2.)).rgb;' +
-    'float in1=smoothstep(w,-w,d),ring=smoothstep(w,-w,d-.075);vec3 glow=B.rgb*0.;glow=B.yzw*exp(-max(d,0.)*7.)*(B.y-B.w>.2?.5:.24)*smoothstep(.6,.25,d)*(1.-ring);' +
-    /* by day a white frame with a soft shadow; the colour of a problem fills it */
-    'if(day>.5){float sh=exp(-max(d-.06,0.)*8.)*.20*smoothstep(.6,.2,d);if(B.y<0.)on*=B.z;vec3 fr=B.y<0.||B.z>.9||B.y<.5?vec3(1.):B.yzw*vec3(.94,.80,.62);' +
-    'float hair=smoothstep(.075-3.*w,.075-w,d)*ring*.14;vec3 k=mix(fr-hair,logo,in1);c=vec4(k*ring*on,(ring+sh*(1.-ring))*on);return;}' +
+    'float sat=max(B.y,max(B.z,B.w))-min(B.y,min(B.z,B.w));float in1=smoothstep(w,-w,d),ring=smoothstep(w,-w,d-(sat>.4?.13:.06));' +
     /* the sponsor's: no ring, so no state, only light */
-    'if(B.y<0.){on*=B.z;c=vec4((logo*in1+vec3(.62,.70,.72)*exp(-max(d,0.)*9.)*.55*smoothstep(.6,.2,d)*(1.-in1))*on,in1*on);return;}' +
-    'vec3 k3=mix(B.yzw,logo,in1);c=vec4((k3*ring+glow)*on,ring*on);}';
+    'if(B.y<0.){c=vec4((logo*in1+vec3(.62,.70,.72)*exp(-max(d,0.)*9.)*.55*smoothstep(.6,.2,d)*(1.-in1))*on,in1*on);return;}' +
+    'vec3 k3=mix(B.yzw,logo,in1);c=vec4(k3*ring*on,ring*on);}';
 
   function prog(v, f) {
     var p = gl.createProgram();
@@ -511,8 +512,8 @@ window.openSICity = function (box, stage) {
   var tested = null;
   function fill() {
     var a = [], l = [], g = [];
-    city.slabs.forEach(function (s) { a.push(s.x, s.z, s.w, s.e, 0.05, 9, 0, 0); l.push(s.x, s.z, 0, 3, 0.15, 0.16, 0.19, Math.max(s.w, s.e) * 0.95); });
-    l.push(0, 0, 2.2, 4, 0.12, 0.13, 0.155, city.r * 1.25);
+    /* No ground: the buildings stand on the page itself. The blocks' outlines
+       (city.slabs) still frame the camera. */
     city.all.forEach(function (s) {
       function legs() { [-0.26, 0.26].forEach(function (k) { a.push(s.x + Math.cos(ANGLE) * k * s.sign, s.z - Math.sin(ANGLE) * k * s.sign, 0.06, 0.06, s.h + s.gap + 0.1, 7.9, 0, 0); }); }
       if (s.sponsor) {
@@ -523,17 +524,14 @@ window.openSICity = function (box, stage) {
         return;
       }
       a.push(s.x, s.z, s.w, s.e, s.h, s.st, s.k, s === over || s.mine ? 1 : 0);
+      /* one faint beam over a service the page names, or your own app */
+      var c = RGB[s.st] || (s.mine && s.st === 0 ? [0.42, 0.75, 0.6] : 0);
+      if (c) if (s.lit || s.mine) l.push(s.x, s.z, top(s), 1, c[0], c[1], c[2], s.mine ? 14 : 7.5);
       if (s.sign && s.here) {
-        var o = RGB[s.st] || (s.st ? [0.45, 0.52, 0.51] : [0.93, 0.95, 0.97]), y = s.h + s.gap + s.sign / 2;
+        var o = RGB[s.st] || (s.st ? [0.55, 0.58, 0.56] : [0.62, 0.75, 0.66]), y = s.h + s.gap + s.sign / 2;
         legs();
         g.push(s.x, y, s.z, s.sign, s.seat, o[0], o[1], o[2]);
       } else if (s.h > 2.4 && s.st !== 5) { a.push(s.x, s.z, s.w * 0.62, s.e * 0.62, s.h + 0.42 + s.k * 0.5, s.st, s.k + 0.31, s === over ? 1 : 0); if (!sheet && s.k > 0.35) a.push(s.x, s.z, 0.05, 0.05, s.h + 1.5 + s.k, s.st === 0 ? 7.9 : s.st, 0, 0); }
-      var c = RGB[s.st] || (s.mine && s.st === 0 ? [0.42, 0.95, 0.74] : 0);
-      if (c) {
-        l.push(s.x, s.z, 0, 0, c[0], c[1], c[2], s.mine ? 6 : 3.4);
-        if (s.lit || s.mine) l.push(s.x, s.z, top(s), 1, c[0], c[1], c[2], s.mine ? 14 : 7.5);
-        l.push(s.x, s.z, s.h + 0.1, 2, c[0], c[1], c[2], 1.3);
-      }
     });
     if (flat) return;
     nBox = a.length / 8; nAir = l.length / 8; nSign = g.length / 8;
@@ -545,20 +543,20 @@ window.openSICity = function (box, stage) {
   /* ---------- the camera ---------- */
 
   var W = 1, H = 1, M = new Float32Array(16), right = [1, 0, 0], upward = [0, 1, 0], eye = [0, 0, 0], px = 0, py = 0, tx = 0, ty = 0, edge = 0, side = 0, rim = 0, slim = false;
-  var FOV = 0.42, far = [1, 0, 0];
+  var FOV = 0.52, far = [1, 0, 0], foot = 1, seen0 = 1;
   /* On a wide screen the words end at `edge` and the page ends `side` before the
      frame does. The city stands in the middle between them, a little wider than
      that, and fades out over 72 pixels beside the words and over its rim, where
      no sign stands. On a narrow one it is the whole picture (slim), and fit()
      has found the distance where all of it is in view. */
   function aim(t) {
-    var big = !slim, a = 0.62 + (big ? 0.13 : 0.07) * Math.sin(t * 0.09) + px * 0.10, e = (big ? 0.42 : 0.5) + py * 0.04;
+    var big = !slim, a = 0.62 + (big ? 0.13 : 0.07) * Math.sin(t * 0.09) + px * 0.10, e = 0.42 + py * 0.04;
     view(a, e);
   }
   function view(a, e) {
     if (slim) { look(a, e, far[0], far[1], far[2]); return; }
     var room = W - edge;
-    look(a, e, city.r * H / (2 * Math.tan(FOV / 2) * wide(room)), (edge + (room - rim) / 2) / W * 2 - 1, -0.17);
+    look(a, e, city.r * H / (2 * Math.tan(FOV / 2) * wide(room)), (edge + (room - rim) / 2) / W * 2 - 1, -0.08);
   }
   function look(a, e, D, ox, oy) {
     eye = [Math.sin(a) * Math.cos(e) * D, Math.sin(e) * D, Math.cos(a) * Math.cos(e) * D];
@@ -578,16 +576,16 @@ window.openSICity = function (box, stage) {
     if (!slim || !city.all.length) return;
     var D = city.r * 6, b;
     for (var i = 0; i < 6; i++) {
-      look(0.62, 0.5, D, 0, 0); b = [1e9, 1e9, -1e9, -1e9];
+      look(0.62, 0.42, D, 0, 0); b = [1e9, 1e9, -1e9, -1e9];
       city.all.concat(city.slabs).forEach(function (s) {
         [-0.5, 0.5].forEach(function (x) { [-0.5, 0.5].forEach(function (z) {
           var p = at(s.x + x * (s.sign || s.w), s.h ? s.sign ? top(s) : s.h + (s.h > 2.4 ? 0.8 : 0) : 0, s.z + z * (s.sign || s.e));
           b = [Math.min(b[0], p[0]), Math.min(b[1], p[1]), Math.max(b[2], p[0]), Math.max(b[3], p[1])];
         }); });
       });
-      if (i < 5) D *= Math.max((b[2] - b[0]) / (W - 20), (b[3] - b[1]) / (H - 36));
+      if (i < 5) D *= Math.max((b[2] - b[0]) / (W - 24), (b[3] - b[1]) / (foot - 36));
     }
-    far = [D, 1 - (b[0] + b[2]) / W, (b[1] + b[3]) / H - 1];
+    far = [D, 1 - (b[0] + b[2]) / W, (b[1] + b[3] - foot) / H];
   }
   /* What the eye can come to see: the middle, and the four ends of what the
      camera's swing and a pointer do to it. Each is a matrix for at(). */
@@ -742,21 +740,17 @@ window.openSICity = function (box, stage) {
     gl.viewport(0, 0, cv.width, cv.height);
     gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
     gl.enable(gl.DEPTH_TEST); gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
-    gl.useProgram(boxes.p); gl.uniformMatrix4fv(boxes.u.m, false, M); gl.uniform1f(boxes.u.t, t); gl.uniform1f(boxes.u.r, city.r); gl.uniform1f(boxes.u.day, day);
+    gl.useProgram(boxes.p); gl.uniformMatrix4fv(boxes.u.m, false, M); gl.uniform1f(boxes.u.t, t); gl.uniform1f(boxes.u.r, city.r); gl.uniform1f(boxes.u.day, 1); gl.uniform1f(boxes.u.ngt, day ? 0 : 1); var el = Math.hypot(eye[0], eye[2]) || 1; gl.uniform2f(boxes.u.ev, eye[0] / el, eye[2] / el);
     gl.bindVertexArray(vBox);
-    /* first upside down and faint: the wet ground */
-    gl.uniform1f(boxes.u.up, -1); gl.uniform1f(boxes.u.dim, day ? 0.05 : 0.2); gl.drawArraysInstanced(gl.TRIANGLES, 0, 30, nBox);
-    gl.clear(gl.DEPTH_BUFFER_BIT);
     gl.uniform1f(boxes.u.up, 1); gl.uniform1f(boxes.u.dim, 1); gl.drawArraysInstanced(gl.TRIANGLES, 0, 30, nBox);
     if (nAir) {
       gl.useProgram(air.p); gl.uniformMatrix4fv(air.u.m, false, M); gl.uniform3fv(air.u.rt, right);
-      gl.uniform1f(air.u.pulse, Math.min(1, Math.max(0, t - 0.7) * 1.4) * (0.82 + 0.18 * Math.sin(t * 2.1)));
-      gl.uniform1f(air.u.day, day);
-      gl.depthMask(false); gl.blendFunc(gl.ONE, day ? gl.ONE_MINUS_SRC_ALPHA : gl.ONE); gl.bindVertexArray(vAir);
+      gl.uniform1f(air.u.pulse, Math.min(1, Math.max(0, t - 0.7) * 1.4) * 0.3);
+      gl.depthMask(false); gl.blendFunc(gl.ONE, gl.ONE); gl.bindVertexArray(vAir);
       gl.drawArraysInstanced(gl.TRIANGLES, 0, 6, nAir); gl.depthMask(true);
     }
     if (nSign) {
-      gl.useProgram(sign.p); gl.uniformMatrix4fv(sign.u.m, false, M); gl.uniform3fv(sign.u.rt, right); gl.uniform3fv(sign.u.up, upward); gl.uniform1f(sign.u.t, t); gl.uniform1f(sign.u.day, day);
+      gl.useProgram(sign.p); gl.uniformMatrix4fv(sign.u.m, false, M); gl.uniform3fv(sign.u.rt, right); gl.uniform3fv(sign.u.up, upward); gl.uniform1f(sign.u.t, t); gl.uniform1f(sign.u.day, 1);
       gl.depthMask(false); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); gl.bindVertexArray(vSign);
       gl.drawArraysInstanced(gl.TRIANGLES, 0, 6, nSign); gl.depthMask(true);
     }
@@ -768,11 +762,9 @@ window.openSICity = function (box, stage) {
 
   /* The same city without a graphics card: each building's three sides, the
      far ones first, in the colours the shaders have. */
-  var AMB = { 1: '250,179,64', 2: '250,128,61', 3: '255,92,82' }, INK = [
-    { east: '#131518', south: '#212429', top: '#2e3237', warm: '#ffd993', cool: '#d3dcf0', slab: '#17191c', rim: 'rgba(255,255,255,.14)', off: ['#26292d', '#373b40', '#484d53'], paid: ['#15171a', '#22252a', '#393e44'], hair: 'rgba(255,255,255,.4)', post: 'rgba(150,156,164,.6)', on: '#f7f8f8', mine: '255,255,255' },
-    { east: '#d7dadd', south: '#eceeef', top: '#fbfcfc', warm: '#aab2b8', cool: '#c3cacf', slab: '#f2f4f5', rim: 'rgba(20,23,26,.12)', off: ['#c9cdd1', '#dcdfe2', '#e9ebed'], paid: ['#4a4f55', '#60666d', '#7b828a'], hair: 'rgba(20,23,26,.4)', post: 'rgba(120,126,132,.7)', on: '#14171a', mine: '20,23,26' }];
+  var AMB = { 1: '237,168,51', 2: '219,51,46', 3: '219,51,46' };
   function paint() {
-    var g = flat, k = cv.width / W, ink = INK[day];
+    var g = flat, k = cv.width / W;
     g.setTransform(k, 0, 0, k, 0, 0); g.clearRect(0, 0, W, H);
     function side(p, fill, line) {
       g.beginPath(); p.forEach(function (q, i) { g[i ? 'lineTo' : 'moveTo'](q[0], q[1]); }); g.closePath();
@@ -783,56 +775,55 @@ window.openSICity = function (box, stage) {
       var w = s.w * m / 2, e = s.e * m / 2, bad = AMB[s.st], c = function (x, y, z) { return at(s.x + x * w, y, s.z + z * e); };
       var top = [c(-1, y1, -1), c(1, y1, -1), c(1, y1, 1), c(-1, y1, 1)];
       var east = [c(1, y0, 1), c(1, y0, -1), c(1, y1, -1), c(1, y1, 1)], south = [c(-1, y0, 1), c(1, y0, 1), c(1, y1, 1), c(-1, y1, 1)];
-      if (s.st === 5) { g.lineWidth = 1.5; [east, south, top].forEach(function (p) { side(p, 'rgba(' + ink.mine + ',.06)', 'rgba(' + ink.mine + ',.85)'); }); return; }
-      if (s.sponsor) { side(east, ink.paid[0]); side(south, ink.paid[1], ink.hair); side(top, ink.paid[2], ink.hair); return; }
-      if (s.st === 4) { side(east, ink.off[0]); side(south, ink.off[1]); side(top, ink.off[2]); return; }
-      side(east, ink.east); side(south, ink.south); side(top, bad ? 'rgb(' + bad + ')' : ink.top);
-      [[east, s.e, 3], [south, s.w, 7]].forEach(function (f) {
-        var p = f[0], nx = Math.max(3, Math.floor(f[1] * m * 6)), ny = Math.max(1, Math.floor((y1 - y0) * 4.6)), warm = [], cool = [];
+      if (s.st === 5) { g.lineWidth = 1.5; var ed = day ? '#436b54' : '#4d6b5c'; side(east, day ? '#617f6f' : '#283c32', ed); side(south, day ? '#7aa88f' : '#324b3e', ed); side(top, day ? '#8db59f' : '#3a5648', ed); return; }
+      if (s.sponsor) { side(east, '#141f22'); side(south, '#1f2c2f', 'rgba(150,172,170,.55)'); side(top, '#36474a', 'rgba(150,172,170,.55)'); return; }
+      if (s.st === 4) { side(east, day ? '#c3cbc5' : '#2a302c'); side(south, day ? '#d3dad5' : '#323a35'); side(top, day ? '#e4e9e5' : '#3b443e'); return; }
+      var red = s.st > 1, tone = day ? (bad ? (red ? ['#a63b33', '#d0574b', '#e0786d'] : ['#b97d1c', '#e0a43a', '#ecc066']) : ['#1d573d', '#2e7a55', '#a9d3b9'])
+        : (bad ? (red ? ['#8e2a24', '#b8443b', '#d0574b'] : ['#9a6618', '#c98a2e', '#e6b648']) : ['#0e2a1e', '#143a29', '#2c3a31']);
+      side(east, tone[0]); side(south, tone[1]); side(top, tone[2]);
+      if (day || bad) { if (s === over) { g.lineWidth = 1.5; [east, south, top].forEach(function (p) { side(p, '', '#f1f8f5'); }); } return; }
+      [[south, s.w, 7]].forEach(function (f) {
+        var p = f[0], nx = Math.max(3, Math.floor(f[1] * m * 6)), ny = Math.max(1, Math.floor((y1 - y0) * 4.6)), warm = [];
         for (var i = 0; i < nx; i++) for (var j = 0; j < ny; j++) {
           var r = hash(i * 13.7 + j * 57.3 + s.k * 911 + f[2]);
-          if (bad ? r < 0.94 : r < 0.4) continue;
+          if (r < 0.88) continue;
           var u = (i + 0.5) / nx, v = (j + 0.5) / ny, bx = p[0][0] + (p[1][0] - p[0][0]) * u, by = p[0][1] + (p[1][1] - p[0][1]) * u;
           var tx = p[3][0] + (p[2][0] - p[3][0]) * u, ty = p[3][1] + (p[2][1] - p[3][1]) * u;
-          (r > 0.78 ? warm : cool).push([bx + (tx - bx) * v, by + (ty - by) * v]);
+          warm.push([bx + (tx - bx) * v, by + (ty - by) * v]);
         }
         var ww = Math.max(0.8, Math.abs(p[1][0] - p[0][0]) / nx * 0.55), hh = Math.max(0.9, Math.abs(p[3][1] - p[0][1]) / ny * 0.5);
-        g.fillStyle = bad ? 'rgb(' + bad + ')' : ink.warm; warm.forEach(function (q) { g.fillRect(q[0] - ww / 2, q[1] - hh / 2, ww, hh); });
-        g.fillStyle = bad ? 'rgb(' + bad + ')' : ink.cool; cool.forEach(function (q) { g.fillRect(q[0] - ww / 2, q[1] - hh / 2, ww, hh); });
+        g.fillStyle = 'rgba(214,238,223,.55)'; warm.forEach(function (q) { g.fillRect(q[0] - ww / 2, q[1] - hh / 2, ww, hh); });
       });
-      if (s === over) { g.lineWidth = 1.5; [east, south, top].forEach(function (p) { side(p, '', ink.on); }); }
+      if (s === over) { g.lineWidth = 1.5; [east, south, top].forEach(function (p) { side(p, '', '#f1f8f5'); }); }
     }
     /* The sponsor's, with soft light round it. */
     function hoard(s) {
       var q = spread(s), w = q[2];
-      g.fillStyle = ink.post; g.fillRect(q[0] + w * 0.22, q[1] + w, 2, w * 0.24); g.fillRect(q[0] + w * 0.75, q[1] + w, 2, w * 0.24);
+      g.fillStyle = day ? 'rgba(67,107,84,.6)' : 'rgba(158,191,168,.5)'; g.fillRect(q[0] + w * 0.22, q[1] + w, 2, w * 0.24); g.fillRect(q[0] + w * 0.75, q[1] + w, 2, w * 0.24);
       g.save(); g.shadowColor = day ? 'rgba(20,23,26,.25)' : 'rgba(215,220,228,.55)'; g.shadowBlur = w * 0.35; g.fillStyle = '#fff'; g.beginPath(); g.roundRect(q[0], q[1], w, w, w * 0.22); g.fill(); g.restore();
       g.save(); g.beginPath(); g.roundRect(q[0], q[1], w, w, w * 0.22); g.clip(); logo(s, q); g.restore();
     }
-    function lamp(s) {
-      var q = spread(s), w = q[2], c = AMB[s.st] || (s.st ? '130,137,144' : day ? '255,255,255' : '236,240,245'), d = w * 0.075;
-      g.fillStyle = ink.post; g.fillRect(q[0] + w * 0.22, q[1] + w, 2, w * 0.24); g.fillRect(q[0] + w * 0.75, q[1] + w, 2, w * 0.24);
-      g.save(); g.shadowColor = day && !AMB[s.st] ? 'rgba(20,23,26,.22)' : 'rgba(' + c + (AMB[s.st] ? ',.6)' : ',.28)'); g.shadowBlur = w * 0.4; g.fillStyle = 'rgb(' + c + ')'; g.beginPath(); g.roundRect(q[0] - d, q[1] - d, w + 2 * d, w + 2 * d, w * 0.28); g.fill(); g.restore();
+    function board(s) {
+      var q = spread(s), w = q[2], c = AMB[s.st] || (s.st ? '140,148,143' : '158,191,168'), d = w * (AMB[s.st] ? 0.13 : 0.06);
+      g.fillStyle = 'rgba(' + c + ',.5)'; g.fillRect(q[0] + w * 0.22, q[1] + w, 2, w * 0.24); g.fillRect(q[0] + w * 0.75, q[1] + w, 2, w * 0.24);
+      g.save(); g.fillStyle = 'rgb(' + c + ')'; g.beginPath(); g.roundRect(q[0] - d, q[1] - d, w + 2 * d, w + 2 * d, w * 0.28); g.fill(); g.restore();
       g.save(); g.beginPath(); g.roundRect(q[0], q[1], w, w, w * 0.22); g.clip(); logo(s, q); g.restore();
     }
     function logo(s, q) { g.drawImage(sheet, s.seat % 5 * CELL, Math.floor(s.seat / 5) * CELL, CELL, CELL, q[0], q[1], q[2], q[2]); }
     g.lineWidth = 1;
-    city.slabs.forEach(function (s) { side([[-1, -1], [1, -1], [1, 1], [-1, 1]].map(function (c) { return at(s.x + c[0] * s.w / 2, 0, s.z + c[1] * s.e / 2); }), ink.slab, ink.rim); });
     city.all.slice().sort(function (a, b) { return at(b.x, 0, b.z)[2] - at(a.x, 0, a.z)[2]; }).forEach(function (s) {
       body(s, 0, s.h, 1);
       if (!(s.sign && s.here) && !s.sponsor && s.h > 2.4 && s.st !== 5) body(s, s.h, s.h + 0.42 + s.k * 0.5, 0.62);
     });
-    g.globalCompositeOperation = day ? 'source-over' : 'lighter';
+    /* the faint beam over a named service, as the shaders draw it */
     city.all.forEach(function (s) {
-      var c = AMB[s.st] || (s.mine && s.st === 0 ? '107,242,189' : 0);
+      var c = AMB[s.st] || (s.mine && s.st === 0 ? '107,191,153' : 0);
       if (!c) return;
-      var p = at(s.x, top(s), s.z), q = at(s.x, top(s) + 6, s.z), b = at(s.x, 0, s.z), w = Math.max(5, (p[1] - q[1]) * 0.09), l;
-      if (s.lit || s.mine) { l = g.createLinearGradient(0, p[1], 0, q[1]); l.addColorStop(0, 'rgba(' + c + ',.75)'); l.addColorStop(1, 'rgba(' + c + ',0)'); g.fillStyle = l; g.fillRect(p[0] - w / 2, q[1], w, p[1] - q[1]); }
-      l = g.createRadialGradient(b[0], b[1], 0, b[0], b[1], w * 5); l.addColorStop(0, 'rgba(' + c + ',.4)'); l.addColorStop(1, 'rgba(' + c + ',0)'); g.fillStyle = l; g.fillRect(b[0] - w * 5, b[1] - w * 5, w * 10, w * 10);
+      var p = at(s.x, top(s), s.z), q = at(s.x, top(s) + 6, s.z), w = Math.max(5, (p[1] - q[1]) * 0.09), l;
+      if (s.lit || s.mine) { l = g.createLinearGradient(0, p[1], 0, q[1]); l.addColorStop(0, 'rgba(' + c + ',.35)'); l.addColorStop(1, 'rgba(' + c + ',0)'); g.fillStyle = l; g.fillRect(p[0] - w / 2, q[1], w, p[1] - q[1]); }
     });
-    g.globalCompositeOperation = 'source-over';
-    /* The signs last: nothing stands before one, and no light of another falls on it. */
-    city.signs.concat(city.paid).forEach(function (s) { if (s.here) (s.sponsor ? hoard : lamp)(s); });
+    /* The signs last: nothing stands before one. */
+    city.signs.concat(city.paid).forEach(function (s) { if (s.here) (s.sponsor ? hoard : board)(s); });
     box.setAttribute('data-on', '');
     label();
     if (over) point();
@@ -848,7 +839,7 @@ window.openSICity = function (box, stage) {
      it had if that is still free, and last on the tower under its own sign.
      With no free place it is left out: the
      words beside the picture have it. */
-  var SPOTS = [[12, -44, 0], [-12, -44, 1], [0, -64, 0.5], [18, -12, 0], [-18, -12, 1], [12, 14, 0], [-12, 14, 1], [12, -80, 0], [-12, -80, 1]];
+  var SPOTS = [[0, -36, 0.5], [12, -44, 0], [-12, -44, 1], [0, -64, 0.5], [18, -12, 0], [-18, -12, 1], [12, 14, 0], [-12, 14, 1], [12, -80, 0], [-12, -80, 1]];
   function label() {
     var used = sheet ? city.signs.map(function (s) { var q = spread(s); return [q[0], q[1], q[2], q[2]]; }) : [], lo = slim ? 6 : edge + 12;
     /* A sponsor's sign and its word take a place too. */
@@ -861,12 +852,15 @@ window.openSICity = function (box, stage) {
     });
     city.all.filter(function (s) { return s.tag; }).sort(function (a, b) { return !!a.mine - !!b.mine || !!a.sign - !!b.sign || b.st - a.st || b.up - a.up; }).forEach(function (s) {
       var p = at(s.x, top(s) + (s.sign ? 0 : 0.5), s.z), w = s.tag.offsetWidth, h = s.tag.offsetHeight, got = null;
-      [s.spot || 0].concat(SPOTS.map(function (o, i) { return i; }), s.sign ? SPOTS.length : []).some(function (i) {
-        var o = SPOTS[i] || [0, spread(s)[2] * 1.12 + 6, 0.5], x = Math.max(lo, Math.min(W - w - (side || 6), p[0] + o[0] - w * o[2])), y = Math.max(4, p[1] + o[1]);
-        if (y + h > H - 4) return false;
-        if (used.some(function (u) { return x < u[0] + u[2] + 6 && u[0] < x + w + 6 && y < u[1] + u[3] + 5 && u[1] < y + h + 5; })) return false;
-        s.spot = i; got = [x, y, w, h];
-        return true;
+      /* Above the phone's bar where there is a place, else anywhere in the frame. */
+      [seen0, H].some(function (end) {
+        return [s.spot || 0].concat(SPOTS.map(function (o, i) { return i; }), s.sign ? SPOTS.length : []).some(function (i) {
+          var o = SPOTS[i] || [0, spread(s)[2] * 1.12 + 6, 0.5], x = Math.max(lo, Math.min(W - w - (side || 6), p[0] + o[0] - w * o[2])), y = Math.max(4, p[1] + o[1]);
+          if (y + h > end - 4) return false;
+          if (used.some(function (u) { return x < u[0] + u[2] + 6 && u[0] < x + w + 6 && y < u[1] + u[3] + 5 && u[1] < y + h + 5; })) return false;
+          s.spot = i; got = [x, y, w, h];
+          return true;
+        });
       });
       s.tag.style.visibility = got ? '' : 'hidden';
       if (!got) return;
@@ -911,6 +905,14 @@ window.openSICity = function (box, stage) {
     rim = side && Math.max(72, side); /* as --rim in look.css */
     /* A narrow frame, or one under the words and not beside them. */
     slim = W < 900 || !!above;
+    /* On a phone the bar at the foot of the screen (its height, and the
+       safe area under it) covers the end of the frame on the first screen.
+       The city is fitted into what is left of the frame above it, unless that
+       is so little that it would be a strip: then into most of the frame. */
+    var bar = !stage && slim && document.querySelector('.bar'), b = bar && getComputedStyle(bar).position === 'fixed' && bar.getBoundingClientRect();
+    seen0 = b && b.height ? Math.min(H, b.top - (r.top + (window.scrollY || 0))) : H;
+    foot = seen0 >= H || seen0 < H * 0.4 ? H : Math.max(seen0 - 8, Math.min(H, Math.max(240, H * 0.62)));
+    if (seen0 < 40) seen0 = H;
     if (!stage && suit()) read();
     fit(); clear(); fill();
     cv.width = Math.round(W * k); cv.height = Math.round(H * k); wake();
@@ -1010,10 +1012,11 @@ window.openSICity = function (box, stage) {
   cv.addEventListener('webglcontextlost', function (e) { e.preventDefault(); box.setAttribute('data-off', ''); seen = false; });
   document.addEventListener('opensi:mine', mine);
   document.addEventListener('visibilitychange', function () { from = 0; if (!document.hidden) wake(); });
+  /* A change of theme changes the light: the device's, or the one picked. */
+  function relight() { if (sky()) { if (stage) return; if (id) cancelAnimationFrame(id); id = 0; wake(); } }
+  matchMedia('(prefers-color-scheme: dark)').addEventListener('change', relight);
+  new MutationObserver(relight).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
   document.addEventListener('htmx:afterSwap', function () { read(); wake(); });
-  function theme() { var is = light(); if (is !== day) { day = is; fill(); wake(); } }
-  dark.addEventListener('change', theme);
-  new MutationObserver(theme).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
   /* A service named in the line of now lights its building. */
   document.addEventListener('pointerover', function (e) {
     var a = e.target.closest && e.target.closest('.now [data-service]');

@@ -25,20 +25,20 @@
 </section>
 </div>
 {{else}}
-<div class="wrap stack page">
-<div class="stack lg">
+<div class="wrap stack page isd">
+<div class="stack lg isd-top">
 <div class="stack sm"><h1>{{title (printf "Is %s down right now?" $d.Name) $d.Name}}</h1>
 <p class="small">Live {{if not .Plain}}Super Intelligence {{end}}status from OpenSI Health</p></div>
 
 <div id="live" class="stack lg"{{template "live" .}}>
-<section class="stack">
+<section class="stack isd-say">
 <div class="verdict {{sk $v.Status}} answer-box">{{glyph $v.Status}}<div class="stack sm">
 <p class="answer">{{$d.Answer}}</p>
 <p>{{$d.Detail}}</p>
 {{with $d.Verdict}}{{if .Text}}<p id="verdict">{{.Text}}</p>{{end}}{{end}}
 </div></div>
 {{if or $v.Crowd.Spike $v.Sample}}<div class="line">
-{{if $v.Crowd.Spike}}<span class="pill deg">Users reporting problems</span>{{end}}
+{{if $v.Crowd.Spike}}<span class="pill deg">{{dot "degraded"}}Users reporting problems</span>{{end}}
 {{template "look-sample" $v.Sample}}
 </div>{{end}}
 {{with $v.Open}}<p><a href="/incidents/{{.ID}}"><strong>{{if .Recovering}}Incident just ending{{else}}Ongoing incident{{end}}</strong> {{openLine . $.Now}}. <u>Details →</u></a></p>{{end}}
@@ -52,17 +52,17 @@
      time. With alerts live the steps below link to them instead. */}}
 {{if not (or $d.Blind ($.Can "alerts"))}}{{template "look-service-alerts" dict "V" $v "Name" $d.Short "Source" (print "/is-" $d.Own "-down")}}{{end}}
 
-<section aria-label="Signals"><dl class="facts">
-{{if not (nodata $v.Measured)}}<div><dt>{{if measuredByUs $v}}Our measurements{{else}}API endpoint check{{end}}</dt><dd>{{$d.MeasuredHead}}<small>{{$d.MeasuredSub}}</small></dd></div>{{end}}
-{{if not (nodata $v.Official)}}<div><dt>Official status page</dt><dd>{{$d.OfficialHead}}<small>{{$d.OfficialSub}}</small></dd></div>{{end}}
-{{with $d.WebsiteHead}}<div id="website-note"><dt>Website check</dt><dd>{{.}}<small>We only load its public website. This never sets the status</small></dd></div>{{end}}
-{{if $d.CrowdOn}}<div><dt>User reports</dt><dd>{{$d.CrowdHead}}<small>{{$d.CrowdSub}}</small></dd></div>{{end}}
+<section aria-label="Signals" class="isd-sig sa-reveal" data-reveal><dl class="facts sa-rise">
+{{if not (nodata $v.Measured)}}<div><dt>{{kicon "pulse"}}{{if measuredByUs $v}}Our measurements{{else}}API endpoint check{{end}}</dt><dd>{{$d.MeasuredHead}}<small>{{$d.MeasuredSub}}</small></dd></div>{{end}}
+{{if not (nodata $v.Official)}}<div><dt>{{kicon "globe"}}Official status page</dt><dd>{{$d.OfficialHead}}<small>{{$d.OfficialSub}}</small></dd></div>{{end}}
+{{with $d.WebsiteHead}}<div id="website-note"><dt>{{kicon "ext"}}Website check</dt><dd>{{.}}<small>We only load its public website. This never sets the status</small></dd></div>{{end}}
+{{if $d.CrowdOn}}<div><dt>{{kicon "flag"}}User reports</dt><dd>{{$d.CrowdHead}}<small>{{$d.CrowdSub}}</small></dd></div>{{end}}
 </dl></section>
 </div>
 </div>
 
 {{if $d.CrowdOn}}
-<section class="stack">
+<section class="stack isd-reports sa-reveal" data-reveal>
 <div class="between">
 <div class="stack sm"><h2>Problem reports, last 24 hours</h2>
 <p class="small">Reports per hour from visitors</p></div>
@@ -90,14 +90,14 @@
 
 {{template "look-runs-on" $d.RunsOn}}
 
-<section class="stack">
+<section class="stack isd-steps sa-reveal" data-reveal>
 <h2>If {{$d.Name}} isn’t working for you</h2>
-<ol class="rows lined">
+<ol class="rows lined sa-rise">
 {{range $i, $s := $d.Steps}}<li class="step"><span class="mark s n" aria-hidden="true">{{add $i 1}}</span><p>{{$s}}</p></li>
 {{end}}
 {{if not $d.Blind}}<li class="step"><span class="mark s n" aria-hidden="true">{{add (len $d.Steps) 1}}</span>{{if $.Can "alerts"}}<p><a href="/alerts?service={{$v.Def.Slug}}">Turn on alerts</a> to hear when {{if eq $v.Status.Slug "operational"}}its status changes{{else}}it recovers{{end}}: as it happens on Slack, Discord, Google Chat or a webhook, and by email once a day on the Free plan.</p>{{else}}<p>Alerts are coming soon. <a href="/waitlist?feature=alerts&amp;service={{$v.Def.Slug}}">Join the waitlist</a> and we will send one email when they are ready.</p>{{end}}</li>{{end}}
 </ol>
-<div class="ways">
+<div class="ways isd-ways">
 <a href="/status/{{$v.Def.Slug}}">Full {{$v.Def.Name}} status and history →</a>
 {{if $d.Links.Outages}}<a href="{{$d.Links.Outages}}">{{$v.Def.Name}} outage history →</a>{{end}}
 {{if $d.Links.Errors}}<a href="{{$d.Links.Errors}}">{{$v.Def.Name}} errors explained →</a>{{end}}

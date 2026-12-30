@@ -1,13 +1,18 @@
 {{define "content"}}
 {{$d := .D}}
-<div class="wrap text stack lg">
-<section class="stack sm">
+<div class="wrap text stack lg pg find-page">
+<section class="pg-hero center">
 <h1>Report a problem</h1>
-<p class="lead">One click adds an anonymous report to that service’s count. We keep the number, never who sent it.</p>
+<p class="lead">One click adds an anonymous report to that service’s count.</p>
+<ol class="pg-chain" data-reveal aria-label="What a report does">
+<li>{{kicon "search"}}<b>Find it</b></li>
+<li>{{kicon "flag"}}<b>Report</b><span>one click</span></li>
+<li>{{kicon "shield"}}<b>Counted</b><span>never who sent it</span></li>
+</ol>
 </section>
 <form method="get" action="/report" role="search" class="find big">
 <label for="report-q" class="sr">Find a service to report</label>
-<div class="combo">{{icon "search"}}
+<div class="combo">{{kicon "search"}}
 <input id="report-q" name="q" type="search" maxlength="80" list="report-list" autocomplete="off" placeholder="Find a service" value="{{$d.Query}}" data-find>
 <datalist id="report-list">{{range $d.All}}<option value="{{.Def.Name}}"></option>{{end}}</datalist></div>
 <button type="submit" class="btn big">Find</button>

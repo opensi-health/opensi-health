@@ -1521,7 +1521,7 @@ func proAnswer(p *Page, plans []Plan) string {
 // themselves: the part about it shows from the day AGENT_SIGNUP is set.
 const (
 	legalUpdated   = "26 December 2026"
-	privacyUpdated = "31 December 2026"
+	privacyUpdated = "30 December 2026"
 	agentsUpdated  = "27 December 2026"
 	// appointmentsPrivacy is when it first told of appointment alerts, which it
 	// does only where they are on.

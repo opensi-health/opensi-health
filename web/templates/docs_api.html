@@ -1,10 +1,17 @@
 {{define "content"}}
 {{$f := .D.F}}
-<div class="wrap stack lg">
-<div class="stack sm">
+<div class="wrap stack lg pg api-page">
+<section class="pg-hero">
+<div class="stack">
 <h1>Data API</h1>
-<p class="lead">Start with two things that need no key: <code>GET /status</code> and an MCP server for coding agents. The rest is below, with what needs an API key apart.</p>
+<p class="lead">Two things need no key: <code>GET /status</code> and an MCP server for coding agents.</p>
 </div>
+<ul class="api-start" data-reveal>
+<li><a href="#status"><span class="api-k">{{kicon "globe"}}No key</span><b>GET /status</b><span>Every service, one call</span></a></li>
+<li><a href="#mcp"><span class="api-k">{{kicon "layers"}}No key</span><b>MCP server</b><span>For coding agents</span></a></li>
+<li><a href="#pro"><span class="api-k">{{kicon "key"}}API key</span><b>Pro endpoints</b><span>History, metrics, drift</span></a></li>
+</ul>
+</section>
 <div class="dir">
 <nav class="side" aria-label="On this page"><a href="#status">Status</a><a href="#mcp">MCP server</a><a href="#endpoints">Endpoints with no key</a><a href="#pro">Pro endpoints</a><a href="#uptime">Uptime figures</a><a href="#quotas">Quotas</a><a href="#badges">Badges and widgets</a><a href="#webhooks">Webhook alerts</a></nav>
 <div class="stack">

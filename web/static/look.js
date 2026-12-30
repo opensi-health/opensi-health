@@ -3,6 +3,31 @@
   var root = document.documentElement;
   var each = function (q, f) { Array.prototype.forEach.call(document.querySelectorAll(q), f); };
 
+  /* A part drawn to move plays once, as it comes into view; the flow's dots
+     move only while the flow is on screen. Only a part marked as waiting is
+     held at its start, so a part the live refresh swaps in is simply there. */
+  if ('IntersectionObserver' in window && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    var seen = new IntersectionObserver(function (es) {
+      es.forEach(function (e) {
+        if (e.isIntersecting && e.target.hasAttribute('data-wait')) {
+          e.target.removeAttribute('data-wait');
+          e.target.setAttribute('data-seen', '');
+        }
+        e.target.toggleAttribute('data-in-view', e.isIntersecting);
+      });
+    }, { threshold: 0.25 });
+    var watch = function (fresh) {
+      each('[data-reveal]', function (p) {
+        if (p.hasAttribute('data-watched')) return;
+        p.setAttribute('data-watched', '');
+        if (fresh) p.setAttribute('data-wait', '');
+        seen.observe(p);
+      });
+    };
+    watch(true);
+    document.addEventListener('htmx:afterSwap', function () { watch(false); });
+  }
+
   /* "/" goes to the search box, the page's own before the header's. */
   document.addEventListener('keydown', function (e) {
     if (e.key !== '/' || e.ctrlKey || e.metaKey || e.altKey || /INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName)) return;
@@ -58,6 +83,19 @@
     document.dispatchEvent(new Event('themechange'));
   });
   show();
+
+  /* The last word of the home page's headline ("down") takes the one warm
+     colour. A highlight, not markup: the words stay one sentence for readers,
+     search engines and the wording checks. The live refresh redraws it. */
+  function hot() {
+    var h = document.querySelector('.first .hero-title'), n = h && h.lastChild;
+    if (!n || n.nodeType !== 3 || !window.CSS || !CSS.highlights || typeof Highlight !== 'function') return;
+    var at = n.data.trimEnd().lastIndexOf(' ') + 1, r = document.createRange();
+    r.setStart(n, at); r.setEnd(n, n.data.trimEnd().length);
+    CSS.highlights.set('hot', new Highlight(r));
+  }
+  hot();
+  document.addEventListener('htmx:afterSwap', hot);
 
   /* The 3D view follows the page's theme. */
   var view = document.querySelector('[data-o3d]'), dark = window.matchMedia('(prefers-color-scheme: dark)');

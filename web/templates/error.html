@@ -8,7 +8,7 @@
 {{if eq .D.Code 404}}
 <form class="find big" method="get" action="/tools" role="search">
 <label for="provider-search" class="sr">Find a service</label>
-<div class="combo">{{icon "search"}}
+<div class="combo">{{kicon "search"}}
 <input id="provider-search" name="q" type="search" list="provider-list" autocomplete="off" placeholder="Find a service" data-find>
 <datalist id="provider-list">{{range .S.Services}}<option value="{{.Def.Name}}"></option>{{end}}</datalist>
 {{template "provider-options" .S.Services}}

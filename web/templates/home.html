@@ -24,6 +24,7 @@
 {{end}}{{if $sp.Open}}<a class="city-ask" href="/sponsor">Your logo here?</a>
 {{end}}</section>
 
+{{with $d.Week}}{{template "home-week" dict "W" . "Now" $.Now}}{{end}}
 {{template "what-we-do" .}}
 {{template "home-services" $d}}
 </div>
@@ -46,7 +47,7 @@
 <div data-at="ask">
 <form action="/watch" method="post" class="watch-form">
 <label for="watch-url" class="sr">Your app’s address</label>
-<input id="watch-url" name="address" type="text" inputmode="url" maxlength="200" required autocomplete="url" autocapitalize="off" spellcheck="false" placeholder="yourapp.com" aria-describedby="watch-note">
+{{kicon "globe"}}<input id="watch-url" name="address" type="text" inputmode="url" maxlength="200" required autocomplete="url" autocapitalize="off" spellcheck="false" placeholder="yourapp.com" aria-describedby="watch-note">
 <button type="submit" class="btn">Watch</button>
 </form>
 <p id="watch-note" role="status"></p>
@@ -67,26 +68,26 @@
 <input id="watch-code" name="code" autocomplete="one-time-code" autocapitalize="characters" spellcheck="false" maxlength="12" required placeholder="Code from the email"><button type="submit" class="btn">Go</button></form></div>
 </section>{{end}}
 
-{{define "answer-up"}}<svg class="g" viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="8.5" fill="var(--ok)"/><path d="m6.3 10.3 2.5 2.5 5-5.3" fill="none" stroke="#14171a" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></svg>{{end}}
-{{define "answer-down"}}<svg class="g" viewBox="0 0 20 20" aria-hidden="true"><rect x="1.5" y="1.5" width="17" height="17" rx="5" fill="var(--maj)"/><path d="m7 7 6 6m0-6-6 6" fill="none" stroke="#14171a" stroke-width="1.9" stroke-linecap="round"/></svg>{{end}}
+{{define "answer-up"}}<svg class="g" viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="8.5" fill="var(--ok)"/><path d="m6.3 10.3 2.5 2.5 5-5.3" fill="none" stroke="var(--ok-on)" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></svg>{{end}}
+{{define "answer-down"}}<svg class="g" viewBox="0 0 20 20" aria-hidden="true"><rect x="1.5" y="1.5" width="17" height="17" rx="5" fill="var(--maj)"/><path d="m7 7 6 6m0-6-6 6" fill="none" stroke="var(--danger-on)" stroke-width="1.9" stroke-linecap="round"/></svg>{{end}}
 
 {{/* The AI apps, one press each. After it, one quiet line stands here. */}}
-{{define "ai-row"}}<div class="ai-row" data-ai><p>{{.Lead}}</p>{{range .Apps}}{{if .Front}}<a href="{{.Link}}" class="ai" data-app="{{.Name}}"{{if .Web}} target="_blank" rel="noopener"{{end}}>{{with logo .Name}}<img class="app-mark" src="{{.}}" width="26" height="26" alt="" decoding="async">{{end}}{{.Name}}</a>{{end}}{{end}}<a href="/ai" class="ai more-ai" data-chooser aria-label="Another AI app" data-tip="Another AI app"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h.01M12 12h.01M19 12h.01"/></svg></a></div>
+{{define "ai-row"}}<div class="ai-row" data-ai><p>{{.Lead}}</p>{{range .Apps}}{{if .Front}}<a href="{{.Link}}" class="ai" data-app="{{.Name}}"{{if .Web}} target="_blank" rel="noopener"{{end}}>{{with logo .Name}}<img class="app-mark" src="{{.}}" width="26" height="26" alt="" decoding="async">{{end}}{{.Name}}</a>{{end}}{{end}}<a href="/ai" class="ai more-ai" data-chooser aria-label="Another AI app" data-tip="Another AI app">{{kicon "more"}}</a></div>
 <p class="ai-after" data-after hidden role="status"><span data-after-text></span> <a data-go rel="noopener">Open again</a> <button type="button" data-other>Other apps</button></p>{{end}}
 
 {{/* What we do, in three points. Each picture is true: a service's status as
      read now, the app as the city draws it, and an alert in the words we send
      for an incident on the site. */}}
 {{define "what-we-do"}}{{$d := .D}}<section id="what" class="wrap what-we-do" aria-labelledby="what-title">
-<h2 id="what-title">Know when something breaks</h2>
-<ul>
-<li><div class="shot">{{with $d.Shown}}<p class="shot-line">{{template "mark" dict "D" .V.Def "Size" ""}}<span><b>{{.Name}}</b><span class="st {{sk .Status}}">{{glyph .Status}}{{.Detail}}</span></span></p>{{end}}</div>
-<h3>Is it them or you?</h3><p>See if an AI service you use has a problem.</p><a class="go" href="/down-or-me">Paste your error message →</a></li>
-{{if or .OwnApp .Track}}<li><div class="shot"><svg class="shot-app" viewBox="0 0 220 190" aria-hidden="true"><path class="ground" d="M110 188 18 146l92-42 92 42z"/><path class="glass" d="M110 172 54 146V42l56-26 56 26v104z"/><path class="edge" d="M54 42v104l56 26 56-26V42l-56-26zM54 42l56 26 56-26M110 68v104"/><path class="floor" d="m54 68 56 26 56-26M54 94l56 26 56-26M54 120l56 26 56-26"/></svg></div>
-{{if .OwnApp}}<h3>Watch your own app</h3><p>We check its address every 5 minutes.</p>{{else}}<h3>A page for your own app</h3><p>It says whether your app answers our check.</p>{{end}}{{if .Track}}<a class="go" href="/add">Give it a public page and a badge →</a>{{end}}</li>
-{{end}}{{if .Can "alerts"}}<li><div class="shot">{{with $d.Alert}}<div class="shot-alert {{sk .Status}}"><b>{{.Name}}: {{.State}}</b><p>{{.Name}} {{.Has}}.{{with .Title}} {{.}}.{{end}}</p></div>{{end}}</div>
-<h3>Alerts where you work</h3><p>{{$d.Channels}}</p><a class="go" href="/alerts">Set up alerts →</a></li>
-{{end}}</ul>
+<h2 id="what-title" class="sec-title">{{kicon "bell"}}Know when something breaks</h2>
+<ul class="story" data-reveal>
+<li><div class="demo" aria-hidden="true"><p class="demo-field">{{kicon "search"}}<span class="typed">Is {{with $d.Shown}}{{.Name}}{{else}}ChatGPT{{end}} down?</span></p>{{with $d.Shown}}<p class="demo-answer">{{template "mark" dict "D" .V.Def "Size" ""}}<span><b>{{.Name}}</b><span class="st {{sk .Status}}">{{glyph .Status}}{{.Detail}}</span></span></p>{{end}}<p class="demo-sources"><span>{{kicon "globe"}}Status page</span><span>{{kicon "pulse"}}Our checks</span><span>{{kicon "flag"}}Reports</span></p></div>
+<div class="proof-text"><h3>Is it them or you?</h3><p><a href="/down-or-me">Paste your error message →</a></p></div></li>
+{{if or .OwnApp .Track}}<li><div class="demo" aria-hidden="true"><span class="demo-tag">Example</span><p class="demo-host"><span class="host">yourapp.com</span><span class="demo-say">{{template "answer-up"}}Up</span></p><p class="demo-ticks"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i class="bad"></i><i></i><i></i><i></i><i></i></p><p class="demo-axis"><span>24 hours ago</span><span>now</span></p><p class="demo-stats"><span><b>99.7%</b> up</span><span><b>288</b> checks</span><span><b>1</b> failed</span></p></div>
+<div class="proof-text">{{if .OwnApp}}<h3>Watch your own app</h3><p>We check it every 5 minutes.</p>{{else}}<h3>A page for your own app</h3>{{end}}{{if .Track}}<p><a href="/add">Give it a public page and a badge</a></p>{{end}}</div></li>{{end}}
+{{if .Can "alerts"}}<li><div class="demo" aria-hidden="true"><span class="demo-tag">Example</span><div class="notes">{{with $d.Alert}}<div class="slot"><div class="mail"><p class="demo-from"><b>OpenSI Health</b><span>now</span></p><div class="shot-alert {{sk .Status}}"><b>{{.Name}}: {{.State}}</b><p>{{.Name}} {{.Has}}.{{with .Title}} {{.}}.{{end}}</p></div></div></div>{{end}}<div class="slot"><div class="note"><p class="demo-from"><b>OpenSI Health</b><span>now</span></p><p class="note-body">{{template "answer-down"}}yourapp.com is down</p></div></div><div class="slot"><div class="note"><p class="demo-from"><b>OpenSI Health</b><span>now</span></p><p class="note-body">{{template "answer-up"}}yourapp.com is back up</p></div></div></div></div>
+<div class="proof-text"><h3>Alerts where you work</h3><p>{{$d.Channels}}</p><p><a href="/alerts">Set up alerts →</a></p></div></li>{{end}}
+</ul>
 <div class="basis"><p>Each company’s own page shows only that company. {{$d.Basis}} <a href="/methodology">How we measure</a></p><p>We’re independent, not affiliated with any provider.</p></div>
 </section>{{end}}
 
@@ -107,11 +108,29 @@
 {{/* The services people look at most, and the way to any other one. The one
      count on the page stands here. */}}
 {{define "home-services"}}{{if .Board.Watched}}<section id="watched" class="wrap home-services" aria-labelledby="watched-title">
-<div class="home-services-head"><h2 id="watched-title">{{num .All}} AI services we watch</h2>
-<form class="find" method="get" action="/tools" role="search">{{icon "search"}}<label class="sr" for="provider-search">Find a service</label><input id="provider-search" name="q" type="search" maxlength="80" placeholder="Find a service" autocomplete="off" data-find><kbd aria-hidden="true">/</kbd></form></div>
+<div class="sec-head"><h2 id="watched-title">{{num .All}} AI services we watch</h2>
+<form class="find" method="get" action="/tools" role="search">{{kicon "search"}}<label class="sr" for="provider-search">Find a service</label><input id="provider-search" name="q" type="search" maxlength="80" placeholder="Find a service" autocomplete="off" data-find><kbd aria-hidden="true">/</kbd></form></div>
 <ul class="wall-of">
-{{range .Board.Watched}}<li><a href="/status/{{.V.Def.Slug}}" data-service="{{.V.Def.Slug}}" class="svc-tile">{{template "mark" dict "D" .V.Def "Size" "lg"}}<span class="t"><b>{{.V.Def.Name}}</b>{{if or (bad .Status) (nodata .Status)}}<small class="{{sk .Status}}">{{.Detail}}</small>{{else}}<span class="sr">{{.Detail}}</span>{{end}}</span>{{glyph .Status}}</a></li>{{end}}
+{{range .Board.Watched}}<li><a href="/status/{{.V.Def.Slug}}" data-service="{{.V.Def.Slug}}" class="svc-tile">{{template "mark" dict "D" .V.Def "Size" "lg"}}<span class="t"><b>{{.V.Def.Name}}</b><small class="st {{sk .Status}}">{{glyph .Status}}{{.Detail}}</small></span></a></li>{{end}}
 </ul>
 <a href="/tools" class="go">All services →</a>
 {{with .More}}<p class="home-more"><a href="{{.URL}}">Other big services</a>, such as {{.Names}}{{with .Bad}}: {{.}}{{end}}</p>
 {{end}}</section>{{end}}{{end}}
+
+{{/* "This week": three figures and the incidents of each of its seven days.
+     It is not set against the week before: services are added every week, so
+     the two would count different lists. */}}
+{{define "home-week"}}{{$w := .W}}<section id="week" class="wrap" aria-labelledby="week-title">
+<div class="sec-head"><h2 id="week-title" class="sec-title">{{kicon "pulse"}}This week</h2><a href="/incidents" class="go">All incidents →</a></div>
+<div class="week-in">
+<dl class="week-band">
+<div><dt>Incidents</dt><dd class="num">{{num $w.Incidents}}</dd></div>
+<div><dt>Major outages</dt><dd class="num">{{num $w.Major}}</dd></div>
+<div><dt>Services affected</dt><dd class="num">{{num $w.Hit}}</dd></div>
+</dl>
+<figure class="week-days" data-reveal>
+<ol class="bars" aria-label="Incidents by day">{{range $w.Days}}<li><b aria-hidden="true">{{.N}}</b><svg viewBox="0 0 10 100" preserveAspectRatio="none" aria-hidden="true">{{if .N}}<rect y="{{.Y}}" width="10" height="{{.Share}}"/>{{end}}</svg><span aria-hidden="true">{{.Label}}</span><span class="sr">{{.Says}}</span></li>{{end}}</ol>
+<figcaption class="sec-meta">Incidents a day, for the last 7 days up to {{clock $.Now}}. Other big services aren’t counted here.</figcaption>
+</figure>
+</div>
+</section>{{end}}

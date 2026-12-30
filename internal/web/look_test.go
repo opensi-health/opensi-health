@@ -222,3 +222,22 @@ func TestAServiceWithNoReadingShowsNone(t *testing.T) {
 		t.Errorf("%d services with no source, or a strip among them: %s", n, soon)
 	}
 }
+
+// The public pages draw the kit's icons, and a name the kit lacks draws
+// nothing rather than a broken box. The signed-in app keeps its own set.
+func TestThePublicPagesDrawTheKitsIcons(t *testing.T) {
+	for name, path := range kitIcons {
+		got := string(kitIcon(name))
+		if !strings.HasPrefix(got, `<svg class="i" viewBox="0 0 24 24" aria-hidden="true">`) || !strings.Contains(got, path) {
+			t.Errorf("kicon %q: %s", name, got)
+		}
+	}
+
+	if got := kitIcon("no-such-icon"); got != "" {
+		t.Errorf("an unknown name drew %q", got)
+	}
+
+	if kitIcons["chevron"] == icons["chevron"] {
+		t.Error("the signed-in app's chevron is the kit's: the app's own set was replaced")
+	}
+}

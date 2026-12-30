@@ -1,15 +1,23 @@
 {{define "content"}}
 {{$d := .D}}
 <div class="wrap stack page near">
-<section class="stack sm">
+<section class="inc-head">
+<div class="stack">
 <h1>Incidents we recorded</h1>
-<p class="lead">{{$d.Lead}} {{template "look-sample" .S.Sample}}</p>
-{{with $d.Unread}}<p class="small">{{.}}</p>
-{{end}}</section>
+<p class="inc-lead">{{$d.Lead}} {{template "look-sample" .S.Sample}}</p>
+{{with $d.Unread}}<details class="folded inc-gap"><summary class="go">{{kicon "alert"}}Gaps in our readings {{kicon "down"}}</summary><p class="small">{{.}}</p></details>
+{{end}}</div>
+{{/* The lead as a picture: two sources run into one list. */}}
+<figure class="inc-flow sa-reveal" data-reveal aria-hidden="true">
+<ul class="inc-src"><li>{{kicon "globe"}}Official status pages</li><li><span class="sa-live"></span>Our own checks</li></ul>
+<svg class="inc-lines" viewBox="0 0 100 100" preserveAspectRatio="none"><path d="M0 25C50 25 50 50 100 50M0 75C50 75 50 50 100 50"></path></svg>
+<p class="inc-hub">{{kicon "list"}}One list<small>newest first</small></p>
+</figure>
+</section>
 
 {{/* Folded, so that what is going on now comes first; open while it narrows the list. */}}
 {{with $d.Filter}}
-<details class="folded" id="narrow"{{if .F.Any}} open{{end}}><summary class="go">Narrow by service, category, severity or date {{icon "down"}}</summary>
+<details class="folded" id="narrow"{{if .F.Any}} open{{end}}><summary class="go">Narrow by service, category, severity or date {{kicon "down"}}</summary>
 <form id="incident-filter" method="get" action="/incidents" class="card pad filters" aria-label="Filter incidents">
 <label>Service<select name="service" class="in"><option value="">All services</option>{{range .Services}}<option value="{{.Value}}"{{if .On}} selected{{end}}>{{.Label}}</option>{{end}}</select></label>
 <label>Category<select name="category" class="in"><option value="">All categories</option>{{range .Categories}}<option value="{{.Value}}"{{if .On}} selected{{end}}>{{.Label}}</option>{{end}}</select></label>
@@ -22,11 +30,11 @@
 {{end}}
 
 <div id="live" class="stack page"{{template "live" .}}>
-<section class="stack">
+<section class="stack inc-now sa-reveal" data-reveal>
 <h2>Happening now</h2>
-<ul class="rows lined">
+<ul class="rows lined{{if not $d.Open}} inc-calm{{end}}">
 {{range $d.Open}}<li>{{template "row-inc" dict "I" .I "Name" .Name "D" .D "Now" $.Now "Service" true "Said" true "Also" .AlsoLine}}</li>
-{{else}}<li><p class="empty-line small">{{if $d.Filter.F.Any}}No open incident matches these filters.{{else}}No open incidents right now.{{end}}</p></li>{{end}}
+{{else}}<li><p class="empty-line small">{{if not $d.Filter.F.Any}}<span class="sa-live"></span>{{end}}{{if $d.Filter.F.Any}}No open incident matches these filters.{{else}}No open incidents right now.{{end}}</p></li>{{end}}
 </ul>
 </section>
 
@@ -41,16 +49,20 @@
 {{end}}
 
 {{if $d.Leads}}
-<section id="leads" class="card pad stack md">
+<section id="leads" class="night pad stack sa-reveal" data-reveal>
+<div class="between">
 <div class="stack sm">
 <h2>When we noticed first</h2>
 <p class="fine">Minutes between our detection and the provider’s own status page.</p>
+</div>
+<p class="inc-legend" aria-hidden="true"><span><i class="us"></i>Our check</span><span><i class="them"></i>Official page</span></p>
 </div>
 <div class="early">
 {{range $d.Leads}}
 <a href="/incidents/{{.ID}}">
 <span class="mins"><b>{{lead .}}</b><small>min early</small></span>
 <span><b>{{incName $.S .}} · {{lower .LevelWord}}</b><small>{{incMeta . $.Now}}</small></span>
+<span class="inc-gapbar" aria-hidden="true"><span><i style="width: {{lead .}}%"></i></span></span>
 </a>
 {{end}}
 </div>
@@ -60,11 +72,12 @@
 {{/* The past ones, under the day each began (byDay). */}}
 {{if and (not $d.Days) $d.Filter.F.Any}}<p class="small">No past incident matches these filters.</p>{{end}}
 {{if $d.Days}}
-<section class="stack lg">
-<div class="stack sm"><h2>{{$d.Since}}</h2>
-<p class="small">Times of an incident read from an official status page are when its provider says people were affected, where it states that plainly, and otherwise when it posted. Where a page gave no time, and for incidents we measured, they are our own readings. “First seen” is our first reading, where the page gave no start.</p></div>
-{{range $d.Days}}<div class="stack sm">
-<h3>{{if .Date}}<time datetime="{{.Date}}">{{.Label}}</time>{{else}}{{.Label}}{{end}}</h3>
+<section class="stack lg inc-past">
+<div class="between"><h2>{{$d.Since}}</h2>
+<details class="folded inc-how"><summary class="go">How times are read {{kicon "down"}}</summary>
+<p class="small">Times of an incident read from an official status page are when its provider says people were affected, where it states that plainly, and otherwise when it posted. Where a page gave no time, and for incidents we measured, they are our own readings. “First seen” is our first reading, where the page gave no start.</p></details></div>
+{{range $d.Days}}<div class="stack sm inc-day sa-reveal" data-reveal>
+<h3>{{if .Date}}<time datetime="{{.Date}}">{{.Label}}</time>{{else}}{{.Label}}{{end}}<span class="inc-count">{{len .Rows}}</span></h3>
 <ul class="rows lined">
 {{range .Rows}}<li>{{template "row-inc" dict "I" .I "Name" .Name "D" .D "Now" $.Now "Service" true "Said" true "Also" .AlsoLine}}</li>
 {{end}}</ul>
@@ -78,15 +91,15 @@
 {{/* Alerts are coming soon: the address is taken here. */}}
 {{if not ($.Can "alerts")}}{{template "look-alerts-bar" "/incidents"}}{{end}}
 
-<section class="line">
+<section class="line inc-follow">
 <a href="/rss/incidents.xml" class="btn2">Subscribe by RSS</a>
 {{if $.Can "alerts"}}<a href="/alerts" class="go">Get an alert next time →</a>{{end}}
 {{if $d.Report}}<a href="/report?q=" class="go">Report a problem →</a>{{end}}
 </section>
 
-<section class="two even">
-<a href="/problem-days" class="card pad stack sm"><h2 class="h3">Claude and ChatGPT problem days</h2><span class="small">Every day of 2026, with each company’s own notices.</span></a>
-<a href="/down-or-me" class="card pad stack sm"><h2 class="h3">Got an error message?</h2><span class="small">See if it’s likely down, a limit, or you.</span></a>
+<section class="two even inc-more">
+<a href="/problem-days" class="card pad stack sm"><span class="inc-cal" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></span><h2 class="h3">Claude and ChatGPT problem days</h2><span class="small">Every day of 2026, with each company’s own notices.</span></a>
+<a href="/down-or-me" class="card pad stack sm"><span class="inc-err" aria-hidden="true"><b>429</b><b>503</b><b>401</b></span><h2 class="h3">Got an error message?</h2><span class="small">See if it’s likely down, a limit, or you.</span></a>
 </section>
 </div>
 {{end}}

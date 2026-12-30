@@ -36,7 +36,7 @@
 <label for="issue-email">Your email address, for the answer <span class="small">(optional)</span></label>
 <input id="issue-email" name="email" type="email" maxlength="254" autocomplete="email" placeholder="you@company.com" class="in" value="{{$f.Email}}">
 </div>
-{{else}}<details class="folded"{{if $f.Email}} open{{end}}><summary>Want an answer? Add your email address {{icon "down"}}</summary>
+{{else}}<details class="folded"{{if $f.Email}} open{{end}}><summary>Want an answer? Add your email address {{kicon "down"}}</summary>
 <div class="stack sm">
 <label for="issue-email">Email address</label>
 <input id="issue-email" name="email" type="email" maxlength="254" autocomplete="email" placeholder="you@company.com" class="in" value="{{$f.Email}}">

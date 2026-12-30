@@ -1,8 +1,8 @@
 {{define "content"}}
 {{$d := .D}}{{$r := $d.R}}
 {{$from := $r.FromDay}}
-<div class="wrap stack xl">
-<section class="stack sm">
+<div class="wrap stack xl pg rep-page">
+<section class="stack sm rep-head">
 {{template "look-crumbs" .Crumbs}}
 <p class="small">Reliability report{{if not $r.Complete}}, so far{{end}} {{template "look-sample" $r.Sample}}</p>
 <h1 class="tie">{{$r.Label}}</h1>
@@ -10,22 +10,31 @@
 {{template "report-months" dict "Months" $d.Months "Month" $r.Month}}
 </section>
 
-{{with $r.LongestOutages}}
-<section id="longest" class="stack">
+{{/* The month at a glance: how many incidents, how many of the services
+     had one (a bar of the whole), and the longest. */}}
+{{$all := len $r.Rows}}{{$hit := 0}}{{range $r.Rows}}{{if .Incidents}}{{$hit = add $hit 1}}{{end}}{{end}}
+{{if $all}}<dl class="rep-band" data-reveal>
+<div><dt>{{kicon "alert"}}Incidents</dt><dd><span class="rep-num">{{$r.Incidents}}</span></dd></div>
+<div class="rep-share"><dt>{{kicon "grid"}}Services with an incident</dt><dd><span class="rep-num">{{$hit}}<small> of {{$all}}</small></span><svg viewBox="0 0 {{$all}} 1" preserveAspectRatio="none" aria-hidden="true"><rect class="track" x="0" y="0" width="{{$all}}" height="1"/><rect x="0" y="0" width="{{$hit}}" height="1"/></svg></dd></div>
+{{with $r.Longest}}<div><dt>{{kicon "pulse"}}Longest</dt><dd><span class="rep-num">{{human .Length}}</span><span class="small">{{.Service}}</span></dd></div>{{end}}
+</dl>{{end}}
+
+{{with $r.LongestOutages}}{{$top := (index . 0).Length}}
+<section id="longest" class="stack lg">
 <h2>The longest outages{{if not $r.Complete}} so far{{end}}</h2>
-<ol class="rows lined">
+<ol class="rows lined rep-longest" data-reveal>
 {{range .}}<li class="linkrow longest">
 <span><b>{{.Service}}</b>: {{template "report-title" .}}</span>
 <span class="small">{{if ne .Title .LevelLine}}{{.LevelLine}} · {{end}}{{.When}}</span>
-<span class="took">{{human .Length}}</span>
+<span class="took">{{human .Length}}</span><span class="rep-bar" aria-hidden="true"><i style="width: {{barWidth .Length $top}}%"></i></span>
 {{if index $d.Held .ID}}<a href="/incidents/{{.ID}}" class="more">What we recorded<span class="sr"> of {{.Service}}, {{.When}}</span></a>{{else if .Source}}<a href="{{.Source}}" rel="noopener nofollow" class="more">Official status page<span class="sr"> of {{.Service}}</span></a>{{end}}
 </li>
 {{end}}</ol>
 </section>
 {{end}}
 
-{{$up := false}}{{range $r.Rows}}{{if .HasUptime}}{{$up = true}}{{end}}{{end}}
-<section class="stack cut">
+{{$up := false}}{{range $r.Rows}}{{if .HasUptime}}{{$up = true}}{{end}}{{end}}{{$topD := 0}}{{range $r.Rows}}{{if and .Timed (gt .Downtime $topD)}}{{$topD = .Downtime}}{{end}}{{end}}
+<section class="stack">
 <div class="between"><h2>Reliability by service</h2>{{with $d.File}}<a href="{{.}}" class="go">Every incident as a CSV file →</a>{{end}}</div>
 {{/* Every provider we watch is a row, so the columns are always the same:
      a quiet month reads 0 and None, not a missing row. A phone shows each row
@@ -40,18 +49,18 @@
 <td data-l="Source" class="source"><span class="tags">{{with .SourceTag}}{{if .Letter}}<span class="tag" data-tip="{{.Tip}}"><span aria-hidden="true">{{.Letter}}</span><span class="sr">{{.Short}}</span></span>{{end}}{{end}}{{if .AlsoChecked}}<span class="tag" data-tip="{{reachTitle}}: no model is run"><span aria-hidden="true">A</span><span class="sr">our check</span></span>{{end}}</span></td>
 {{if $up}}<td data-l="Uptime" class="r up{{if not (or .HasUptime .Called)}} no{{end}}">{{template "report-uptime" dict "Row" . "Link" (index $d.Monthly .Slug)}}</td>{{end}}
 <td data-l="Incidents" class="r n">{{.Incidents}}<span class="on-stack"> {{if eq .Incidents 1}}incident{{else}}incidents{{end}}</span></td>
-<td data-l="Time in incident" class="r time">{{if .Incidents}}{{if .Timed}}<b>{{human .Downtime}}</b>{{end}}{{with .OpenSince}}<span class="{{if $row.Timed}}row-note{{else}}small{{end}}">{{.}}</span>{{end}}{{else}}<span class="small">{{if .Minor}}Minor only{{else}}None{{end}}</span>{{end}}</td>
+<td data-l="Time in incident" class="r time">{{if .Incidents}}{{if .Timed}}<b>{{human .Downtime}}</b>{{if $topD}}<span class="rep-meter" aria-hidden="true"><i style="width: {{barWidth .Downtime $topD}}%"></i></span>{{end}}{{end}}{{with .OpenSince}}<span class="{{if $row.Timed}}row-note{{else}}small{{end}}">{{.}}</span>{{end}}{{else}}<span class="small">{{if .Minor}}Minor only{{else}}None{{end}}</span>{{end}}</td>
 <td data-l="Worst day" class="worst{{if not .WorstDay}} no{{end}}">{{if .WorstDay}}<span class="on-stack">Worst day </span>{{.WorstDay}}{{with .WorstWhat}} <span class="row-note">{{.}}</span>{{end}}{{else}}<span aria-hidden="true">—</span><span class="sr">{{$row.NoWorst}}</span>{{end}}</td>
 </tr>
 {{end}}
 </tbody></table></div>
-{{template "show-all" dict "ID" "rows" "Count" (sub (len $r.Rows) (len $r.Quiet))}}
+{{if gt $hit 20}}<label class="btn2 rep-all"><input type="checkbox" id="rep-all">Show all {{$hit}} services with an incident</label>{{end}}
 {{/* The rows with no incident are folded into short lines; the table hides
      them, so no row is read twice. */}}
 {{with $r.Quiet}}
 {{if eq (len .) (len $r.Rows)}}<p class="quiet-none">No service had an incident this month{{if $r.AnyMinor}} above a minor one{{end}}.</p>{{end}}
 <details id="quiet-providers" class="quiet-fold days-list">
-<summary><span>Show {{count (len .) "service" "services"}} with no incidents{{if $r.AnyMinor}} above minor{{end}}</span>{{icon "down"}}</summary>
+<summary><span>Show {{count (len .) "service" "services"}} with no incidents{{if $r.AnyMinor}} above minor{{end}}</span>{{kicon "down"}}</summary>
 <ul>
 {{range .}}<li>
 {{if $.S.Service .Slug}}<a href="/status/{{.Slug}}">{{.Name}}</a>{{else}}<span>{{.Name}}</span>{{end}}
@@ -66,7 +75,7 @@
 
 {{/* What a reader who quotes a figure has to know, in one place. The line under
      the heading links here. */}}
-<section id="about-data" class="stack sm about-data">
+<section id="about-data" class="stack sm about-data pg-rail">
 <h2>About this data</h2>
 {{if or $r.Lede $r.PartialNote}}<p id="report-lede" class="fine">{{with $r.Lede}}{{.}} {{end}}{{with $r.Longest}}The longest{{if not $r.Complete}} so far{{end}} was {{.Service}}: {{template "report-title" .}}, {{human .Length}}{{if .Open}}, still open{{if $r.Complete}} when this report was made{{end}}{{end}}{{if .Minor}}, marked minor by the company{{end}}. {{end}}{{$r.PartialNote}}</p>
 {{end}}{{with $r.UnreadNote}}<p class="fine">{{.}}</p>
@@ -79,8 +88,9 @@
 
 {{/* The address goes on the weekly email's list. That email does not carry
      this report, and no date is promised. */}}
-<section id="report-email" class="card pad {{if $.Can "weekly_email"}}between{{else}}stack{{end}}">
+<section id="report-email" class="card pad rep-mail {{if $.Can "weekly_email"}}between{{else}}stack{{end}}">
 {{if $.Can "weekly_email"}}
+<span class="pg-ask-mark">{{kicon "mail"}}</span>
 <div class="stack sm"><h2>Get the weekly email</h2>
 <p class="fine">Once a week: the incidents we recorded and how long they lasted, with uptime, speed and quality drift figures where we have them.</p></div>
 <a href="/weekly" class="btn">Subscribe</a>

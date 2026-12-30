@@ -7,7 +7,7 @@
 </section>
 <div class="stack" id="ai-apps" data-sentence="{{$d.Sentence}}">
 <ul class="places">{{range $d.First}}{{template "ai-place" .}}{{end}}</ul>
-<details class="folded"><summary class="go">{{$d.Count}} more apps {{icon "down"}}</summary>
+<details class="folded"><summary class="go">{{$d.Count}} more apps {{kicon "down"}}</summary>
 <ul class="places">{{range $d.Rest}}{{template "ai-place" .}}{{end}}</ul></details>
 <ul class="places">{{range $d.Other}}{{template "ai-place" .}}{{end}}</ul>
 </div>
@@ -16,5 +16,5 @@
 <script src="{{asset "ai.js"}}" defer></script>
 {{end}}
 
-{{define "ai-place"}}<li><a class="place" href="/ai/{{.Slug}}" data-ai="{{.Slug}}"{{if and .Link (not .Steps)}} data-open="{{.Link}}"{{end}}>{{template "logo-or" dict "Name" .Slug "Letters" .Mark "Class" "" "Size" ""}}<span><b>{{.Name}}</b><small>{{if .Other}}Any app that takes an MCP server{{else if .Steps}}A few presses{{else if .Link}}One press{{else}}One line in your terminal{{end}}</small></span>{{icon "next"}}</a></li>
+{{define "ai-place"}}<li><a class="place" href="/ai/{{.Slug}}" data-ai="{{.Slug}}"{{if and .Link (not .Steps)}} data-open="{{.Link}}"{{end}}>{{template "logo-or" dict "Name" .Slug "Letters" .Mark "Class" "" "Size" ""}}<span><b>{{.Name}}</b><small>{{if .Other}}Any app that takes an MCP server{{else if .Steps}}A few presses{{else if .Link}}One press{{else}}One line in your terminal{{end}}</small></span>{{kicon "next"}}</a></li>
 {{end}}

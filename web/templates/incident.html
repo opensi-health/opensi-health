@@ -1,6 +1,6 @@
 {{define "content"}}
 {{$d := .D}}{{$i := $d.I}}
-<div class="wrap stack">
+<div class="wrap stack one-inc">
 {{template "look-crumbs" .Crumbs}}
 <div class="split inc">
 
@@ -10,25 +10,25 @@
 {{/* A title that is the severity itself is not said again over it. */}}
 {{$same := eq $i.SeverityWord $d.Title}}{{if not $same}}<span class="pill {{sk $i.Severity}}">{{glyph $i.Severity}}{{$i.SeverityWord}}{{if and (not $i.Minor) (not $i.OneLevel) (ne $i.Severity.Slug "degraded")}} at its worst{{end}}</span>{{end}}
 {{if $i.Recovering}}<span class="pill plain">Recovering</span>{{else if and $i.Open $i.Detail.LongRunning}}<span class="pill plain">Long-running</span>{{else if $i.Open}}<span class="pill {{sk $i.Current}}">{{if or $same (ne $i.Current $i.Severity)}}{{glyph $i.Current}}{{end}}Ongoing</span>{{else}}<span class="pill ok">{{glyph (statusOf "operational")}}Resolved</span>{{end}}
-{{if $i.Detail.Sample}}<span class="pill plain">Sample data</span>{{end}}
+{{if $i.Detail.Sample}}<span class="pill plain sample">Sample data</span>{{end}}
 </div>
 <h1>{{title $d.Title}}</h1>
 <p class="lead">{{undated $i $.Now}}{{if $d.Server}} {{$d.ReachNote}}{{end}}</p>
 {{with $d.V}}{{if .Def.OfficialPage}}<p><a href="{{.Def.OfficialPage}}" rel="noopener nofollow" class="go wraps">The official {{.Def.OfficialOwner}} status page →</a></p>{{end}}{{end}}
-<p class="small dotted"><span>{{$d.Name}}</span> <span><i>· </i>{{if $d.Official}}{{$d.LeadNote}}{{else if $d.Server}}Found by our own checks{{else}}Measured by us{{end}}</span>{{range $d.Started}} <span><i>· </i>{{.}}</span>{{end}}{{with $d.Ended}} <span><i>· </i>{{.}}</span>{{end}}</p>
+<p class="small dotted inc-meta"><span>{{$d.Name}}</span> <span><i>· </i>{{if $d.Official}}{{$d.LeadNote}}{{else if $d.Server}}Found by our own checks{{else}}Measured by us{{end}}</span>{{range $d.Started}} <span><i>· </i>{{.}}</span>{{end}}{{with $d.Ended}} <span><i>· </i>{{.}}</span>{{end}}</p>
 {{with $d.Also}}<p class="small">{{if $i.Open}}Also affects{{else}}Also affected{{end}} {{range $n, $s := .}}{{if $n}}, {{end}}<a href="{{$s.URL}}">{{$s.Name}}</a>{{end}}</p>{{end}}
 </section>
 
 {{/* A figure is shown only when there is one: no dash, and no zero that was never counted. */}}
-<dl class="facts">
-{{if $d.Lead}}<div><dt>Detected before the official page</dt><dd>{{$d.Lead}} min</dd></div>{{else if $d.Official}}{{with $d.Parts}}<div{{if $d.PartsRest}} class="many"{{end}}><dt>Affected</dt><dd>{{.}}{{with $d.PartsRest}}<details id="affected-rest" class="folded"><summary class="go">{{$d.PartsFold}} {{icon "down"}}</summary><p>{{.}}</p></details>{{end}}</dd></div>{{end}}{{else}}<div><dt>Official status page</dt><dd>{{$d.LeadNote}}</dd></div>{{end}}
+<dl class="facts inc-figs sa-reveal sa-rise" data-reveal>
+{{if $d.Lead}}<div><dt>Detected before the official page</dt><dd>{{$d.Lead}} min</dd></div>{{else if $d.Official}}{{with $d.Parts}}<div{{if $d.PartsRest}} class="many"{{end}}><dt>Affected</dt><dd>{{.}}{{with $d.PartsRest}}<details id="affected-rest" class="folded"><summary class="go">{{$d.PartsFold}} {{kicon "down"}}</summary><p>{{.}}</p></details>{{end}}</dd></div>{{end}}{{else}}<div><dt>Official status page</dt><dd>{{$d.LeadNote}}</dd></div>{{end}}
 {{if $d.Duration}}<div><dt>Duration{{if and $i.Open (not $i.Recovering)}} so far{{end}}</dt><dd>{{$d.Duration}}{{if $d.FromVendor}}<small>{{vendorStart $i}}</small>{{else if $i.AsPosted}}<small>Duration runs from when the provider posted the incident to when they marked it resolved.</small>{{end}}{{if $i.Detail.Periods}}<small>The time it was closed is not counted.</small>{{end}}</dd></div>{{end}}
 {{if $d.HasSuccess}}<div><dt>{{if $d.Server}}Fewest checks answered{{else}}Lowest success rate{{end}}</dt><dd>{{$d.MinSuccess}}</dd></div>{{end}}
 {{if $d.PeakReports}}<div><dt>User reports at peak</dt><dd>{{$d.PeakReports}}</dd></div>{{end}}
 </dl>
 
 {{if $d.Chart.Has}}
-<section class="stack">
+<section class="stack sa-reveal" id="incident-chart" data-reveal>
 <h2>{{if $d.Server}}Checks answered{{else}}Success rate{{end}} during the incident</h2>
 <div>
 <div class="plot">
@@ -66,11 +66,11 @@
 {{end}}
 
 {{$fold := and $d.Vendor $d.Official}}
-<section class="card{{if $fold}} pad{{end}}">
-{{if $fold}}<details id="recorded" class="folded"><summary><h2>How we recorded this</h2>{{icon "down"}}</summary>
+<section class="card inc-tl sa-reveal{{if $fold}} pad{{end}}" data-reveal>
+{{if $fold}}<details id="recorded" class="folded"><summary><h2>How we recorded this</h2>{{kicon "down"}}</summary>
 <p class="small">{{$d.Vendor.Ours}}</p>
 {{else}}<div class="card-h"><h2>Timeline</h2></div>
-{{end}}<div{{if not $fold}} class="pad"{{end}}><ol class="tl">
+{{end}}<div{{if not $fold}} class="pad"{{end}}><ol class="tl sa-rise">
 {{range $i.ShownTimeline}}<li>{{if eq .Tone "bad"}}{{glyph $i.Severity}}{{else if eq .Tone "ok"}}{{glyph (statusOf "operational")}}{{else}}<span class="tone {{if eq .Tone "info"}}info{{end}}"></span>{{end}}
 <time datetime="{{iso .At}}">{{if $d.MultiDay}}{{stamp .At}}{{else}}{{clock .At}}{{end}}</time>
 <p>{{with vendorSaid (openedText $i .Text)}}{{.Before}} {{template "vendor-quote" .Quote}}{{else}}{{openedText $i .Text}}{{end}}</p></li>

@@ -1,10 +1,10 @@
 /* OpenSI Health: what an error message likely means (/down-or-me). The parts
    and colours are look.css's. */
-.dm-box { display: grid; gap: 20px; padding: 32px; border: 1px solid var(--line); border-radius: 20px; background: var(--raise); }
+.dm-box { display: grid; gap: 20px; padding: 32px; border: 1px solid var(--line); border-radius: 16px; background: var(--raise); }
 .dm-box[hidden], .dm-box [hidden] { display: none; }
-.dm-box label[for="dm-text"] { font: 500 20px/1.3 Outfit, system-ui, sans-serif; }
-.dm-box #dm-keys b { font-weight: 600; color: var(--ink2); }
-.dm-box textarea.in { display: block; height: auto; min-height: 128px; padding: 16px 20px; border-radius: 12px; font: 400 16px/1.55 "JetBrains Mono", ui-monospace, monospace; resize: vertical; }
+.dm-box label[for="dm-text"] { font: 500 20px/1.3 var(--font-ui); }
+.dm-box #dm-keys b { font-weight: 500; color: var(--ink2); }
+.dm-box textarea.in { display: block; height: auto; min-height: 128px; padding: 16px 18px; border-radius: 12px; font: 400 16px/1.55 var(--font-mono); resize: vertical; }
 .dm-ask { display: flex; flex-wrap: wrap; align-items: end; justify-content: space-between; gap: 16px; }
 .dm-ask > .stack { flex: 0 1 300px; }
 .dm-ask select.in { height: 48px; border-radius: 12px; }
@@ -17,7 +17,7 @@
 #dm-answer .small, .dm-means .small { color: var(--sub); }
 .dm-means q, #dm-answer q { quotes: none; }
 
-.dm-co { font: 500 20px/1.3 Outfit, system-ui, sans-serif; }
+.dm-co { font: 500 20px/1.3 var(--font-ui); }
 .dm-rules > li { border-top: 1px solid var(--line); scroll-margin-top: 84px; }
 .dm-rules > li:last-child { border-bottom: 1px solid var(--line); }
 .faq.dm-rules details, .faq.dm-rules details:last-child { border: 0; }
@@ -34,4 +34,64 @@
   #dm-answer:not(:empty) { padding: 24px 20px; }
   .dm-line { display: grid; justify-items: start; gap: 12px; padding: 8px 0; }
   .faq.dm-rules .dm-means { padding: 4px 0 32px; }
+}
+
+/* The page in the same air as the others: the title beside a picture of what
+   it does (a message in, four answers out), the box, then the rules as
+   modules, one a company. */
+.dm-hero { gap: var(--space-10) var(--space-16); align-items: center; }
+@media (min-width: 1000px) { .dm-hero { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); } }
+.dm-flow { display: grid; grid-template-columns: auto minmax(40px, 1fr) auto; align-items: center; margin: 0; padding: var(--space-8); border-radius: var(--radius-lg); background: var(--surface-1); --host: var(--surface-1); }
+.dm-in { display: grid; gap: var(--space-2); padding: var(--space-4); border-radius: var(--radius-md); background: var(--ink); color: var(--surface-0); }
+.dm-in-k { display: flex; align-items: center; gap: var(--space-2); font: var(--text-label-weight) var(--text-label-size)/var(--text-label-line) var(--font-ui); opacity: .8; }
+.dm-in-k > svg.i { width: var(--icon-sm); height: var(--icon-sm); }
+.dm-in code { padding: 0; border: 0; background: none; color: var(--surface-0); font: 400 14px/1.4 var(--font-mono); white-space: nowrap; }
+.dm-lines { width: 100%; height: 208px; overflow: visible; }
+.dm-lines path { fill: none; stroke: color-mix(in oklab, var(--green) 60%, var(--line-strong)); stroke-width: 1.5; stroke-dasharray: 3 5; stroke-linecap: round; vector-effect: non-scaling-stroke; }
+.dm-out { display: grid; gap: var(--space-3); margin: 0; padding: 0; list-style: none; }
+.dm-out li { display: grid; grid-template-columns: 18px minmax(0, 1fr) auto; align-items: center; gap: var(--space-3); min-width: 168px; min-height: 40px; padding: 0 var(--space-4); border-radius: var(--radius-sm); background: var(--surface-0); color: var(--ink); font: var(--text-body-weight) var(--text-body-size)/var(--text-body-line) var(--font-ui); }
+.dm-out li > svg { width: 16px; height: 16px; }
+.dm-out li.dm-you > svg.i { color: var(--ink-muted); }
+.dm-out b { font-weight: 500; color: var(--ink-muted); font-variant-numeric: tabular-nums; }
+@media (prefers-reduced-motion: no-preference) {
+  .dm-flow[data-seen] .dm-lines path { animation: pg-dash 1.2s linear 4; }
+  .dm-flow[data-seen]:not([data-in-view]) .dm-lines path { animation-play-state: paused; }
+  .dm-flow[data-wait] .dm-out li { opacity: 0; transform: translateX(-12px); }
+  .dm-flow[data-seen] .dm-out li { animation: dm-in 480ms var(--ease) both; }
+  .dm-flow[data-seen] .dm-out li:nth-child(2) { animation-delay: 120ms; }
+  .dm-flow[data-seen] .dm-out li:nth-child(3) { animation-delay: 240ms; }
+  .dm-flow[data-seen] .dm-out li:nth-child(4) { animation-delay: 360ms; }
+}
+@keyframes dm-in { from { opacity: 0; transform: translateX(-12px); } to { opacity: 1; transform: none; } }
+
+.dm-page .dm-box { gap: var(--space-6); padding: var(--space-10); border: 0; border-radius: var(--radius-lg); background: var(--surface-1); }
+.dm-page .dm-box textarea.in { background: var(--surface-0); border-color: var(--line-strong); }
+
+ul.dm-sure { display: grid; gap: var(--space-6); margin: 0; padding: 0; list-style: none; color: var(--ink); }
+@media (min-width: 760px) { ul.dm-sure { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-8); } }
+.dm-sure li { display: grid; gap: var(--space-2); align-content: start; }
+.dm-sure li > svg.i { width: var(--icon-2xl); height: var(--icon-2xl); margin-bottom: var(--space-2); color: var(--green); }
+.dm-sure b { font: var(--text-heading-weight) 17px/1.35 var(--font-ui); letter-spacing: -.01em; }
+.dm-sure span { color: var(--ink-muted); font: var(--text-body-weight) var(--text-body-size)/var(--text-body-line) var(--font-ui); }
+
+.dm-group { gap: var(--space-4); padding: var(--space-8); border-radius: var(--radius-lg); background: var(--surface-1); --host: var(--surface-1); }
+.dm-group + .dm-group { margin-top: var(--space-4); }
+.dm-group .dm-co { display: flex; align-items: baseline; gap: var(--space-2); font-size: 22px; letter-spacing: -.015em; }
+.dm-group .sec-count { color: var(--ink-muted); font: var(--text-body-weight) var(--text-body-size)/1 var(--font-ui); font-variant-numeric: tabular-nums; }
+.dm-group .dm-rules > li, .dm-group .dm-rules > li:last-child { border-color: color-mix(in oklab, var(--line) 70%, var(--surface-1)); }
+.dm-group .dm-rules > li:last-child { border-bottom: 0; }
+
+.dm-codes { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: var(--space-3); margin: 0; padding: 0; list-style: none; }
+.dm-codes a { display: grid; grid-template-columns: 36px minmax(0, 1fr) 16px; align-items: center; gap: var(--space-3); min-height: 64px; padding: var(--space-3) var(--space-4); border-radius: var(--radius-md); background: var(--surface-1); color: var(--ink); font-weight: 500; transition: background-color var(--dur-hover) var(--ease), transform var(--dur-hover) var(--ease); }
+.dm-codes a:hover { background: var(--surface-2); color: var(--ink); }
+.dm-codes a > svg.i { width: 16px; height: 16px; color: var(--ink-muted); }
+@media (prefers-reduced-motion: no-preference) { .dm-codes a:hover { transform: translateY(-2px); } }
+
+@media (max-width: 759px) {
+  .dm-flow { grid-template-columns: 1fr; gap: var(--space-4); padding: var(--space-6); }
+  .dm-lines { display: none; }
+  .dm-out { grid-template-columns: 1fr 1fr; gap: var(--space-2); }
+  .dm-out li { min-width: 0; gap: var(--space-2); padding: 0 var(--space-3); font-size: 14px; white-space: nowrap; }
+  .dm-page .dm-box { margin-inline: 0; padding: var(--space-6); border-radius: var(--radius-lg); }
+  .dm-group { margin-inline: -16px; padding: var(--space-6) var(--space-4); border-radius: 0; }
 }

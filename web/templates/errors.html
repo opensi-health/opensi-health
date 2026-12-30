@@ -30,7 +30,7 @@
 {{end}}</div>
 {{template "error-table" dict "Codes" $d.Codes "Own" $d.Own "DoUnder" $d.DoUnder "Messages" $d.From.Messages}}
 {{with $d.Rest}}<details class="folded">
-<summary><h2 class="h3">Any other code</h2>{{icon "down"}}</summary>
+<summary><h2 class="h3">Any other code</h2>{{kicon "down"}}</summary>
 <div class="stack">
 <p class="fine">The standard meaning of the other HTTP status codes, in our own words.</p>
 {{template "error-table" dict "Codes" . "Own" false "DoUnder" false "Messages" false}}

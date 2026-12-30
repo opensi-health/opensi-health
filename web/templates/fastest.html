@@ -1,7 +1,7 @@
 {{define "content"}}
 {{$d := .D}}
-<div class="wrap stack page near">
-<section class="stack sm">
+<div class="wrap stack page near pg fast-page">
+<section class="stack sm pg-hero">
 <h1>{{title $d.Heading}}</h1>
 <p class="lead">{{if $d.Fastest}}p95 time to first token over the last 15 minutes, from the same tiny streaming request sent to each provider we call.{{else}}There is no ranking right now: it needs a call to a provider’s own API in the last 15 minutes. What we measure is below.{{end}} {{template "look-sample" .S.Sample}}</p>
 </section>
@@ -11,7 +11,7 @@
 <h2>Ranking from {{regionName $d.Region}}</h2>
 {{if $d.RegionTabs}}{{template "look-seg" dict "Label" "Region" "Tabs" $d.RegionTabs "Target" "#live" "Anchor" ""}}{{end}}
 </div>
-<ol class="rows lined ranked">
+<ol class="fast-rank rows lined ranked" data-reveal>
 {{range $i, $f := $d.Fastest}}<li>
 <span class="rank-no">{{add $i 1}}</span>{{template "mark" dict "D" $f.Service "Size" ""}}
 <div><span class="name"><a href="/status/{{$f.Service.Slug}}">{{$f.Service.CallsName}}</a></span><span class="small">{{$f.Model}}</span></div>
@@ -56,10 +56,13 @@
 {{end}}
 </section>
 
-{{if $d.Fastest}}<section class="prose">
+{{if $d.Fastest}}<section class="stack lg fast-is">
 <h2>What this ranking is, and is not</h2>
-<p>It is the time until the first token of a very short answer arrives at our probe, for each provider’s fastest probed model. A model is called a few times in 15 minutes, so the p95 here is close to its slowest recent call. It is not throughput, not the speed of a long answer, and not a promise about your region. Providers whose terms forbid published benchmarks are left out.</p>
-<p><a href="/methodology">Read the full methodology →</a></p>
+<div class="fast-isnot">
+<div class="pg-card">{{kicon "check"}}<h3>It is</h3><p>The time until the first token of a very short answer arrives at our probe, for each provider’s fastest probed model. A model is called a few times in 15 minutes, so the p95 here is close to its slowest recent call.</p></div>
+<div class="pg-card">{{kicon "x"}}<h3>It is not</h3><p>Throughput, the speed of a long answer, or a promise about your region. Providers whose terms forbid published benchmarks are left out.</p></div>
+</div>
+<p><a href="/methodology" class="go">Read the full methodology →</a></p>
 </section>{{end}}
 
 {{with $d.Others}}

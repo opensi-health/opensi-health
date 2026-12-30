@@ -845,6 +845,9 @@ The logos in `web/static/logos` are not part of it: they are trademarks of
 their owners, and no licence to use them is given here. See
 [`docs/LOGOS.md`](docs/LOGOS.md).
 
+The fonts and icons made by others keep their own licences: see
+[THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).
+
 Releases up to and including v0.1.5 were published under the MIT licence
 and stay under it. From v0.1.6 on, releases are under PolyForm
 Noncommercial 1.0.0.

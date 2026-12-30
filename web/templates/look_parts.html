@@ -6,7 +6,7 @@
 {{define "st"}}<span class="st {{sk .}}">{{glyph .}}{{.Label}}</span>{{end}}
 {{define "st-pill"}}<span class="pill {{sk .}}">{{glyph .}}{{.Label}}</span>{{end}}
 
-{{define "look-sample"}}{{if .}}<span class="pill plain">Sample data</span>{{end}}{{end}}
+{{define "look-sample"}}{{if .}}<span class="pill plain sample">Sample data</span>{{end}}{{end}}
 
 {{/* A service's mark: its maker's logo, else two letters. .D is its
      *catalog.Service; .Size is "", "s" or "xl". */}}
@@ -19,7 +19,7 @@
 
 {{/* The way back up. A page at the top has none: its one entry would only say
      the open tab a second time. */}}
-{{define "look-crumbs"}}{{if gt (len .) 1}}<nav class="crumbs" aria-label="Breadcrumb">{{range $i, $c := .}}{{if $i}}{{icon "next"}}{{end}}{{if $c.URL}}<a href="{{$c.URL}}">{{$c.Name}}</a>{{else}}<span aria-current="page">{{$c.Name}}</span>{{end}}{{end}}</nav>{{end}}{{end}}
+{{define "look-crumbs"}}{{if gt (len .) 1}}<nav class="crumbs" aria-label="Breadcrumb">{{range $i, $c := .}}{{if $i}}{{kicon "next"}}{{end}}{{if $c.URL}}<a href="{{$c.URL}}">{{$c.Name}}</a>{{else}}<span aria-current="page">{{$c.Name}}</span>{{end}}{{end}}</nav>{{end}}{{end}}
 
 {{/* The few choices of one thing (a range, a region): .Label, .Tabs, .Target, .Also, .Anchor. */}}
 {{define "look-seg"}}<div role="group" aria-label="{{.Label}}" class="seg links">{{range .Tabs}}<a href="{{.URL}}{{$.Anchor}}" {{if .On}}aria-current="true"{{end}} hx-get="{{.URL}}" hx-select="{{$.Target}}" hx-target="{{$.Target}}" hx-swap="outerHTML"{{if $.Also}} hx-select-oob="{{$.Also}}"{{end}} hx-push-url="true">{{.Label}}</a>{{end}}</div>{{end}}
@@ -32,14 +32,14 @@
      strip in a list is stripSVG. Over 30 days, a phone shows the last 30. */}}
 {{define "strip"}}{{$d := pad .Days .N}}<div><span class="strip big{{if gt .N 30}} d90{{end}}" role="img" aria-label="{{.What}}, day by day, over {{daySpan .N}}. {{daysLabel .Days .N}}">{{range $d}}<i class="{{sk .Status}}" data-tip="{{.Tip}}"></i>{{end}}</span>
 <div class="axis">{{with $d}}{{if gt $.N 30}}<span class="w">{{(index . 0).Date | date}}</span><span class="n">30 days ago</span>{{else}}<span>{{(index . 0).Date | date}}</span>{{end}}{{end}}<span>Today</span></div></div>
-{{$id := .ID}}{{with .Days}}<details class="days-list"{{with $id}} id="{{.}}"{{end}}><summary>See the days as a list {{icon "down"}}</summary><ul>{{range .}}<li><span>{{.Tip}}</span>{{glyph .Status}}</li>{{end}}</ul></details>{{end}}{{end}}
+{{$id := .ID}}{{with .Days}}<details class="days-list"{{with $id}} id="{{.}}"{{end}}><summary>See the days as a list {{kicon "down"}}</summary><ul>{{range .}}<li><span>{{.Tip}}</span>{{glyph .Status}}</li>{{end}}</ul></details>{{end}}{{end}}
 
 {{/* One service in a list. .T is a tile, .Now the time of the page. The
      whole row is the link. It says where its status comes from and when that
      was read. */}}
 {{define "row-svc"}}{{with .T}}<a href="/status/{{.V.Def.Slug}}" data-service="{{.V.Def.Slug}}"{{with .Tip}} data-tip="{{.}}"{{end}} class="row svc">{{template "mark" dict "D" .V.Def "Size" ""}}
 <span class="t"><b>{{.Name}}</b>{{$t := ""}}{{with .V.Open}}{{$t = .Detail.OfficialTitle}}{{end}}{{if $t}}<small class="bad {{sk .V.Open.Current}}">{{$t}}</small>{{else}}<small class="what">{{.V.Def.KindLabel}}</small>{{end}}{{if .V.LongRunning}}{{with .Note}}<small class="wraps">{{.}}</small>{{end}}{{end}}</span>
-<span class="s">{{template "st" .Status}}{{template "look-tags" dict "V" .V "Now" $.Now}}</span>{{icon "next"}}</a>{{end}}{{end}}
+<span class="s">{{template "st" .Status}}{{template "look-tags" dict "V" .V "Now" $.Now}}</span>{{kicon "next"}}</a>{{end}}{{end}}
 
 {{/* Where a status comes from and when it was last read. The stylesheet
      shows the words of a tag, not its letter. "Measured
@@ -63,12 +63,12 @@
 <span class="num">{{if and .Service .D}}{{glyph .I.Level}} {{end}}{{$l.When}}{{if $l.Label}} <span class="dur-src">{{$l.Label}}</span>{{end}}{{if ne $l.Severity $l.Title}} · {{$l.Severity}}{{end}}{{if not .I.Open}}<span class="sr"> · Resolved</span>{{end}}</span><span>{{$n}}{{if .Said}}{{with notPosted .I}} · {{.}}{{end}}{{end}}</span></span></a>{{end}}
 
 {{/* The search of the header: .ID, .Label. The 404 page's own is a .combo. */}}
-{{define "find"}}<form class="find" method="get" action="/tools" role="search">{{icon "search"}}<label class="sr" for="{{.ID}}">{{.Label}}</label><input id="{{.ID}}" name="q" type="search" maxlength="80" placeholder="{{.Label}}" autocomplete="off" data-find><kbd aria-hidden="true">/</kbd></form>{{end}}
+{{define "find"}}<form class="find" method="get" action="/tools" role="search">{{kicon "search"}}<label class="sr" for="{{.ID}}">{{.Label}}</label><input id="{{.ID}}" name="q" type="search" maxlength="80" placeholder="{{.Label}}" autocomplete="off" data-find><kbd aria-hidden="true">/</kbd></form>{{end}}
 
 {{/* The answer of a page: .Status, .Title, .Text, .ID. */}}
 {{define "verdict"}}<div class="verdict {{sk .Status}}"{{with .ID}} id="{{.}}"{{end}}>{{glyph .Status}}<div><b>{{.Title}}</b>{{with .Text}}<p>{{.}}</p>{{end}}</div></div>{{end}}
 
-{{define "look-faq"}}<div class="faq">{{range .}}<details><summary><span>{{.Q}}</span>{{icon "down"}}</summary><p>{{.A}}</p></details>{{end}}</div>{{end}}
+{{define "look-faq"}}<div class="faq">{{range .}}<details><summary><span>{{.Q}}</span>{{kicon "down"}}</summary><p>{{.A}}</p></details>{{end}}</div>{{end}}
 
 {{define "look-pager"}}{{with .}}<nav aria-label="Pages" class="pager">
 {{if .Prev}}<a href="{{.Prev}}" rel="prev" class="btn2">← Newer</a>{{else}}<span></span>{{end}}
@@ -181,7 +181,7 @@
 {{range $h.Steps}}<li data-step class="stack">
 <h2 class="line"><span>{{.Num}}. {{.Title}}</span>{{if .Pro}}<span class="pill plain">Pro</span>{{end}}</h2>
 {{range .Text}}<p>{{.}}</p>
-{{end}}{{with .Installs}}<ul class="places">{{range .}}<li><a class="place" data-install="{{.App}}" href="{{.Href}}" rel="noopener">{{template "logo-or" dict "Name" .App "Letters" .Mark "Class" "" "Size" ""}}<span><b>Add to {{.App}}</b><small>{{.Does}}</small></span>{{icon "next"}}</a></li>{{end}}</ul>
+{{end}}{{with .Installs}}<ul class="places">{{range .}}<li><a class="place" data-install="{{.App}}" href="{{.Href}}" rel="noopener">{{template "logo-or" dict "Name" .App "Letters" .Mark "Class" "" "Size" ""}}<span><b>Add to {{.App}}</b><small>{{.Does}}</small></span>{{kicon "next"}}</a></li>{{end}}</ul>
 {{end}}{{range .Blocks}}<div class="stack sm">
 <span class="small">{{.Label}}</span>
 <pre class="code" tabindex="0" aria-label="{{.Label}}"{{with .ID}} data-block="{{.}}"{{end}}>{{.Text}}</pre>

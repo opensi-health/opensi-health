@@ -77,7 +77,7 @@
 <div class="pane stat"><span class="k">Services with an alert</span><span class="v">{{or .Watched 0}} <small>{{if .Limit}}of {{.Limit}}{{else}}no limit{{end}}</small></span>{{if .Limit}}<div class="meter"><i style="width:{{.LimitPct}}%"></i></div>{{end}}</div>
 {{if or $alerts (not $own)}}<div class="pane stat"><span class="k">With a problem now</span><span class="v">{{or .Troubled 0}} <small>of {{or .Read 0}}{{with .Unread}}, {{.}} with no data{{end}}</small></span></div>
 {{end}}{{if $own}}{{with .Own}}<div class="pane stat" id="own-count"><span class="k">Your own services</span><span class="v">{{.Count}}{{if .Down}} <small>{{.Down}} not answering</small>{{end}}</span></div>
-{{end}}{{end}}<div class="pane stat"><span class="k">Plan</span><span class="v">{{.PlanName}}</span>{{if and .Pro .FreePro}}<span class="help">Free through {{.FreePro.Through}}</span>{{else if .Pro}}{{with .Subscription}}{{if ne .Renews "never"}}<span class="help">Paid through {{.Renews}}</span>{{else if not .Owes}}{{with .Note}}<span class="help">{{.}}</span>{{end}}{{end}}{{end}}{{else}}<a href="/app/billing" class="help">Compare with Pro</a>{{end}}</div>
+{{end}}{{end}}<div class="pane stat"><span class="k">Plan</span><span class="v">{{.PlanName}}</span>{{if and .Pro .FreePro}}<span class="help">Free through {{.FreePro.Through}}</span>{{else if .Pro}}{{with .Subscription}}{{if ne .Renews "never"}}<span class="help">Next payment {{.Renews}}</span>{{else if not .Owes}}{{with .Note}}<span class="help">{{.}}</span>{{end}}{{end}}{{end}}{{else}}<a href="/app/billing" class="help">Compare with Pro</a>{{end}}</div>
 </div>
 {{end}}
 
@@ -332,11 +332,11 @@
 {{with .Subscription}}
 <section class="pane"><div class="pane-h"><h2>Subscription</h2><span class="pill {{.Pill}}">{{dot .Pill}}{{.Status}}</span></div><dl class="dl facts">
 {{with .Note}}<dt>Next</dt><dd id="subscription-note">{{.}}</dd>{{end}}
-{{if ne .Renews "never"}}<dt>Paid through</dt><dd>{{.Renews}}</dd>{{end}}
-{{with $.Pays}}<dt>Price</dt><dd id="pays">{{.}}</dd>{{end}}
+{{if ne .Renews "never"}}<dt>Next payment</dt><dd>{{.Renews}}</dd>{{end}}
+{{if ne .Status "Ended"}}{{with $.Pays}}<dt>Price</dt><dd id="pays">{{.}}</dd>{{end}}{{end}}
 <dt>Payments by</dt><dd>{{.Provider}}</dd>
 <dt>Receipts</dt><dd>By email after each payment</dd>
-</dl>{{if $.Manage}}<form method="post" action="/app/billing/portal" class="pane-f"><input type="hidden" name="csrf" value="{{$.CSRF}}"><span class="help">{{if .Ending}}See it on Dodo Payments.{{else}}{{if .Owes}}Update your payment method{{else}}Change the card{{end}} or cancel, on Dodo Payments. After you cancel you keep the plan to the end of what you paid for.{{end}}</span><button class="bt {{if .Owes}}bt-p{{else}}bt-s{{end}}" type="submit">Manage subscription</button></form>{{end}}</section>
+</dl>{{if $.Manage}}<form method="post" action="/app/billing/portal" class="pane-f"><input type="hidden" name="csrf" value="{{$.CSRF}}"><span class="help">{{if eq .Status "Ended"}}Your past payments are on Dodo Payments. You are not charged again.{{else if .Ending}}See it on Dodo Payments.{{else}}{{if .Owes}}Update your payment method{{else}}Change the card{{end}} or cancel, on Dodo Payments. After you cancel you keep the plan to the end of what you paid for.{{end}}</span><button class="bt {{if .Owes}}bt-p{{else}}bt-s{{end}}" type="submit">Manage subscription</button></form>{{end}}</section>
 {{else}}{{if and .Pro (not .FreePro)}}<section class="pane" id="by-hand"><div class="pane-h"><h2>Your plan</h2></div><div class="pane-b"><p>There is no subscription behind it, so nothing is charged by itself. To change or end it, <a href="/contact">talk to us</a>.</p></div></section>{{end}}{{end}}
 
 {{with .PriceCheck}}

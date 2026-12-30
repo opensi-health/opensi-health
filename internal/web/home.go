@@ -530,13 +530,87 @@ func (w *Web) homeOf(p *Page) *Page {
 	}))
 
 	line := nowOf(s, hero, board, p.Now)
+	all := len(homeTiles(s, p.Now))
 
 	p.D = map[string]any{
 		"Fine": fineOf(s, line), "Basis": basisLine(s, w.Config.Get().Cost),
 		"Headline": heroHeadline, "What": whatWeSay(p.OwnApp()), "Tell": tellOf(p.OwnApp(), p.Can(account.FeatureAlerts)), "Channels": p.AlertChannels(), "Sentence": p.aiSentence(), "Now": line, "Board": board,
-		"All": len(homeTiles(s, p.Now)), "City": w.cityOf(s, p.Now), "Signs": w.signsURL(), "Apps": chooserApps(w.BaseURL+"/mcp", p.MyServices),
+		"All": all, "City": w.cityOf(s, p.Now), "Signs": w.signsURL(), "Apps": chooserApps(w.BaseURL+"/mcp", p.MyServices),
 		"Shown": shownTile(board.Watched), "Alert": alertShown(s, p.Now), "More": moreOf(p.S),
+		"Week": weekOf(w.listRows(s, listFilter{}, p.Now), FirstRead(s), p.Now),
 	}
 
 	return p
+}
+
+// weekDay is one day of "This week": the 24 hours up to End, its incidents and
+// their share of the busiest day, in percent.
+type weekDay struct {
+	End      time.Time
+	N, Share int
+}
+
+// Label is the date the day's 24 hours start on, as the bars name it.
+func (d weekDay) Label() string { return d.End.Add(-24 * time.Hour).UTC().Format("2 Jan") }
+
+// Says is the day as a screen reader says it.
+func (d weekDay) Says() string { return d.Label() + ": " + Count(d.N, "incident", "incidents") }
+
+// Y is where the day's bar starts, from the top of a plot 100 high.
+func (d weekDay) Y() int { return 100 - d.Share }
+
+// weekDays is how many days "This week" is of.
+const weekDays = 7
+
+// homeWeek is "This week": the incidents of the last seven days, how many of
+// them were a major outage, how many services they hit, and the incidents of
+// each day.
+type homeWeek struct {
+	Incidents, Major, Hit int
+	Days                  []weekDay
+}
+
+// weekOf counts the week from the rows of the incidents list, so a vendor's
+// incident over several services counts as the list shows it, each from its
+// counted start, as the monthly report counts it. One not begun, one the
+// provider opened before we saw it, and a long-running regional event count
+// in nothing. It is nil until we have read for a whole week.
+func weekOf(rows []listRow, first, now time.Time) *homeWeek {
+	week := now.Add(-weekDays * 24 * time.Hour)
+	if first.IsZero() || first.After(week) {
+		return nil
+	}
+
+	w, hit, top := homeWeek{Days: make([]weekDay, weekDays)}, map[string]bool{}, 0
+	for i := range w.Days {
+		w.Days[i].End = week.Add(time.Duration(i+1) * 24 * time.Hour)
+	}
+
+	for _, r := range rows {
+		at := r.I.CountStart()
+		if at.After(now) || at.Before(week) || r.I.Detail.LongRunning || r.I.Detail.AlreadyOpen {
+			continue
+		}
+
+		w.Incidents++
+		hit[r.Name] = true
+
+		if r.I.Severity == status.Major { // at its worst: one that eased was still a major outage
+			w.Major++
+		}
+
+		d := &w.Days[min(int(at.Sub(week)/(24*time.Hour)), weekDays-1)]
+		d.N++
+		top = max(top, d.N)
+	}
+
+	w.Hit = len(hit)
+
+	for i, d := range w.Days {
+		if top > 0 {
+			w.Days[i].Share = (d.N*100 + top/2) / top
+		}
+	}
+
+	return &w
 }

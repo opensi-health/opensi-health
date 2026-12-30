@@ -62,7 +62,7 @@
 <p>For the app’s website or README. It shows what this page says now.</p></div>
 <p id="badge-now"><img src="/site/{{$p.Host}}/badge.svg?is={{$p.State.Slug}}" alt="{{$d.BadgeAlt}}" height="22"></p>
 <div class="line" data-script hidden><button type="button" class="{{if $d.Mine}}btn{{else}}btn2{{end}}" data-copy="{{$d.BadgeHTML}}">Copy for a website</button><button type="button" class="btn2" data-copy="{{$d.BadgeMarkdown}}">Copy for a README</button></div>
-<details class="folded" id="badge-code"><summary class="go">Show the code {{icon "down"}}</summary><div class="stack sm"><p class="small">For a website</p><pre class="code" tabindex="0">{{$d.BadgeHTML}}</pre><p class="small">For a README</p><pre class="code" tabindex="0">{{$d.BadgeMarkdown}}</pre></div></details>
+<details class="folded" id="badge-code"><summary class="go">Show the code {{kicon "down"}}</summary><div class="stack sm"><p class="small">For a website</p><pre class="code" tabindex="0">{{$d.BadgeHTML}}</pre><p class="small">For a README</p><pre class="code" tabindex="0">{{$d.BadgeMarkdown}}</pre></div></details>
 </section>
 {{end}}
 
@@ -90,7 +90,7 @@
 {{if not $p.Official}}<p>Checked from one server in {{regionName $d.Region}}. A problem on the way there can look like a problem with the site. <a href="/bot">How we check</a></p>{{end}}
 <p>OpenSI Health is not affiliated with {{$p.Host}}.{{if $p.Reviewed}} <a href="https://{{$p.Host}}/" rel="nofollow ugc noopener">Open the website</a>{{end}}</p>
 <details class="folded" id="report">
-<summary class="go">Report this page {{icon "down"}}</summary>
+<summary class="go">Report this page {{kicon "down"}}</summary>
 <form method="post" action="/site/{{$p.Host}}/report" class="stack">
 <fieldset class="stack sm">
 <legend class="sr">What is wrong with it</legend>

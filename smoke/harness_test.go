@@ -515,7 +515,7 @@ func (p *tab) click(what, sel string) {
 // unfold brings sel into view where the page keeps it folded, as a visitor
 // does: with a press on the heading of a part that is one line until somebody
 // wants it (.fold), or on "Show all" under a long list whose first rows stand
-// there (.cut). Where sel shows already, or is not there, nothing is pressed.
+// there (.cut, and .rep-all of a monthly report). Where sel shows already, or is not there, nothing is pressed.
 func (p *tab) unfold(sel string) {
 	p.t.Helper()
 
@@ -524,6 +524,7 @@ func (p *tab) unfold(sel string) {
 	for _, press := range []string{
 		`e.closest(".fold > details:not([open])")?.querySelector(":scope > summary")`,
 		`!e.checkVisibility() && e.closest(".cut")?.querySelector(":scope > .all")`,
+		`!e.checkVisibility() && e.closest(".report") && document.querySelector(".rep-all")`,
 	} {
 		if !p.is(`(e => { const c = ` + press + `; if (!c) return false; c.setAttribute("data-smoke-unfold", ""); return true; })(document.querySelector(` + q(sel) + `))`) {
 			continue

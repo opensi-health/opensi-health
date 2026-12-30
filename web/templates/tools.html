@@ -7,9 +7,15 @@
 {{$d := .D}}
 <div class="wrap stack page list-page">
 <div id="directory" class="stack lg">
-<section class="stack sm">
+<section class="stack sm pg-hero dir-hero">
+<div class="stack sm">
 <h1>{{title $d.Heading}}</h1>
 <p class="lead">Press one to see its status{{if not $d.Cat}}, or type its name{{end}}.</p>
+</div>
+{{/* The directory as the city: one building a category, as tall as the
+     services it holds. */}}
+{{$top := 0}}{{range $i, $t := $d.Tabs}}{{if and $i (gt $t.N $top)}}{{$top = $t.N}}{{end}}{{end}}
+{{if $top}}<nav class="pg-sky" aria-label="Category, by size" data-reveal><ol>{{range $i, $t := $d.Tabs}}{{if $i}}<li><a href="{{$t.URL}}"{{if $t.On}} aria-current="page"{{end}}><svg viewBox="0 -{{$top}} 10 {{$top}}" preserveAspectRatio="none" aria-hidden="true"><g transform="scale(1 -1)"><rect x="0" y="0" width="10" height="{{$t.N}}"/></g></svg><b>{{$t.N}}</b><span>{{$t.Label}}</span></a></li>{{end}}{{end}}</ol></nav>{{end}}
 {{with $d.Waiting}}<p id="waiting" class="small">{{.}}</p>
 {{end}}{{if $d.ErrorLike}}<p class="notice notice-warn" id="error-like" role="status"><span>Is that an error message? <a href="/down-or-me">See what it likely means →</a></span></p>{{end}}{{with $d.Query}}{{if not (or $d.Matches $d.Unmatched $d.ErrorCode)}}<p class="notice notice-warn" role="status"><span>We don’t track “{{.}}”. Check the spelling, pick one from the list below, or <a href="{{if $.Track}}/add{{else}}#suggest{{end}}">{{if $.Track}}add it{{else}}tell us which one is missing{{end}}</a>.</span></p>{{else if $d.Guessed}}<p class="notice notice-warn" role="status"><span>We don’t track anything called “{{.}}”. A name close to it is below.</span></p>{{end}}{{end}}
 </section>
@@ -31,8 +37,8 @@
 </div>
 <div class="line">
 <form class="find" method="get" action="/tools" role="search">
-{{icon "search"}}<label for="tools-q" class="sr">Find a service</label>
-<input id="tools-q" name="q" type="search" maxlength="80" placeholder="Find a service" autocomplete="off" data-find{{with $d.Query}} value="{{.}}"{{end}}>
+{{kicon "search"}}<label for="tools-q" class="sr">Find a service</label>
+<input id="tools-q" name="q" type="search" maxlength="80" placeholder="Find a service: Cursor, Pinecone, Notion…" autocomplete="off" data-find{{with $d.Query}} value="{{.}}"{{end}}>
 <button type="submit" class="btn2">Find</button>
 </form>
 </div>
@@ -65,7 +71,7 @@
 </section>
 {{end}}
 </div>
-<div class="empty" id="none" hidden>{{icon "search"}}<h3>No match</h3><p>Press Find to look for names close to it, or <a href="{{if .Track}}/add{{else}}#suggest{{end}}">{{if .Track}}add it{{else}}tell us which one is missing{{end}}</a>.</p><button class="btn2" type="button">Clear</button></div>
+<div class="empty" id="none" hidden>{{kicon "search"}}<h3>No match</h3><p>Press Find to look for names close to it, or <a href="{{if .Track}}/add{{else}}#suggest{{end}}">{{if .Track}}add it{{else}}tell us which one is missing{{end}}</a>.</p><button class="btn2" type="button">Clear</button></div>
 {{else}}
 <section id="live"{{template "live" .}}>
 <ul class="svc-tiles view">
@@ -83,7 +89,7 @@
 {{end}}
 </div>
 
-<p class="fine">{{$d.Lede}} <a href="/methodology">How we measure</a></p>
+<p class="fine pg-note">{{kicon "pulse"}}<span>{{$d.Lede}} <a href="/methodology">How we measure</a></span></p>
 {{if .Track}}<section id="suggest" class="card pad between">
 <div class="stack sm"><h2>Is yours missing?</h2>
 <p class="fine">Give your app a page that shows whether it answers, and a badge for your site. Free.{{if .Issues}} Not yours? <a href="{{missingURL ""}}">Tell us which service is missing</a>.{{end}}</p></div>
@@ -106,7 +112,7 @@
 {{with $d.Checks}}
 {{/* Folded on the whole directory, where it is one link per service. */}}
 <details id="down-checks" class="folded"{{if $d.Cat}} open{{end}}>
-<summary><h2 class="h3">Is it down?</h2>{{icon "down"}}</summary>
+<summary><h2 class="h3">Is it down?</h2>{{kicon "down"}}</summary>
 <div class="line tight">
 {{range .}}<a href="{{.URL}}" class="tab">{{.Name}}</a>{{end}}
 </div>

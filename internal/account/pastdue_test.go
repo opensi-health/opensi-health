@@ -38,7 +38,7 @@ func TestPastDueIsNotShownAsPaidThrough(t *testing.T) {
 			}
 		}
 
-		for _, not := range []string{"Paid through", "past_due"} {
+		for _, not := range []string{"Next payment", "past_due"} {
 			if strings.Contains(page, not) {
 				t.Errorf("%s says %q while the payment is overdue", path, not)
 			}
@@ -137,14 +137,14 @@ func TestOnHoldIsNotShownAsPaidThrough(t *testing.T) {
 	f := newPaidFlow(t)
 	f.ok("subscription.active", "active", 30)
 
-	if page := f.pages(f.cookie, "/app/billing"); !strings.Contains(page, "Paid through") {
+	if page := f.pages(f.cookie, "/app/billing"); !strings.Contains(page, "Next payment") {
 		t.Error("a paid plan does not say what it is paid through")
 	}
 
 	f.ok("subscription.on_hold", "on_hold", 60)
 
 	page := f.pages(f.cookie, "/app/billing")
-	if strings.Contains(page, "Paid through") || strings.Contains(page, "halted") || !strings.Contains(page, "On hold") {
+	if strings.Contains(page, "Next payment") || strings.Contains(page, "halted") || !strings.Contains(page, "On hold") {
 		t.Error("a subscription on hold is not shown as one whose payment failed")
 	}
 

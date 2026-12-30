@@ -179,7 +179,7 @@ func TestJourneyASubscription(t *testing.T) {
 
 	// Paid.
 	j.takes(paid)
-	billing().sees("You are on the Pro plan.", "Active", "Paid through 21 Jan 2027", "Manage subscription").lacks("Upgrade to Pro", "Cancelled.")
+	billing().sees("You are on the Pro plan.", "Active", "Next payment 21 Jan 2027", "Manage subscription").lacks("Upgrade to Pro", "Cancelled.")
 	billing().sees("Payments by Dodo Payments")
 
 	// A second checkout would be a second bill.
@@ -200,12 +200,12 @@ func TestJourneyASubscription(t *testing.T) {
 	second := first.Add(31 * day)
 	renewed := dodoEvent{id: "msg_2", kind: "subscription.renewed", status: "active", team: team, next: second}
 	j.takes(renewed)
-	billing().sees("You are on the Pro plan.", "Paid through 21 Feb 2027")
+	billing().sees("You are on the Pro plan.", "Next payment 21 Feb 2027")
 
 	// Dodo sends an event again when it did not hear the answer. The second
 	// delivery is taken and does nothing, also when it comes late.
 	j.takes(dodoEvent{id: "msg_1", kind: "subscription.active", status: "active", team: team, next: first})
-	billing().sees("Paid through 21 Feb 2027")
+	billing().sees("Next payment 21 Feb 2027")
 
 	if n := j.count(`SELECT COUNT(*) FROM billing_events`); n != 2 {
 		t.Errorf("%d events kept, want 2", n)
@@ -215,10 +215,10 @@ func TestJourneyASubscription(t *testing.T) {
 	// when and that no money is taken. Taken back, it says neither.
 	cancelling := dodoEvent{id: "msg_3", kind: "subscription.updated", status: "active", team: team, next: second, cancelling: true}
 	j.takes(cancelling)
-	billing().sees("You are on the Pro plan.", "Pro stays until 21 Feb 2027, and you are not charged again.").lacks("Paid through")
+	billing().sees("You are on the Pro plan.", "Pro stays until 21 Feb 2027, and you are not charged again.").lacks("Next payment")
 
 	j.takes(dodoEvent{id: "msg_4", kind: "subscription.updated", status: "active", team: team, next: second})
-	billing().sees("Paid through 21 Feb 2027").lacks("Cancelled.")
+	billing().sees("Next payment 21 Feb 2027").lacks("Cancelled.")
 
 	cancelling.id = "msg_5"
 	j.takes(cancelling)
@@ -229,17 +229,17 @@ func TestJourneyASubscription(t *testing.T) {
 
 	b = j.signUp("ada@acme.example")
 	j.takes(dodoEvent{id: "msg_6", kind: "subscription.cancelled", status: "cancelled", team: team, next: second, cancelling: true})
-	billing().sees("You are on the Free plan.", "Ended", "Upgrade to Pro").lacks("Pro stays", "Paid through")
+	billing().sees("You are on the Free plan.", "Ended", "Upgrade to Pro", "Your past payments are on Dodo Payments. You are not charged again.").lacks("Pro stays", "Next payment", "Change the card", `id="pays"`)
 
 	// Bought again: a new subscription takes the place of the old one, and a
 	// late word about the old one does not end it.
 	third := j.clock().Add(365 * day)
 	again := dodoEvent{id: "msg_7", kind: "subscription.active", status: "active", team: team, next: third, sub: "sub_second", product: dodoYearly}
 	j.takes(again)
-	billing().sees("You are on the Pro plan.", "Paid through 21 Feb 2028").lacks("Cancelled.")
+	billing().sees("You are on the Pro plan.", "Next payment 21 Feb 2028").lacks("Cancelled.")
 
 	j.takes(dodoEvent{id: "msg_8", kind: "subscription.expired", status: "expired", team: team, next: second})
-	billing().sees("You are on the Pro plan.", "Paid through 21 Feb 2028")
+	billing().sees("You are on the Pro plan.", "Next payment 21 Feb 2028")
 
 	// A renewal that is not paid. With a grace period set at Dodo the
 	// customer keeps the plan while Dodo tries again; without, or when that
@@ -254,14 +254,14 @@ func TestJourneyASubscription(t *testing.T) {
 
 	const late = "The last payment failed"
 
-	step("msg_9", "past_due").sees("You are on the Pro plan.", "Payment failed", "Pro stays on for now, and Dodo Payments tries again.").lacks("Paid through")
+	step("msg_9", "past_due").sees("You are on the Pro plan.", "Payment failed", "Pro stays on for now, and Dodo Payments tries again.").lacks("Next payment")
 	step("msg_10", "on_hold").sees("You are on the Free plan.", "On hold", late, "Pay with a working payment method under Manage subscription to get Pro back.", "Manage subscription").
-		lacks("Paid through", "Upgrade to Pro")
+		lacks("Next payment", "Upgrade to Pro")
 
 	// A new checkout now would bill twice: Dodo still collects on this one.
 	b.open("/app/billing/checkout?plan=pro").answered(http.StatusBadRequest).sees("This team's subscription is on hold, because the last payment failed.")
 
-	step("msg_11", "active").sees("You are on the Pro plan.", "Paid through 21 Feb 2028").lacks(late)
+	step("msg_11", "active").sees("You are on the Pro plan.", "Next payment 21 Feb 2028").lacks(late)
 	step("msg_12", "paused").sees("You are on the Free plan.", "Paused", "The subscription is paused.").lacks("Upgrade to Pro")
 	step("msg_13", "active").sees("You are on the Pro plan.")
 	step("msg_14", "expired").sees("You are on the Free plan.", "Ended", "Upgrade to Pro")

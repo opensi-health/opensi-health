@@ -1,12 +1,28 @@
-{{define "dm-pill"}}{{$w := print .Who}}<span class="pill {{if eq $w "them"}}maj{{else if eq $w "limit"}}deg{{else}}plain{{end}}" data-said>{{.Who.Says}}</span>{{end}}
+{{define "dm-pill"}}{{$w := print .Who}}<span class="pill {{if eq $w "them"}}maj{{else if eq $w "limit"}}deg{{else}}plain{{end}}" data-said>{{if eq $w "them"}}{{dot "major"}}{{else if eq $w "limit"}}{{dot "degraded"}}{{end}}{{.Who.Says}}</span>{{end}}
 {{define "content"}}
 <link rel="stylesheet" href="{{asset "down-or-me.css"}}">
 <script src="{{asset "down-or-me.js"}}" defer></script>
-<div class="wrap text stack page">
-<section class="stack">
+<div class="wrap stack page pg dm-page">
+<section class="pg-hero dm-hero">
+<div class="stack">
 {{template "look-crumbs" .Crumbs}}
 <h1>Is it down, a limit, or you?</h1>
 <p class="lead">Find what your error message likely means. It knows messages from Claude and OpenAI, and links each one to the company’s own page. For Gemini, see <a href="/errors/gemini-api">what its error codes mean</a>.</p>
+</div>
+{{/* The page as a picture: a message goes in, one of four answers comes out,
+     each with how many of the messages it knows give it. */}}
+{{$them := 0}}{{$limit := 0}}{{$you := 0}}{{$unsure := 0}}{{range .D.Groups}}{{range .Rules}}{{$w := print .Who}}{{if eq $w "them"}}{{$them = add $them 1}}{{else if eq $w "limit"}}{{$limit = add $limit 1}}{{else if eq $w "unsure"}}{{$unsure = add $unsure 1}}{{else}}{{$you = add $you 1}}{{end}}{{end}}{{end}}
+<figure class="dm-flow" data-reveal aria-label="A message in, one of four answers out">
+<div class="dm-in"><span class="dm-in-k">{{kicon "alert"}}Your error</span><code>529 Overloaded</code></div>
+<svg class="dm-lines" viewBox="0 0 100 200" preserveAspectRatio="none" aria-hidden="true"><path d="M0 100 C 50 100, 50 25, 100 25"/><path d="M0 100 C 50 100, 50 75, 100 75"/><path d="M0 100 C 50 100, 50 125, 100 125"/><path d="M0 100 C 50 100, 50 175, 100 175"/></svg>
+<ul class="dm-out">
+<li class="maj">{{dot "major"}}<span>Their side</span><b>{{$them}}</b></li>
+<li class="deg">{{dot "degraded"}}<span>A limit</span><b>{{$limit}}</b></li>
+<li class="dm-you">{{kicon "key"}}<span>Your side</span><b>{{$you}}</b></li>
+<li class="none">{{dot "nodata"}}<span>Can’t tell</span><b>{{$unsure}}</b></li>
+</ul>
+<figcaption class="sr">Of the messages it knows, {{$them}} likely mean their side, {{$limit}} a limit on your account, {{$you}} something on your side, and for {{$unsure}} it can’t tell.</figcaption>
+</figure>
 </section>
 
 <section class="dm-box ph-no-capture" id="dm-box" data-others="{{.D.Others}}" data-notyet="{{.D.NotYet}}" hidden>
@@ -24,18 +40,22 @@
 <div id="dm-answer" role="status"></div>
 </section>
 
-<section class="stack">
+<section class="stack lg">
 <h2>How sure is this?</h2>
-<p class="dm-sure">It goes by the words of the message, so it says “likely”. It can’t see your account, and a company can fail before it says so. When no rule fits, it says that it doesn’t know.</p>
+<ul class="dm-sure">
+<li>{{kicon "search"}}<b>It reads the words</b><span>It goes by the words of the message, so it says “likely”.</span></li>
+<li>{{kicon "key"}}<b>It can’t see your account</b><span>And a company can fail before it says so.</span></li>
+<li>{{kicon "help"}}<b>It says when it doesn’t know</b><span>When no rule fits, it says that it doesn’t know.</span></li>
+</ul>
 <p class="fine">Words in quotation marks are copied from the company’s page. The rest is in our words. They are the pages as they stood in December 2026, and a company can change them.</p>
 </section>
 
-<section class="stack xl" id="dm-list">
+<section class="stack lg" id="dm-list">
 <h2>Every message it knows</h2>
-{{range .D.Groups}}{{$co := .Company}}<div class="stack cut">
-<div class="between"><h3 class="dm-co">{{$co.Name}}</h3>{{with $co.Down}}<a href="{{.}}" class="go">Is it down now? →</a>{{end}}</div>
+{{range .D.Groups}}{{$co := .Company}}<div class="stack dm-group cut">
+<div class="between"><h3 class="dm-co">{{$co.Name}} <span class="sec-count">{{len .Rules}}</span></h3>{{with $co.Down}}<a href="{{.}}" class="go">Is it down now? →</a>{{end}}</div>
 <ul class="faq dm-rules">{{range .Rules}}<li id="m-{{.ID}}" data-order="{{.Order}}" data-company="{{.Company}}" data-match="{{.Match}}" data-code="{{.Code}}"{{if .Sure}} data-sure="1"{{end}}>
-<details><summary><span class="dm-line"><span class="mono">{{.Shows}}</span>{{template "dm-pill" .}}</span>{{icon "down"}}</summary>
+<details><summary><span class="dm-line"><span class="mono">{{.Shows}}</span>{{template "dm-pill" .}}</span>{{kicon "down"}}</summary>
 <div class="dm-means"><p>{{.Means}}</p>
 {{if .Quote}}<p>{{$co.Name}}’s page says: “<q class="vendor-quote">{{.Quote}}</q>”</p>
 {{end}}<p><b>What to do:</b> {{.Next}}</p>
@@ -47,7 +67,7 @@
 {{with .D.Codes}}<section class="stack" id="codes">
 <h2>Error codes by service</h2>
 <p class="small">What each code means, in the words of the company’s own page.</p>
-<ul class="linklist">{{range .}}<li><a href="/errors/{{.Def.Slug}}">{{.Def.CallsName}} errors</a></li>{{end}}</ul>
+<ul class="dm-codes">{{range .}}<li><a href="/errors/{{.Def.Slug}}">{{template "mark" dict "D" .Def "Size" ""}}<span>{{.Def.CallsName}} errors</span>{{kicon "next"}}</a></li>{{end}}</ul>
 </section>{{end}}
 </div>
 {{end}}

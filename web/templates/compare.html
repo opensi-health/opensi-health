@@ -1,18 +1,23 @@
 {{define "content"}}
 {{$d := .D}}
-<div class="wrap stack lg">
-<section class="stack">
+<div class="wrap stack lg pg cmp-page">
+<section class="pg-hero cmp-hero">
 {{template "look-crumbs" .Crumbs}}
 <h1>{{title (printf "%s vs %s" (comparedName $d.A) (comparedName $d.B)) (comparedName $d.A) (comparedName $d.B)}}</h1>
-<p class="lead">Two Super Intelligence services side by side, each with the signals we have for it.{{if $d.BothCalled}} We send both the same small request from the same region.{{end}}{{if $d.Gateway}} One of these is a gateway: compare it with going direct.{{end}} {{template "look-sample" .S.Sample}}</p>
+<ul class="cmp-what" aria-label="About these figures">
+<li>{{kicon "layers"}}Side by side</li>
+{{if $d.BothCalled}}<li>{{kicon "globe"}}Same request, same region</li>{{end}}
+{{if $d.Gateway}}<li>{{kicon "sliders"}}One is a gateway: compare it with going direct</li>{{end}}
+{{if .S.Sample}}<li>{{template "look-sample" .S.Sample}}</li>{{end}}
+</ul>
 </section>
 
-<section id="live" class="two even"{{template "live" .}}>
+<section id="live" class="two even cmp-two"{{template "live" .}}>
 {{template "side" dict "NoStrip" $d.NoStrip "V" $d.A "O" $d.B "Inc" $d.IncA "Now" .Now "CrowdOn" $d.CrowdOn "History" $d.History}}
 {{template "side" dict "NoStrip" $d.NoStrip "V" $d.B "O" $d.A "Inc" $d.IncB "Now" .Now "CrowdOn" $d.CrowdOn "History" $d.History}}
 </section>
 
-<section class="line">
+<section class="line cmp-links">
 <a href="/is-{{$d.A.Def.Slug}}-down" class="tab">Is {{theName $d.A.Def.ShortName}} down?</a>
 <a href="/is-{{$d.B.Def.Slug}}-down" class="tab">Is {{theName $d.B.Def.ShortName}} down?</a>
 {{if $.HasFastest}}<a href="/fastest-llm-api" class="tab">Fastest LLM API right now</a>{{end}}
@@ -24,7 +29,7 @@
 
 {{define "side"}}
 {{$v := .V}}{{$o := .O}}
-<div class="card pad stack md">
+<div class="card pad stack md cmp-side">
 <div class="between">
 <h2 class="line"><a href="/status/{{$v.Def.Slug}}" class="who-link">{{template "mark" dict "D" $v.Def "Size" ""}}{{comparedName $v}}</a></h2>
 {{template "st" $v.Status}}

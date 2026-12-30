@@ -3,17 +3,17 @@
 <div id="live"{{template "live" .}}>
 {{/* The first screen: the answer, since when, what to do about it, and the
      last 24 hours as a tower. */}}
-<section class="svc-first{{if not $d.Tower}} plain{{end}}">
+<section class="svc-first night sa-reveal{{if not $d.Tower}} plain{{end}}" data-reveal>
 <div class="svc-text">
 <div class="svc-name">{{template "look-crumbs" .Crumbs}}
 {{if not $d.Tower}}{{template "mark" dict "D" $v.Def "Size" "xl"}}{{end}}<h1>{{title (printf "%s status" $v.Def.Name) $v.Def.Name}}</h1></div>
 <div class="svc-say {{sk $v.Status}}">{{glyph $v.Status}}<p class="svc-answer">{{$d.Answer}}</p>
-{{with $v.Open}}{{$row := $d.Row}}<p class="why"><a href="/incidents/{{.ID}}">{{if .Recovering}}Incident just ending: {{end}}{{or $row.Title "See the incident"}}&nbsp;→</a>{{with $d.Since}} <span>{{.}}</span>{{end}}{{if eq $v.Status.Slug "degraded"}} <span class="pill deg">Degraded</span>{{end}}</p>{{else}}{{if eq $v.Status.Slug "degraded"}}<p class="why"><span class="pill deg">Degraded</span></p>{{end}}{{end}}
+{{with $v.Open}}{{$row := $d.Row}}<p class="why"><a href="/incidents/{{.ID}}">{{if .Recovering}}Incident just ending: {{end}}{{or $row.Title "See the incident"}}&nbsp;→</a>{{with $d.Since}} <span>{{.}}</span>{{end}}{{if eq $v.Status.Slug "degraded"}} <span class="pill deg">{{dot "degraded"}}Degraded</span>{{end}}</p>{{else}}{{if eq $v.Status.Slug "degraded"}}<p class="why"><span class="pill deg">{{dot "degraded"}}Degraded</span></p>{{end}}{{end}}
 {{/* The words that name the official page are the link to it. */}}
 {{with $d.Says}}<p id="verdict" class="why" role="status">{{.}}</p>{{end}}
 {{with $d.Why}}<p class="why">{{.}}</p>{{end}}
 {{if $v.Maintenance}}<p class="why">{{$d.Official}}</p>{{end}}
-{{if $v.Crowd.Spike}}<p class="why"><span class="pill deg">Users reporting problems</span></p>{{end}}</div>
+{{if $v.Crowd.Spike}}<p class="why"><span class="pill deg">{{dot "degraded"}}Users reporting problems</span></p>{{end}}</div>
 <div class="svc-acts">
 {{/* While alerts are coming soon the form below is the one control that
      takes an address; this button leads to it. A page that monitors
@@ -24,7 +24,7 @@
 {{if $d.CrowdOn}}{{template "report-form" dict "V" $v "ID" "report-status" "Label" "I’m having a problem" "Wrap" "svc-report" "Class" "btn2 big"}}{{end}}
 {{if readsErrors $v.Def.Slug}}<a href="/down-or-me" class="quiet">Got an error message?<span class="sr"> See if it’s them or you</span> →</a>{{end}}
 </div>
-<p class="svc-from">{{range $i, $u := $d.From}}<span>{{if $i}}<i>· </i>{{end}}{{$u}}</span> {{end}}{{if not $v.LastCheck.IsZero}}<span><i>· </i>last check {{ago (readAt $v) .Now}}</span>{{end}}{{if $v.Sample}} <span>{{template "look-sample" $v.Sample}}</span>{{end}}{{if $d.CrowdOn}} <span><i>· </i>{{if $v.Crowd.LastHour}}user reports: {{lower $d.Crowd}}{{else}}no user reports in the last hour{{end}}</span>{{end}}</p>
+<p class="svc-from">{{range $i, $u := $d.From}}<span>{{if $i}}<i>· </i>{{end}}{{$u}}</span> {{end}}{{if not $v.LastCheck.IsZero}}<span class="svc-live"><i>· </i>last check {{ago (readAt $v) .Now}}</span>{{end}}{{if $v.Sample}} <span>{{template "look-sample" $v.Sample}}</span>{{end}}{{if $d.CrowdOn}} <span><i>· </i>{{if $v.Crowd.LastHour}}user reports: {{lower $d.Crowd}}{{else}}no user reports in the last hour{{end}}</span>{{end}}</p>
 </div>
 {{with $d.Tower}}{{template "look-tower" .}}{{end}}
 </section>
@@ -39,20 +39,20 @@
      under the signals, with what it does not test (reachOnly). A section
      with no figure is left out: an empty landmark is a gap on the page and
      a stop for a screen reader. */}}
-{{if and (not (reachOnly $v)) (or $v.HasUptime $v.Has90d $v.P95Hour)}}<section aria-label="Key numbers"><dl class="facts">
-{{if $v.HasUptime}}<div><dt>Uptime · 24 hours</dt><dd>{{pct $v.Uptime24h}}</dd></div>{{end}}
-{{if $v.Has90d}}<div><dt>Uptime · {{daySpan (figureDays $v.Days)}}</dt><dd>{{pct $v.Uptime90d}}</dd></div>{{end}}
+{{if and (not (reachOnly $v)) (or $v.HasUptime $v.Has90d $v.P95Hour)}}<section aria-label="Key numbers" class="svc-key sa-reveal" data-reveal><dl class="facts">
+{{if $v.HasUptime}}<div><dt>Uptime · 24 hours</dt><dd>{{pct $v.Uptime24h}}<span class="svc-meter" aria-hidden="true"><i style="width: {{meter $v.Uptime24h}}%"></i></span></dd></div>{{end}}
+{{if $v.Has90d}}<div><dt>Uptime · {{daySpan (figureDays $v.Days)}}</dt><dd>{{pct $v.Uptime90d}}<span class="svc-meter" aria-hidden="true"><i style="width: {{meter $v.Uptime90d}}%"></i></span></dd></div>{{end}}
 {{if $v.P95Hour}}<div><dt>p95 first token · 1 hour</dt><dd>{{ms $v.P95Hour}}</dd></div>{{end}}
-{{if $v.HasUptime}}<div><dt>Errors · 24 hours</dt><dd>{{pct $v.Errors24h}}{{if $v.Failures}}<small><a href="#failed-checks">See the latest failed checks →</a></small>{{end}}</dd></div>{{end}}
+{{if $v.HasUptime}}<div><dt>Errors · 24 hours</dt><dd>{{pct $v.Errors24h}}<span class="svc-meter bad" aria-hidden="true"><i style="width: {{meter $v.Errors24h}}%"></i></span>{{if $v.Failures}}<small><a href="#failed-checks">See the latest failed checks →</a></small>{{end}}</dd></div>{{end}}
 </dl></section>{{end}}
 
 {{/* What each source says, when there is more than one. */}}
-{{if or (not (nodata $v.Measured)) $d.Website}}<section aria-label="Signals" class="card pad">
+{{if or (not (nodata $v.Measured)) $d.Website}}<section aria-label="Signals" class="card pad svc-signals">
 <ul class="signals across">
 {{if not (nodata $v.Measured)}}<li>{{glyph $v.Measured}}<div><b>{{if measuredByUs $v}}Measured by us{{else}}API endpoint check{{end}}</b><span>{{$d.Measured}}</span></div></li>{{end}}
 {{/* A website check is a note. It is never the status, so it has no colour
      of a status and stands beside the signals that decide one. */}}
-{{with $d.Website}}<li id="website-note">{{icon "ext"}}<div><b>Website check</b><span>{{.}}</span></div></li>{{end}}
+{{with $d.Website}}<li id="website-note">{{kicon "ext"}}<div><b>Website check</b><span>{{.}}</span></div></li>{{end}}
 {{if not (nodata $v.Official)}}<li>{{glyph $v.Official}}<div><b>Official status page</b><span class="dotted"><span>{{$d.Official}}</span>{{if not $v.OfficialAt.IsZero}} <span><i>· </i>read {{ago $v.OfficialAt $.Now}}</span>{{end}}</span></div></li>{{end}}
 </ul>
 </section>
@@ -70,17 +70,17 @@
      a status for each day, from the provider’s own page, and no figure. Its
      bars are its own days and no more: they count what the heading counts. */}}
 {{with $d.History}}{{$n := len .Days}}
-<section id="{{.ID}}" class="stack">
+<section id="{{.ID}}" class="stack svc-days sa-reveal" data-reveal>
 <div class="between"><h2>{{.What}} · {{daySpan $n}}</h2>{{template "look-key"}}</div>
 <div class="{{if lt $n 14}}few-days{{end}}"><span class="strip big{{if gt $n 30}} d90{{end}}" role="img" aria-label="{{.What}}, day by day, over {{daySpan $n}}">{{range .Days}}<i class="{{sk .Status}}" data-tip="{{.Tip}}"></i>{{end}}</span>
 <div class="axis">{{if gt $n 1}}{{if gt $n 30}}<span class="w">{{(index .Days 0).Date | date}}</span><span class="n">30 days ago</span>{{else}}<span>{{(index .Days 0).Date | date}}</span>{{end}}{{end}}<span>Today</span></div></div>
-<details class="days-list" id="days-list"><summary>See the days as a list {{icon "down"}}</summary><ul>{{range .Days}}<li><span>{{.Tip}}</span>{{glyph .Status}}</li>{{end}}</ul></details>
+<details class="days-list" id="days-list"><summary>See the days as a list {{kicon "down"}}</summary><ul>{{range .Days}}<li><span>{{.Tip}}</span>{{glyph .Status}}</li>{{end}}</ul></details>
 {{with $l.Months}}<div class="line tight"><span class="small">{{figureTitle $v}} by month</span>{{range .}}<a href="{{.URL}}" class="tab">{{.Label}}</a>{{end}}</div>{{end}}
 </section>
 {{end}}
 
 
-<section id="outages" class="stack">
+<section id="outages" class="stack svc-outages sa-reveal" data-reveal>
 <div class="between"><h2>Outages and incidents</h2>{{if $l.Outages}}<a href="{{$l.Outages}}" class="go">All {{$v.Def.Name}} outages →</a>{{end}}</div>
 {{with $d.Recent}}<ul class="rows lined">{{range .}}<li>{{template "row-inc" dict "I" . "Now" $.Now "Service" false}}</li>{{end}}</ul>{{else}}<p class="lead">{{$d.NoIncidents}}</p>{{end}}
 </section>
@@ -158,9 +158,9 @@
 {{with $d.RunsOn}}{{template "look-runs-on" .}}{{end}}
 
 {{if $d.Related}}
-<section class="stack lg">
+<section class="stack lg svc-related">
 <h2>Related services</h2>
-<ul class="wall-of">{{range $d.Related}}<li><a class="svc-tile" href="/status/{{.Slug}}">{{template "mark" dict "D" . "Size" "lg"}}<b>{{.Name}}</b></a></li>{{end}}</ul>
+<ul class="wall-of">{{range $d.Related}}<li><a href="/status/{{.Slug}}">{{template "mark" dict "D" . "Size" "xl"}}<b>{{.Name}}</b></a></li>{{end}}</ul>
 </section>
 {{end}}
 

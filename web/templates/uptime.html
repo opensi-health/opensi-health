@@ -31,7 +31,7 @@
 <span class="strip big" role="img" aria-label="{{$t}}, day by day, over {{daySpan $n}} of {{$d.Month}}">{{range $d.Days}}<i class="{{sk .Status}}" data-day="{{.Date.Format "2006-01-02"}}" data-tip="{{.Tip}}"></i>{{end}}</span>
 <div class="axis"><span>{{(index $d.Days 0).Date | date}}</span>{{if gt $n 1}}<span>{{(index $d.Days (add $n -1)).Date | date}}</span>{{end}}</div>
 </div>
-<details class="days-list"><summary>See the days as a list {{icon "down"}}</summary><ul>{{range $d.Days}}<li><span>{{.Tip}}</span>{{glyph .Status}}</li>{{end}}</ul></details>
+<details class="days-list"><summary>See the days as a list {{kicon "down"}}</summary><ul>{{range $d.Days}}<li><span>{{.Tip}}</span>{{glyph .Status}}</li>{{end}}</ul></details>
 </section>
 {{else}}
 <p class="fine">Day-by-day bars are kept for 90 days. The figures above are from the report stored when the month ended.</p>

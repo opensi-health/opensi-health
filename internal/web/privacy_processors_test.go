@@ -66,7 +66,7 @@ func TestThePrivacyPageAndTheTermsAreDatedApart(t *testing.T) {
 
 	w, _ := site(t)
 
-	for name, want := range map[string]string{"privacy": "31 December 2026", "terms": "26 December 2026"} {
+	for name, want := range map[string]string{"privacy": "30 December 2026", "terms": "26 December 2026"} {
 		if body := squeeze(do(t, w.static_(name), in{}).body); !strings.Contains(body, "Last updated "+want) {
 			t.Errorf("/%s does not say it was last updated on %s", name, want)
 		}

@@ -37,7 +37,7 @@
 <fieldset class="stack fs" id="picks" data-most="{{$d.MaxUses}}" data-free="no">
 <legend><b>What does it run on?</b></legend>
 <div class="pick">{{range $d.First}}{{template "owner-pick" .}}{{end}}</div>
-{{if $d.Rest}}<details class="folded"><summary class="go">More services {{icon "down"}}</summary>
+{{if $d.Rest}}<details class="folded"><summary class="go">More services {{kicon "down"}}</summary>
 <div class="stack sm"><input class="in short" type="search" id="pick-find" aria-label="Find a service" placeholder="Find a service" autocomplete="off" hidden>
 <div class="pick" id="pick-rest">{{range $d.Rest}}{{template "owner-pick" .}}{{end}}</div></div></details>{{end}}
 <p class="small" id="picks-count" role="status">Up to {{$d.MaxUses}}.{{if not $d.Tracked}} Pick at least one.{{end}}</p>
@@ -70,7 +70,7 @@
 <div class="stack sm"><h2>1. Add this line to the head of your home page</h2>
 <pre class="code" tabindex="0" id="owner-line">{{.Meta}}</pre>
 <div class="line" data-script hidden><button type="button" class="btn2" data-copy="{{.Meta}}">Copy the line</button><button type="button" class="btn2" data-copy="{{.Ask}}">Copy as a request for your app builder</button></div></div>
-<details class="folded" id="other-ways"><summary class="go">Or use a file or DNS {{icon "down"}}</summary>
+<details class="folded" id="other-ways"><summary class="go">Or use a file or DNS {{kicon "down"}}</summary>
 <div class="stack">
 <p class="wrap-any">A text file at <code>{{.File}}</code>, or a DNS record of type TXT at <code>{{.Record}}</code>, that holds only this:</p>
 <pre class="code" tabindex="0">{{.Value}}</pre>
