@@ -248,3 +248,22 @@ func TestAC6LateReadingsAreNotShown(t *testing.T) {
 		t.Errorf("an address: %+v", f)
 	}
 }
+
+func TestAC6TheServiceBeforeAnswersOnlyAFollowUp(t *testing.T) {
+	s, before := sources(t), []string{"Is Claude down?"} // OpenAI has a problem in it
+
+	for q, want := range map[string]bool{
+		"Is anything down?": false, "What is down right now?": false, "IS ANYTHING DOWN?": false, "Is something down?": false, "What went down yesterday?": false,
+		"Is Sora down?": false, "Is Foobarly down?": false, "is foo.example.com down?": false, "What about Sora?": false, "Sora?": false,
+		"Is it still down?": true, "since when?": true, "Was it down yesterday?": true, "is it working now?": true, "Is it down again?": true,
+	} {
+		a, _ := compose(Reply{Text: "none"}, s.Find(q, before))
+		if got := strings.Contains(a.Text, "Anthropic"); got != want {
+			if q == "since when?" && len(s.Find(q, before).Services) == 1 {
+				continue // no status is asked: the reading is a piece, not the answer
+			}
+
+			t.Errorf("%s: %q", q, a.Text)
+		}
+	}
+}

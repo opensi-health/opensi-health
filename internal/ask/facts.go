@@ -85,7 +85,7 @@ func (s Sources) Find(question string, before []string) Facts {
 	slugs, strange := s.named(names, snap, question)
 	followed := false
 
-	for i := len(before) - 1; i >= 0 && len(slugs) == 0; i-- {
+	for i := len(before) - 1; i >= 0 && len(slugs) == 0 && len(strange) == 0 && goesOn(question); i-- {
 		slugs, _ = s.named(names, snap, before[i])
 		followed = len(slugs) > 0
 	}
@@ -343,9 +343,47 @@ var ofEverything = map[string]bool{}
 func init() {
 	for _, w := range strings.Fields(`a ai all an and any anything api apis app apps are aren't at being big broken cause caused causing companies currently degraded did does down else everything experiencing fine going happening has have having
 		here hey hi how i in incident incidents internet is isn't issue issues it know list llm llms me model models moment not now of offline ok okay on online open or other out outage outages please problem problems provider providers
-		right see service services show slow some something status still tell that the there these they this today together tool tools trouble unavailable up us was watch we web went were why what whats what's which who with work working works yesterday you`) {
+		right see service services show slow some something status still tell that the there these they this today together tool tools trouble unavailable up us was watch we web were why what whats what's which who with work working works you`) {
 		ofEverything[w] = true
 	}
+}
+
+// goingOn are the other words of a question that goes on about the service of
+// the one before: "since when?", "was it down yesterday?".
+var goingOn = map[string]bool{}
+
+func init() {
+	for _, w := range strings.Fields(`about after again ago already back before cause caused day days earlier ended fixed for happen happened history hour hours just last late lately long month more often reason recent recently resolved since so start started then time times until week weeks went when will yesterday yet`) {
+		goingOn[w] = true
+	}
+}
+
+// goesOn reports whether a question that names no service may be about the one
+// asked before. A question about all of them is not, and neither is one with a
+// word that may be a name: the reading of another would be taken for its own.
+// One that asks for no status gets no reading as its answer, so it may be.
+func goesOn(question string) bool {
+	if !asksTrouble.MatchString(question) && !asksStatus.MatchString(question) && len(strings.Fields(question)) > 4 ||
+		asksHow.MatchString(question) || errorish.MatchString(question) {
+		return true
+	}
+
+	back := false
+
+	for _, w := range wordsOf(question) {
+		if !ofEverything[w] && !goingOn[w] {
+			return false
+		}
+
+		back = back || w == "it" || w == "they" || w == "that" || w == "happened"
+	}
+
+	return back || !asksAll.MatchString(question)
+}
+
+// wordsOf are the words of a question in small letters.
+func wordsOf(question string) []string {
+	return strings.FieldsFunc(strings.ToLower(strings.ReplaceAll(question, "’", "'")), func(r rune) bool { return !unicode.IsLetter(r) && !unicode.IsDigit(r) && r != '\'' })
 }
 
 // ofAll reports whether a question is about every service, and names none.
@@ -354,7 +392,7 @@ func ofAll(question string) bool {
 		return false
 	}
 
-	for _, w := range strings.FieldsFunc(strings.ToLower(strings.ReplaceAll(question, "’", "'")), func(r rune) bool { return !unicode.IsLetter(r) && !unicode.IsDigit(r) && r != '\'' }) {
+	for _, w := range wordsOf(question) {
 		if !ofEverything[w] {
 			return false
 		}
