@@ -1395,8 +1395,8 @@ func (w *Web) Register(app *gofr.App) {
 	app.GET("/admin/spend", w.admin)
 	app.GET("/admin/config", w.admin)
 	app.GET("/admin/usage", w.adminUsage)
-	app.GET(storagePath, w.adminStorage)
-	app.POST(storagePath, w.adminStorageCheck)
+	app.GET("/admin/storage", w.adminStorage)
+	app.POST("/admin/storage", w.adminStorageCheck)
 	app.POST("/admin/reload", w.adminReload)
 	app.POST("/admin/cause/{incident}/hide", w.adminHideCause)
 
