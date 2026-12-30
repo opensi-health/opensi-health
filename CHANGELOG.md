@@ -18,6 +18,9 @@ first. A new section here, merged to `main`, is a release: CI tags it
 - A service's page puts the answer first, beside a tower with one floor for
   each of the last 24 hours. An hour we have no reading of is dark.
 - Pricing: both plans start on one line, with the button above the list.
+- Billing says when the next payment is, also during the free trial, and no
+  longer offers to change the card of a plan that has ended. After a checkout it
+  opens under its plain address.
 - Drawings move once, when they come into view, and then stand still. With
   "reduce motion" set they don't move.
 

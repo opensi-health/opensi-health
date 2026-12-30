@@ -2420,7 +2420,44 @@ func (h *Handlers) Dashboard(ctx *gofr.Context) (any, error) {
 		return out, err
 	}
 
+	req := httpx.From(ctx)
+	if to := billingReturn(req.Path, req.Query); to != "" {
+		return redirect(to)
+	}
+
 	return h.dashboard(ctx, s, nil, nil)
+}
+
+// billingReturn is the plain address of Billing when it was opened with more
+// than the page reads, or "" when there is nothing to leave out.
+func billingReturn(path string, q url.Values) string {
+	if path != BillingPath {
+		return ""
+	}
+
+	kept, more := url.Values{}, false
+
+	for k, vs := range q {
+		v := q.Get(k)
+
+		switch k {
+		case "msg", "period", "offer", "ours":
+			if v != "" {
+				kept.Set(k, v)
+			}
+		default:
+			more = more || strings.Join(vs, "") != ""
+		}
+	}
+
+	switch {
+	case !more:
+		return ""
+	case len(kept) == 0:
+		return BillingPath
+	}
+
+	return BillingPath + "?" + kept.Encode()
 }
 
 // done ends a POST: back to the page of the dashboard the form is on, with a

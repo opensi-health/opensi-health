@@ -320,7 +320,7 @@ func TestFreeProAndAPaymentLeaveEachOtherAlone(t *testing.T) {
 		id := give(f)
 		f.ok("subscription.active", "active", 30)
 
-		if page := f.pages(f.cookie, "/app/billing"); strings.Contains(page, `id="free-pro"`) || !strings.Contains(page, "Paid through") {
+		if page := f.pages(f.cookie, "/app/billing"); strings.Contains(page, `id="free-pro"`) || !strings.Contains(page, "Next payment") {
 			t.Error("Billing speaks of the free Pro to somebody who pays")
 		}
 
