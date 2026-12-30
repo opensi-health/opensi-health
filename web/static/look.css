@@ -1484,7 +1484,7 @@ main .night.pad:not(.first):not(.svc-first) { --host: var(--surface-1); --ground
 .ring .pause, .flow .pause { position: absolute; right: 0; bottom: 0; z-index: 3; } .flow .pause { top: var(--space-2); right: var(--space-2); bottom: auto; }
 @media (prefers-reduced-motion: no-preference) {
   :is(.story, .flow)[data-watched] .pause, [data-drift] + .wall-foot .pause { display: grid; }
-  :is(.story, .flow, .wall-stage):not([data-in-view]) :is(*, *::before, *::after), [data-still] :is(.story, .flow, .wall-stage) :is(*, *::before, *::after) { animation-play-state: paused !important; }
+  :is(.story, .flow, .wall-stage):not([data-in-view]) *, :is(.story, .flow, .wall-stage):not([data-in-view]) *::before, :is(.story, .flow, .wall-stage):not([data-in-view]) *::after, [data-still] :is(.story, .flow, .wall-stage) *, [data-still] :is(.story, .flow, .wall-stage) *::before, [data-still] :is(.story, .flow, .wall-stage) *::after { animation-play-state: paused !important; }
 }
 
 /* The close: what to do, and the source */
