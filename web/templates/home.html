@@ -25,8 +25,8 @@
 {{end}}{{if $sp.Open}}<a class="city-ask" href="/sponsor">Your logo here?</a>
 {{end}}</section>
 
-{{template "home-services" $d}}
 {{with $d.Week}}{{template "home-week" dict "W" . "Now" $.Now}}{{end}}
+{{template "home-services" $d}}
 {{template "what-we-do" .}}
 </div>
 
@@ -80,12 +80,12 @@
      read now, the app as the city draws it, and an alert in the words we send
      for an incident on the site. */}}
 {{define "what-we-do"}}{{$d := .D}}<section id="what" class="wrap what-we-do" aria-labelledby="what-title">
-<h2 id="what-title" class="sec-title">{{kicon "bell"}}Know when something breaks</h2>
+<h2 id="what-title" class="sec-title">Know when something breaks</h2>
 <ul class="story" data-reveal>
 <li><div class="demo" aria-hidden="true"><p class="demo-field">{{kicon "search"}}<span class="typed">Is {{with $d.Shown}}{{.Name}}{{else}}ChatGPT{{end}} down?</span></p>{{with $d.Shown}}<p class="demo-answer">{{template "mark" dict "D" .V.Def "Size" ""}}<span><b>{{.Name}}</b><span class="st {{sk .Status}}">{{glyph .Status}}{{.Detail}}</span></span></p>{{end}}<p class="demo-sources"><span>{{kicon "globe"}}Status page</span><span>{{kicon "pulse"}}Our checks</span><span>{{kicon "flag"}}Reports</span></p></div>
 <div class="proof-text"><h3>Is it them or you?</h3><p><a href="/down-or-me">Paste your error message →</a></p></div></li>
 {{if or .OwnApp .Track}}<li><div class="demo" aria-hidden="true"><span class="demo-tag">Example</span><p class="demo-host"><span class="host">yourapp.com</span><span class="demo-say">{{template "answer-up"}}Up</span></p><p class="demo-ticks"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i class="bad"></i><i></i><i></i><i></i><i></i></p><p class="demo-axis"><span>24 hours ago</span><span>now</span></p><p class="demo-stats"><span><b>99.7%</b> up</span><span><b>288</b> checks</span><span><b>1</b> failed</span></p></div>
-<div class="proof-text">{{if .OwnApp}}<h3>Watch your own app</h3><p>We check it every 5 minutes.</p>{{else}}<h3>A page for your own app</h3>{{end}}{{if .Track}}<p><a href="/add">Give it a public page and a badge</a></p>{{end}}</div></li>{{end}}
+<div class="proof-text">{{if .OwnApp}}<h3>Watch your own app</h3><p>We check it every 5 minutes.</p><p><a href="/watch">Add your app →</a></p>{{else}}<h3>A page for your own app</h3>{{if .Track}}<p><a href="/add">Give it a public page and a badge →</a></p>{{end}}{{end}}</div></li>{{end}}
 {{if .Can "alerts"}}<li><div class="demo" aria-hidden="true"><span class="demo-tag">Example</span><div class="notes">{{with $d.Alert}}<div class="slot"><div class="mail"><p class="demo-from"><b>OpenSI Health</b><span>now</span></p><div class="shot-alert {{sk .Status}}"><b>{{.Name}}: {{.State}}</b><p>{{.Name}} {{.Has}}.{{with .Title}} {{.}}.{{end}}</p></div></div></div>{{end}}<div class="slot"><div class="note"><p class="demo-from"><b>OpenSI Health</b><span>now</span></p><p class="note-body">{{template "answer-down"}}yourapp.com is down</p></div></div><div class="slot"><div class="note"><p class="demo-from"><b>OpenSI Health</b><span>now</span></p><p class="note-body">{{template "answer-up"}}yourapp.com is back up</p></div></div></div></div>
 <div class="proof-text"><h3>Alerts where you work</h3><p>{{$d.Channels}}</p><p><a href="/alerts">Set up alerts →</a></p></div></li>{{end}}
 </ul>
@@ -120,15 +120,14 @@
 {{range .Board.Watched}}<li><a href="/status/{{.V.Def.Slug}}" data-service="{{.V.Def.Slug}}" class="svc-tile">{{template "mark" dict "D" .V.Def "Size" "lg"}}<span class="t"><b>{{.V.Def.Name}}</b><small class="st {{sk .Status}}">{{glyph .Status}}{{.Detail}}</small></span></a></li>{{end}}
 </ul>
 </div>
-<div class="wall-foot"><a href="/tools" class="go">All services →</a>{{template "pause"}}</div>
-{{with .More}}<p class="home-more"><a href="{{.URL}}">Other big services</a>, such as {{.Names}}{{with .Bad}}: {{.}}{{end}}</p>
-{{end}}</section>{{end}}{{end}}
+<div class="wall-foot"><a href="/tools" class="go">All services →</a>{{with .More}}<p class="home-more"><a href="{{.URL}}">Other big services</a>, such as {{.Names}}{{with .Bad}}: {{.}}{{end}}</p>{{end}}{{template "pause"}}</div>
+</section>{{end}}{{end}}
 
 {{/* "This week": three figures and the incidents of each of its seven days.
      It is not set against the week before: services are added every week, so
      the two would count different lists. */}}
 {{define "home-week"}}{{$w := .W}}<section id="week" class="wrap" aria-labelledby="week-title">
-<div class="sec-head"><h2 id="week-title" class="sec-title">{{kicon "pulse"}}This week</h2><a href="/incidents" class="go">All incidents →</a></div>
+<div class="sec-head"><h2 id="week-title" class="sec-title">This week</h2><a href="/incidents" class="go">All incidents →</a></div>
 <div class="week-in">
 <dl class="week-band">
 <div><dt>{{kicon "alert"}}Incidents</dt><dd class="num">{{num $w.Incidents}}</dd></div>

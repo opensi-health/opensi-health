@@ -19,8 +19,8 @@ first. A new section here, merged to `main`, is a release: CI tags it
 
 ### Changed
 
-- Home is shorter and calmer. The services come first, then the week in three
-  figures and seven bars, then what you can do here as three pictures side by
+- Home is shorter and calmer. The week in three figures and seven bars comes
+  first, then the services, then what you can do here as three pictures side by
   side that can be read at once. The turning ring, the drawing of the sources,
   the two incident lists and the closing block are gone: the incidents page,
   "How we measure" and the header have the same.

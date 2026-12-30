@@ -221,15 +221,23 @@ func began(v *engine.Service) time.Time {
 }
 
 // shownTile is the service whose status stands as the picture of the first
-// point: the first one people look at that has a reading now, or nil.
-func shownTile(tiles []tile) *tile {
+// point: the first one people look at that has a reading now, or nil. The
+// service of the example alert beside it comes last: an alert of an incident
+// that is over would seem to contradict its status.
+func shownTile(tiles []tile, beside *alertPicture) *tile {
+	var last *tile
+
 	for i := range tiles {
-		if tiles[i].Status != status.NoData {
-			return &tiles[i]
+		switch t := &tiles[i]; {
+		case t.Status == status.NoData:
+		case beside != nil && t.V.Def.Name == beside.Name:
+			last = t
+		default:
+			return t
 		}
 	}
 
-	return nil
+	return last
 }
 
 // alertPicture is an alert as we send it: the subject and the first sentence
@@ -532,12 +540,13 @@ func (w *Web) homeOf(p *Page) *Page {
 	line := nowOf(s, hero, board, p.Now)
 	all := len(homeTiles(s, p.Now))
 	listed := w.listRows(s, listFilter{}, p.Now)
+	alert := alertShown(s, p.Now)
 
 	p.D = map[string]any{
 		"Fine": fineOf(s, line), "Basis": basisLine(s, w.Config.Get().Cost),
 		"Headline": heroHeadline, "What": whatWeSay(p.OwnApp()), "Tell": tellOf(p.OwnApp(), p.Can(account.FeatureAlerts)), "Channels": p.AlertChannels(), "Sentence": p.aiSentence(), "Now": line, "Board": board,
 		"All": all, "City": w.cityOf(s, p.Now), "Signs": w.signsURL(), "Host": w.hostOf(), "Apps": chooserApps(w.BaseURL+"/mcp", p.MyServices),
-		"Shown": shownTile(board.Watched), "Alert": alertShown(s, p.Now), "More": moreOf(p.S),
+		"Shown": shownTile(board.Watched, alert), "Alert": alert, "More": moreOf(p.S),
 		"Week": weekOf(listed, incidentRows(s), FirstRead(s), p.Now),
 	}
 
