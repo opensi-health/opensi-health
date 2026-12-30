@@ -23,7 +23,7 @@
 .ask-turns { display: grid; } .ask-turns:empty { display: none; }
 .ask-turn { display: grid; gap: 8px; padding-top: 8px; font-size: 17px; line-height: 1.55; color: var(--ink); }
 .ask .ask-q { color: var(--ink-muted); font-size: 14px; line-height: 22px; white-space: pre-wrap; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
-.ask-t { white-space: pre-line; }
+.ask-t { display: grid; gap: 10px; }
 .ask-more { display: flex; flex-wrap: wrap; gap: 4px 20px; font-size: 14px; line-height: 22px; }
 .ask-more i { display: inline-block; width: 8px; height: 8px; margin-right: 8px; border-radius: 50%; background: var(--line2); }
 .ask-more i.operational { background: var(--ok); } .ask-more i.degraded { background: var(--deg); } .ask-more i.partial-outage { background: var(--part); } .ask-more i.major-outage { background: var(--maj); }

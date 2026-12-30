@@ -117,9 +117,16 @@ func readOf(t *testing.T, services ...string) Sources {
 	}
 
 	clock := func() time.Time { return testNow }
+	beat := clock
+
+	// "late" stands for our own checks having stopped a while ago.
+	if slices.Contains(services, "late") {
+		beat = func() time.Time { return testNow.Add(-10 * time.Minute) }
+	}
+
 	eng := engine.New(engine.Options{
 		Config: holder, Region: "bom", Getenv: func(string) string { return "" },
-		Simulated: func(*catalog.Monitor) bool { return false }, Heartbeat: clock,
+		Simulated: func(*catalog.Monitor) bool { return false }, Heartbeat: beat,
 	})
 
 	for _, m := range holder.Get().Catalog.Monitors {
@@ -173,5 +180,58 @@ func TestAPieceIsAWholeText(t *testing.T) {
 				t.Errorf("%s: %q", q, x.Text)
 			}
 		}
+	}
+}
+
+func TestAStatusIsAnsweredByItsReadingAlone(t *testing.T) {
+	r := mcp.StatusRead{Answer: "No, the Gemini API is working."}
+	if got := said(r); got != "The Gemini API is working." {
+		t.Errorf("shown: %q", got)
+	}
+
+	for _, x := range sources(t).Find("Is Claude down?", nil).List {
+		if !strings.HasPrefix(x.Href, "/status/") {
+			t.Errorf("a piece that adds nothing to a status: %+v", x)
+		}
+	}
+}
+
+func shownOf(s Sources, q string) Answer {
+	a, _ := compose(Reply{Text: "none"}, s.Find(q, nil))
+
+	return a
+}
+
+func TestAC6NoAllClearForANameWeDontKnow(t *testing.T) {
+	s := sources(t) // OpenAI has a problem in it
+
+	for _, q := range []string{"Is anything down?", "Is there anything down?", "Anything down?", "What is down right now?", "Which services have problems?", "Is everything working together?"} {
+		if got := shownOf(s, q).Text; !strings.Contains(got, "OpenAI") {
+			t.Errorf("%s: %q", q, got)
+		}
+	}
+
+	well := readOf(t, "anthropic")
+	well.Web = s.Web
+
+	for _, q := range []string{"What about Sora, is it working?", "What is the status of Foobarly?", "Is Foobarly down?", "any problems with foobarly", "who is Foobarly and is it down"} {
+		if got := shownOf(well, q).Text; strings.Contains(got, "none has") || !strings.Contains(got, sayUnknown) {
+			t.Errorf("%s: %q", q, got)
+		}
+	}
+}
+
+func TestAC6LateReadingsAreNotShown(t *testing.T) {
+	s := readOf(t, "anthropic", "openai", "late")
+	s.Web = sources(t).Web
+
+	for _, q := range []string{"Is Claude down?", "Are Claude and OpenAI down?", "What is down right now?"} {
+		if got := shownOf(s, q); got.Text != sayLate || len(got.Now) != 0 {
+			t.Errorf("%s: %+v", q, got)
+		}
+	}
+
+	if f, ok := s.At("openai.com"); !ok || strings.Join(f.Lead, "") != sayLate {
+		t.Errorf("an address: %+v", f)
 	}
 }

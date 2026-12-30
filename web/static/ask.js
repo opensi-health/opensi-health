@@ -46,8 +46,10 @@
     t.appendChild(a);
     return t;
   }
+  /* With the time it was asked: a status was true then. */
   function answered(t) {
-    var el = turn(t.q, make("p", "ask-t", t.a)), more = make("p", "ask-more");
+    var said = make("div", "ask-t"), el = turn(new Date(t.at).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }) + " · " + t.q, said), more = make("p", "ask-more");
+    String(t.a || "").split("\n").forEach(function (line) { said.appendChild(make("p", "", line)); });
     (t.now || []).concat(t.links || []).forEach(function (l) {
       if (!ours(l.href)) return;
       var a = make("a");
@@ -171,6 +173,7 @@
      A visitor who asked before, or is signed in, is told what they can still do
      as the page opens; everybody else costs the server nothing until they ask. */
   load(); draw();
+  setInterval(function () { if (!busy && kept.some(function (t) { return !fresh(t); })) { draw(); save(); } }, 60000);
   if (kept.length || "in" in box.dataset) fetch("/ask/state", { credentials: "same-origin", headers: { Accept: "application/json" } })
     .then(function (r) { return r.json(); })
     .then(function (r) {

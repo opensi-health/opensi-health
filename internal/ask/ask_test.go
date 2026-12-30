@@ -52,7 +52,7 @@ func TestItOpensOnceTheGatewayAnswered(t *testing.T) {
 func TestOneCallAndNoTools(t *testing.T) {
 	f := newFixture(t, 1)
 	f.Tick(bg)
-	mustAsk(t, f.Chat, "Is Claude down?")
+	mustAsk(t, f.Chat, "What does 529 overloaded mean?")
 
 	got := f.gw.requests()
 	if len(got) != 2 {
@@ -65,7 +65,7 @@ func TestOneCallAndNoTools(t *testing.T) {
 	}
 
 	last := in.Messages[len(in.Messages)-1].Content
-	if len(in.Messages) != 2 || !strings.Contains(last, "[1] ") || !strings.Contains(last, "<question>Is Claude down?</question>") {
+	if len(in.Messages) != 2 || !strings.Contains(last, "[1] ") || !strings.Contains(last, "<question>What does 529 overloaded mean?</question>") {
 		t.Errorf("the pieces are not in it:\n%s", last)
 	}
 }
@@ -300,7 +300,7 @@ func TestAC4EveryRefusalHidesTheChat(t *testing.T) {
 		"no such address":    {deny(404, `<html>no</html>`), lookLast, false},
 		"overloaded":         {deny(529, `{"type":"error","error":{"type":"overloaded_error"}}`), lookFirst, false},
 		"down":               {deny(502, `bad gateway`), lookFirst, true},
-		"no with a 200":      {deny(200, `{"type":"error","error":{"type":"billing_error"}}`), lookLast, false},
+		"no with a 200":      {deny(200, `{"type":"error","error":{"type":"billing_error"}}`), lookLast, true},
 		"a page with a 200":  {deny(200, `<html>sign in</html>`), lookLast, true},
 		"nothing with a 200": {deny(200, `{}`), lookLast, false},
 	} {

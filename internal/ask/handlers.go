@@ -274,6 +274,8 @@ func (h *Handler) send(ctx *gofr.Context) (any, error) {
 
 			return answer(ctx, http.StatusOK, r)
 		}
+
+		return h.status(ctx, raw, Facts{Lead: []string{"We don’t watch " + host + ", so we have no reading of it."}})
 	}
 
 	if !c.Open() {

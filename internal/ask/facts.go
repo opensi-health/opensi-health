@@ -8,6 +8,7 @@ import (
 	"strings"
 	"time"
 	"unicode"
+	"unicode/utf8"
 
 	"github.com/opensi-health/opensi-health/internal/engine"
 	"github.com/opensi-health/opensi-health/internal/errorwords"
@@ -32,6 +33,8 @@ type Facts struct {
 	// Lead is our own answer to a question about a status, a sentence for each
 	// service. It stands first in every answer.
 	Lead []string
+	// Late: our own readings are late, so none of them is shown as it is now.
+	Late bool
 	// Unknown: a status is asked for of something we know by no name.
 	Unknown bool
 	// More: more services are named than we look at.
@@ -90,6 +93,8 @@ func (s Sources) Find(question string, before []string) Facts {
 	f.More = len(slugs) > maxServices
 	slugs = slugs[:min(len(slugs), maxServices)]
 
+	f.Late = snap.MonitoringDegraded
+
 	how := asksHow.MatchString(question)
 	about := !how && (asksStatus.MatchString(question) || len(strings.Fields(question)) <= 4)
 
@@ -97,6 +102,13 @@ func (s Sources) Find(question string, before []string) Facts {
 	// service is doing: "what does 529 mean?" does not.
 	if followed && (errorish.MatchString(question) || !asksTrouble.MatchString(question)) {
 		about = false
+	}
+
+	// Our own readings are late: one sentence, and nothing of old readings.
+	if f.Late && about && (len(slugs) > 0 || asksTrouble.MatchString(question)) && !errorish.MatchString(question) {
+		f.Lead = []string{sayLate}
+
+		return f
 	}
 
 	var first *engine.Service
@@ -128,7 +140,7 @@ func (s Sources) Find(question string, before []string) Facts {
 			f.add(r.Name+": the reading now", said(r), "/status/"+r.Slug)
 		}
 
-		if r.Bad || asksPast.MatchString(question) {
+		if r.Bad && !f.Late || asksPast.MatchString(question) {
 			f.incidents(r, s.clean(s.MCP.ReadIncidents(slug, s.Now().Add(-7*24*time.Hour), 4)))
 		}
 	}
@@ -155,14 +167,19 @@ func (s Sources) Find(question string, before []string) Facts {
 		return f
 	}
 
-	if len(slugs) == 0 && asksTrouble.MatchString(question) {
-		general := asksAll.MatchString(question)
+	if len(slugs) == 0 && asksTrouble.MatchString(question) && !f.Late {
+		general := ofAll(question)
 		if general && !how {
 			f.Lead = append(f.Lead, s.troubled(snap))
 		}
 
 		f.Unknown = !general && about && len(f.List) == judged && !errorish.MatchString(question)
 		f.problems(s.clean(s.MCP.ReadProblems()))
+	}
+
+	// A status is answered by its reading: how the site works adds nothing.
+	if len(f.Lead) > 0 {
+		return f
 	}
 
 	for _, h := range best(s.Web.ChatHandbook(), question, 4) {
@@ -300,12 +317,48 @@ func (s Sources) troubled(snap *engine.Snapshot) string {
 func said(r mcp.StatusRead) string {
 	text := strings.TrimRight(r.Answer, ".") + "."
 
+	// "No, it is working" answers "is it down?" and no other question.
+	for _, word := range []string{"No, ", "Yes, "} {
+		if rest, ok := strings.CutPrefix(text, word); ok {
+			first, n := utf8.DecodeRuneInString(rest)
+			text = string(unicode.ToUpper(first)) + rest[n:]
+		}
+	}
+
 	// The provider's page is out of reach, and what we have is our own.
 	if strings.HasPrefix(r.Answer, "We couldn’t read") && r.Status == status.Operational {
 		text += " Our own checks find no problem."
 	}
 
 	return text
+}
+
+// ofEverything are the words of a question about all services. One other word
+// may be the name of a service that we don't know, and "none has a problem"
+// would be read as said of it.
+var ofEverything = map[string]bool{}
+
+func init() {
+	for _, w := range strings.Fields(`a ai all an and any anything api apis app apps are at being big broken companies currently degraded did does down else everything experiencing fine going happening has have having
+		here hey hi how i in incident incidents internet is issue issues it know list llm llms me model models moment now of offline ok okay on online open or other out outage outages please problem problems provider providers
+		right see service services show slow some something status still tell that the there these they this today together tool tools trouble unavailable up us was watch we web what whats what's which who with work working works you`) {
+		ofEverything[w] = true
+	}
+}
+
+// ofAll reports whether a question is about every service, and names none.
+func ofAll(question string) bool {
+	if !asksAll.MatchString(question) {
+		return false
+	}
+
+	for _, w := range strings.FieldsFunc(strings.ToLower(strings.ReplaceAll(question, "’", "'")), func(r rune) bool { return !unicode.IsLetter(r) && !unicode.IsDigit(r) && r != '\'' }) {
+		if !ofEverything[w] {
+			return false
+		}
+	}
+
+	return true
 }
 
 // named are the services a text names, by name or by an address of theirs.
@@ -331,7 +384,12 @@ func (s Sources) named(names *Names, snap *engine.Snapshot, text string) (slugs,
 // names no company, a message that fits one is told as that company's.
 func (f *Facts) judge(question string) {
 	say := func(title, lead string, r *errorwords.Rule) {
-		text := lead + "reads like “" + r.Shows + "”. " + r.Who.Says() + ". " + r.Means + " " + r.Next
+		shows := "“" + r.Shows + "”"
+		if codes, ok := strings.CutSuffix(r.Shows, ", with no company named"); ok {
+			shows = "an error " + codes
+		}
+
+		text := lead + "reads like " + shows + ". " + r.Who.Says() + ". " + r.Means + " " + r.Next
 		if r.Quote != "" {
 			text += " The company’s own words: “" + r.Quote + "”"
 		}
@@ -415,7 +473,7 @@ type Names struct {
 var everyday = map[string]bool{
 	"ada": true, "amp": true, "anything": true, "arcade": true, "beam": true, "bolt": true, "bubble": true, "daily": true, "dust": true, "extend": true,
 	"factory": true, "fathom": true, "freed": true, "gamma": true, "gong": true, "hex": true, "inception": true, "kernel": true, "make": true, "mem": true, "modal": true,
-	"neon": true, "parallel": true, "plain": true, "reclaim": true, "render": true, "replicate": true, "speak": true, "temporal": true, "writer": true,
+	"neon": true, "parallel": true, "plain": true, "reclaim": true, "render": true, "replicate": true, "speak": true, "temporal": true, "together": true, "writer": true,
 	"warp": true, "linear": true, "clerk": true, "convex": true, "graphite": true, "runway": true, "zoom": true, "notion": true, "canva": false, "continue": true,
 	"api": true, "app": true, "chat": true, "status": true, "cloud": true, "search": true, "code": true, "models": true, "other": true, "help": true, "error": true, "openai compatible": true,
 }
@@ -549,6 +607,11 @@ func meant(words []string, i, k int) bool {
 	before := ""
 	if i > 0 {
 		before = strings.ToLower(words[i-1])
+	}
+
+	// "Is anything down?" asks of all, not of the service with that name.
+	if strings.EqualFold(words[i], "anything") && k == 1 {
+		return false
 	}
 
 	switch after {

@@ -97,6 +97,12 @@ func (s Sources) At(host string) (f Facts, ok bool) {
 
 	f = Facts{}
 
+	if snap.MonitoringDegraded {
+		f.Lead = []string{sayLate}
+
+		return f, true
+	}
+
 	r, read := s.MCP.ReadStatus(d.Slug)
 	if !read {
 		f.Lead = []string{s.clean(r.Text)}
