@@ -92,7 +92,7 @@ func TestTheCityHasAFixedNumberOfLogos(t *testing.T) {
 			}
 		}
 
-		if !p.is(`(function(){ var n = document.querySelector("#city .city-note"), b = n.getBoundingClientRect(), c = document.getElementById("city").getBoundingClientRect(); return n.textContent.includes("ZopDev hosts this site") && b.height > 0 && b.left >= 0 && b.right <= innerWidth && b.bottom <= c.bottom; })()`) {
+		if !p.is(`(function(){ var n = document.querySelector("#city .city-note"), b = n.getBoundingClientRect(), f = document.querySelector(".first").getBoundingClientRect(), c = document.querySelector("#city canvas").getBoundingClientRect(); return n.textContent.includes("ZopDev hosts this site") && b.height > 0 && b.left >= 16 && b.right <= innerWidth - 16 && b.bottom <= f.bottom && (innerWidth >= 760 || b.top >= c.bottom); })()`) {
 			failf(t, "/ at %s: the host has a building and the page doesn't say why", vp)
 		}
 
