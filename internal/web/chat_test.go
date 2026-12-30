@@ -5,7 +5,7 @@ import (
 	"testing"
 )
 
-// AC3, AC4: the box of the chat is on home and in Error help while the chat can
+// AC3, AC4, AC8: the box of the chat is on home and in Error help while the chat can
 // answer, and on no other page. Without it home is as it was.
 func TestAC4TheBoxComesAndGoesWithTheChat(t *testing.T) {
 	w, _ := site(t)
@@ -20,7 +20,7 @@ func TestAC4TheBoxComesAndGoesWithTheChat(t *testing.T) {
 	w.cache = map[string]cached{}
 
 	home := do(t, w.home, in{}).body
-	for _, want := range []string{`id="ask"`, "ask.js", "ask.css", `hx-get="/?ask=1"`, `href="/signin?next=%2f%23ask"`, "Anthropic through ZopDev", "ph-no-capture"} {
+	for _, want := range []string{`id="ask"`, "ask.js", "ask.css", `hx-get="/?ask=1"`, `href="/signin?next=%2f%23ask"`, "ph-no-capture"} {
 		if !strings.Contains(home, want) {
 			t.Errorf("home with the chat has no %s", want)
 		}
@@ -29,6 +29,56 @@ func TestAC4TheBoxComesAndGoesWithTheChat(t *testing.T) {
 	if slot, _, _ := strings.Cut(before[strings.Index(before, `class="home-ask"`):], "</div>"); !strings.HasSuffix(slot, ">") {
 		t.Errorf("without the chat its place on home is not empty: %s", slot)
 	}
+
+	// One box: the one for an address is there for the script and out of sight,
+	// and the AI apps have a place of their own further down.
+	first := section(home, `class="first"`)
+	for _, n := range []string{`<textarea id="ask-q"`, `class="ask-try"`, `class="fine" id="ask-fine"`} {
+		if strings.Count(first, n) != 1 {
+			t.Errorf("the first screen has %s %d times", n, strings.Count(first, n))
+		}
+	}
+
+	apps := section(home, `id="home-ai"`)
+	if strings.Contains(first, "data-app") || strings.Count(home, "data-app=") != 6 || strings.Count(apps, "data-app=") != 6 {
+		t.Error("the AI apps are not all on the page once, below the first screen")
+	}
+
+	// Each does what its entry in the window does where home has no chat.
+	for _, a := range strings.Split(section(before, `class="ch-apps"`), "<a ")[1:7] {
+		link, _, _ := strings.Cut(a, `" target=`)
+		link, _, _ = strings.Cut(link, `" data-desk`)
+
+		if link, _, _ = strings.Cut(link, `">`); !strings.Contains(apps, link) {
+			t.Errorf("the section has no %s", link)
+		}
+	}
+
+	mustHave(t, "the apps", apps, `<a href="/ai" class="go">`)
+
+	if strings.Contains(home, `data-step="pick"`) || !strings.Contains(home, `data-step="do"`) {
+		t.Error("the window is not there for a line to paste alone")
+	}
+
+	for _, said := range []string{"An AI answers.", "go to Anthropic", `href="/privacy#chat"`} {
+		if !strings.Contains(first, said) {
+			t.Errorf("before the first question nobody reads %q", said)
+		}
+	}
+
+	if strings.Contains(first, `id="watch"`) {
+		t.Error("a site that watches no website of a visitor offers it")
+	}
+
+	w.PrivateChecks = func() float64 { return 0 }
+	own := with(t, w, capsMail, w.home, nil)
+	mustHave(t, "home", own, `class="watch by-ask"`, `id="watch-url"`, "yourapp.com", `id="home-ai"`)
+
+	if strings.Count(own, "data-app=") != 6 || strings.Contains(own, "or use") {
+		t.Error("the AI apps are on the page twice")
+	}
+
+	w.PrivateChecks = nil
 
 	if help := do(t, w.downOrMe, in{url: "/down-or-me"}).body; !strings.Contains(help, `id="ask"`) || !strings.Contains(help, "ask.js") {
 		t.Error("Error help has no box")

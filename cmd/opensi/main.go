@@ -596,7 +596,7 @@ func serve() {
 	if talk.on() {
 		site.Chat = talk.Open
 		site.ChatRules = &web.ChatRules{Cookie: ask.Cookie, CookieDays: ask.CookieDays, Hours: int(ask.KeptFor.Hours())}
-		talk.register(app, &ask.Handler{Sessions: acct.h, BaseURL: s.baseURL}, chatFacts(tools, site, s.baseURL, now),
+		talk.register(app, &ask.Handler{Sessions: acct.h, BaseURL: s.baseURL, Watch: site.PrivateChecks != nil}, chatFacts(tools, site, s.baseURL, now),
 			func(f gofr.CronFunc) gofr.CronFunc { return whenBooted(&booted, f) })
 	}
 

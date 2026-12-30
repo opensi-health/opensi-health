@@ -320,7 +320,7 @@ func (f *fixture) build(t *testing.T, usd float64) *Chat {
 
 	c, err := New(Options{
 		Settings: Settings{On: true, Key: testKey, URL: f.gw.URL, Model: DefaultModel, DailyUSD: usd},
-		Repo:     f.db, Price: config.Price{In: .1, Out: .5}, Secret: "s", Now: f.now, Facts: sources(t).Find,
+		Repo:     f.db, Price: config.Price{In: .1, Out: .5}, Secret: "s", Now: f.now, Facts: sources(t).Find, At: sources(t).At,
 		Logf: func(s string, a ...any) { f.mu.Lock(); f.log = append(f.log, fmt.Sprintf(s, a...)); f.mu.Unlock() },
 	})
 	if err != nil {

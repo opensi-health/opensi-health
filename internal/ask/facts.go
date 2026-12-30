@@ -56,6 +56,8 @@ type Sources struct {
 	Web  *web.Web
 	Now  func() time.Time
 	Base string
+	// Watch: the site can watch a website of the visitor's own.
+	Watch bool
 }
 
 var (
@@ -75,11 +77,11 @@ func (s Sources) Find(question string, before []string) Facts {
 	snap := s.MCP.Snapshot()
 	f := Facts{Names: NamesOf(snap), Asked: question}
 
-	slugs := f.Names.In(question)
+	slugs, strange := s.named(f.Names, snap, question)
 	followed := false
 
 	for i := len(before) - 1; i >= 0 && len(slugs) == 0; i-- {
-		slugs = f.Names.In(before[i])
+		slugs, _ = s.named(f.Names, snap, before[i])
 		followed = len(slugs) > 0
 	}
 
@@ -87,6 +89,12 @@ func (s Sources) Find(question string, before []string) Facts {
 
 	how := asksHow.MatchString(question)
 	about := !how && (asksStatus.MatchString(question) || len(strings.Fields(question)) <= 4)
+
+	// A service of an earlier question answers this one only if it asks how that
+	// service is doing: "what does 529 mean?" does not.
+	if followed && (errorish.MatchString(question) || !asksTrouble.MatchString(question)) {
+		about = false
+	}
 
 	var first *engine.Service
 
@@ -111,12 +119,7 @@ func (s Sources) Find(question string, before []string) Facts {
 		f.Services = append(f.Services, r)
 
 		if about {
-			f.Lead = append(f.Lead, strings.TrimRight(r.Answer, ".")+".")
-
-			// The provider's page is out of reach, and what we have is our own.
-			if strings.HasPrefix(r.Answer, "We couldn’t read") && r.Status == status.Operational {
-				f.Lead = append(f.Lead, "Our own checks find no problem.")
-			}
+			f.lead(r)
 		}
 
 		f.add(r.Name+": the reading now", s.clean(r.Text), "/status/"+r.Slug)
@@ -133,6 +136,17 @@ func (s Sources) Find(question string, before []string) Facts {
 		for _, e := range s.Web.ChatErrors(first, question) {
 			f.add(e.Title, e.Text, cmp.Or(e.Href, "/down-or-me"))
 		}
+	}
+
+	// Asked by its address, and none of ours: no list of others answers that.
+	if len(slugs) == 0 && len(strange) == 1 && about && !errorish.MatchString(question) {
+		f.Lead = append(f.Lead, "We don’t watch "+strange[0]+", so we have no reading of it.")
+
+		if s.Watch {
+			f.Lead = append(f.Lead, "Type only its address, and we check it.")
+		}
+
+		return f
 	}
 
 	if len(slugs) == 0 && asksTrouble.MatchString(question) {
@@ -176,6 +190,35 @@ func (s Sources) troubled(snap *engine.Snapshot) string {
 	default:
 		return strconv.Itoa(n) + " services we watch have a problem now, among them " + strings.Join(names[:5], ", ") + " and " + names[5] + "."
 	}
+}
+
+// lead puts our sentence about a service above the model's words.
+func (f *Facts) lead(r mcp.StatusRead) {
+	f.Lead = append(f.Lead, strings.TrimRight(r.Answer, ".")+".")
+
+	// The provider's page is out of reach, and what we have is our own.
+	if strings.HasPrefix(r.Answer, "We couldn’t read") && r.Status == status.Operational {
+		f.Lead = append(f.Lead, "Our own checks find no problem.")
+	}
+}
+
+// named are the services a text names, by name or by an address of theirs.
+// strange are the addresses in it that belong to none.
+func (s Sources) named(names *Names, snap *engine.Snapshot, text string) (slugs, strange []string) {
+	slugs = names.In(text)
+
+	for _, h := range hostsIn(text) {
+		d := listed(snap.Catalog(), h)
+
+		switch {
+		case d == nil:
+			strange = append(strange, h)
+		case !slices.Contains(slugs, d.Slug) && !slices.ContainsFunc(slugs, func(n string) bool { return names.base[n] == d.Slug }):
+			slugs = append(slugs, d.Slug)
+		}
+	}
+
+	return slugs, strange
 }
 
 // judge adds what the Error help page says of a message. Where the question

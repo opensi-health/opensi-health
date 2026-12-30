@@ -54,8 +54,8 @@ var Whys = []struct{ Key, Name string }{
 var says = map[string]string{
 	whyAway:    "The chat is away right now. It will be back later.",
 	whySignIn:  "Sign in to keep asking. It’s free, and this conversation stays here.",
-	whyFree:    "The free questions of today are used up. Sign in to ask yours. It’s free.",
-	whyNetwork: "Your network had its free questions for today. Sign in to keep asking. It’s free.",
+	whyFree:    "The free questions of today are used up.",
+	whyNetwork: "Your network had its free questions for today.",
 	whyDay:     "Those were your " + strconv.Itoa(PerDay) + " questions for today. You can ask again after midnight UTC.",
 	whyBusy:    "Many people are asking right now. Try again in a moment.",
 	whyTwice:   "One question at a time. Try again in a moment.",
@@ -74,7 +74,9 @@ type Sessions interface {
 type Handler struct {
 	Chat     *Chat
 	Sessions Sessions
-	BaseURL  string
+	// Watch: an address alone goes to the box that watches a website.
+	Watch   bool
+	BaseURL string
 }
 
 // Register adds them.
@@ -111,6 +113,10 @@ type reply struct {
 	Mark  string    `json:"m,omitempty"`
 	Links []Link    `json:"links,omitempty"`
 	Now   []Reading `json:"now,omitempty"`
+
+	// Watch: what was typed is the address of a website that is not on our list.
+	// The page hands it to its box for that.
+	Watch bool `json:"watch,omitempty"`
 
 	Why string `json:"why,omitempty"`
 	Say string `json:"say,omitempty"`
@@ -199,11 +205,24 @@ func (h *Handler) send(ctx *gofr.Context) (any, error) {
 		return h.turnDown(ctx, nil, whyOrigin)
 	}
 
+	raw := ex.Form.Get("q")
+
+	// An address alone costs nothing, so it works while the chat is away and
+	// after the last question of the day.
+	if host, ok := hostOf(raw); ok {
+		if f, known := c.At(host); known {
+			return h.status(ctx, raw, f)
+		}
+
+		if h.Watch {
+			return answer(ctx, http.StatusOK, reply{OK: true, Open: c.Open(), Watch: true})
+		}
+	}
+
 	if !c.Open() {
 		return h.turnDown(ctx, nil, whyAway)
 	}
 
-	raw := ex.Form.Get("q")
 	if utf8.RuneCountInString(raw) > MaxQuestion {
 		return h.turnDown(ctx, nil, whyLong)
 	}
@@ -264,6 +283,18 @@ func (h *Handler) send(ctx *gofr.Context) (any, error) {
 	if r.Next != "ask" {
 		r.Say = says[r.Next]
 	}
+
+	return answer(ctx, http.StatusOK, r)
+}
+
+// status answers an address of a listed service with our reading of it.
+func (h *Handler) status(ctx *gofr.Context, typed string, f Facts) (any, error) {
+	c, s := h.Chat, h.who(ctx)
+	q := wash(typed)
+	a := check(Reply{}, f)
+
+	r := reply{OK: true, Open: c.Open(), In: s != nil, Q: q, A: a.Text, Links: a.Links, Now: a.Now, Mark: c.mark(q, a.Text, c.Now().Unix())}
+	r.Next, r.Left = h.next(ctx, s, httpx.From(ctx).Cookie(Cookie) != "")
 
 	return answer(ctx, http.StatusOK, r)
 }

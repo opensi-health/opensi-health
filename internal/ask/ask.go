@@ -85,10 +85,12 @@ type Options struct {
 	Settings Settings
 	Repo     Repo
 	Facts    func(question string, before []string) Facts
-	Price    config.Price // of the model, in dollars per million tokens
-	Secret   string
-	Now      func() time.Time
-	Logf     func(format string, args ...any)
+	// At is the reading of the listed service that an address belongs to.
+	At     func(host string) (Facts, bool)
+	Price  config.Price // of the model, in dollars per million tokens
+	Secret string
+	Now    func() time.Time
+	Logf   func(format string, args ...any)
 }
 
 // nano is a billionth of a dollar, the unit the budget is counted in.

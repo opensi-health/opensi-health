@@ -1,40 +1,60 @@
 /* The box of the visitor chat (package ask), in home's first screen and in
    Error help. Loaded only where the box is. */
-.ask { display: grid; gap: 12px; min-width: 0; } .ask [hidden] { display: none; }
+.ask { display: grid; gap: 16px; min-width: 0; } .ask [hidden], .ask-foot:not(:has(> :not([hidden]))) { display: none; }
 .ask p { margin: 0; max-width: none; overflow-wrap: anywhere; }
-.ask-in-page { gap: 16px; max-width: 760px; } .ask-in-page h2 { margin: 0; }
+.ask-in-page { max-width: 640px; } .ask-in-page h2 { margin: 0; }
 
-.ask-form { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: end; gap: 8px; margin: 0; }
-.ask-form textarea { display: block; width: 100%; height: 52px; max-height: 144px; padding: 13px 16px; border: 1px solid var(--line-control); border-radius: 10px; background: var(--bg); color: var(--ink); font: 400 16px/24px var(--font-ui); resize: none; }
+/* one field, with its button inside */
+.ask-form { position: relative; margin: 0; }
+.ask-form textarea { display: block; width: 100%; height: 60px; max-height: 156px; padding: 17px 64px 17px 18px; border: 1px solid var(--line-control); border-radius: 14px; background: var(--bg); color: var(--ink); font: 400 16px/24px var(--font-ui); resize: none; }
 .ask-form textarea::placeholder { color: var(--ink-faint); }
 .ask-form textarea:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
-.ask-form .btn, .ask-sign .btn { min-height: 52px; padding-inline: 20px; border-radius: 10px; }
-.ask-sign { display: flex; align-items: center; justify-content: space-between; gap: 16px; font-size: 15px; line-height: 1.45; color: var(--ink2); } .ask-sign .btn { flex: none; text-decoration: none; }
+.ask-form .btn { position: absolute; right: 8px; bottom: 8px; width: 44px; min-width: 44px; min-height: 44px; padding: 0; border-radius: 10px; } .ask-form .btn svg.i { width: 20px; height: 20px; --icon-accent: currentColor; }
+
+/* quiet words, a finger's height each */
+.ask :is(.ask-try, .ask-foot, .ask-more, .fine) :is(a, button, summary) { display: inline-block; padding: 11px 0; margin: -11px 0; border: 0; background: none; color: var(--ink2); font: inherit; text-align: left; cursor: pointer; text-decoration: underline; text-decoration-color: var(--line-strong); text-underline-offset: 4px; }
+.ask :is(.ask-try, .ask-foot, .ask-more, .fine) :is(a, button, summary):hover { color: var(--ink); }
+.ask-try, .ask-foot { font-size: 14px; line-height: 22px; color: var(--ink-muted); }
+.ask .fine { font-size: 13px; line-height: 20px; color: var(--ink-muted); }
+.ask-try + .ask-say + .ask-turns:empty + .ask-foot + .fine { margin-top: -8px; }
 .ask-say { color: var(--ink2); font-size: 15px; }
 
-.ask-try { list-style: none; display: flex; flex-wrap: wrap; gap: 8px; margin: 0; padding: 0; }
-.ask-try .btn2 { min-height: 44px; padding-inline: 14px; white-space: normal; text-align: left; font-size: 14px; font-weight: 400; }
-
-.ask-turns:empty { display: none; }
-.ask-turn { display: grid; gap: 10px; padding: 16px; border-radius: 12px; background: var(--surface-1); font-size: 16px; line-height: 1.5; color: var(--ink); }
-.ask-turn .ask-q { color: var(--ink-muted); font-size: 14px; white-space: pre-wrap; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; }
+/* the answer: words on the page, no box around them */
+.ask-turns { display: grid; } .ask-turns:empty { display: none; }
+.ask-turn { display: grid; gap: 8px; padding-top: 8px; font-size: 17px; line-height: 1.55; color: var(--ink); }
+.ask .ask-q { color: var(--ink-muted); font-size: 14px; line-height: 22px; white-space: pre-wrap; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
 .ask-t { white-space: pre-line; }
-.ask-more { display: flex; flex-wrap: wrap; align-items: center; gap: 0 16px; font-size: 14px; } .ask-more a { display: inline-flex; align-items: center; gap: 8px; min-height: 32px; color: var(--ink2); text-decoration: underline; text-decoration-color: var(--line2); text-underline-offset: 4px; } .ask-more a:hover { color: var(--ink); }
-.ask-more i { flex: none; width: 9px; height: 9px; border-radius: 50%; background: var(--line2); }
+.ask-more { display: flex; flex-wrap: wrap; gap: 4px 20px; font-size: 14px; line-height: 22px; }
+.ask-more i { display: inline-block; width: 8px; height: 8px; margin-right: 8px; border-radius: 50%; background: var(--line2); }
 .ask-more i.operational { background: var(--ok); } .ask-more i.degraded { background: var(--deg); } .ask-more i.partial-outage { background: var(--part); } .ask-more i.major-outage { background: var(--maj); }
 .ask-wait { color: var(--ink-muted); } .ask-wait::after { content: "…"; animation: ask-wait 1.2s steps(1) infinite; }
 @keyframes ask-wait { 0% { content: "."; } 33% { content: ".."; } 66% { content: "…"; } }
 @media (prefers-reduced-motion: reduce) { .ask-wait::after { animation: none; } }
 
-/* The answers before the newest one, and the way to take them all away. */
-.ask-old { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: start; font-size: 14px; } .ask-old > button { grid-column: 2; }
-.ask-old :is(summary, button) { display: inline-flex; align-items: center; min-height: 44px; padding: 0; border: 0; background: none; color: var(--ink2); font: inherit; cursor: pointer; text-decoration: underline; text-decoration-color: var(--line2); text-underline-offset: 4px; }
-.ask-old details[open] { grid-column: 1 / -1; } .ask-old details > div { display: grid; gap: 8px; max-height: 320px; overflow-y: auto; overscroll-behavior: contain; }
+/* one line under it: what is left to do */
+.ask-foot { display: flex; flex-wrap: wrap; gap: 8px 20px; margin-top: 8px; }
+.ask-foot details[open] { flex: 1 1 100%; } .ask-foot details > div { display: grid; gap: 16px; max-height: 320px; margin-top: 8px; overflow-y: auto; overscroll-behavior: contain; }
+.ask-foot .ask-turn { font-size: 15px; }
 
-.ask .fine { font-size: 13px; line-height: 1.45; color: var(--ink-muted); }
+/* Home: more room, and the headline stays where it is when an answer opens. The
+   box to watch an app is not seen before an address went to it, and then it
+   stands in the place of this one (static/watch.js). */
+.first-text:has(> .home-ask > .ask) { gap: 36px; } .first-text:has(> .home-ask > .ask) .now.fine { margin-top: calc(var(--space-1) - 36px); }
+@media (min-width: 1000px) { .first-text:has(> .home-ask > .ask) { align-self: start; padding-top: clamp(0px, 7vh, 72px); } }
+.by-ask [data-at="ask"] { display: none; }
+.home-ask:has([data-at="tell"]:not([hidden]), [data-at="done"]:not([hidden])) > .ask { display: none; }
+.by-ask .tell-google { box-shadow: inset 0 0 0 1px var(--line-control); }
 
-/* With an answer on a phone's first screen, the box moves up to make room. */
-@media (max-width: 759px) { .first:has(#ask[data-on]) :is(.what, .now, h1 + p) { display: none; } .first:has(#ask[data-on]) h1 { font-size: 1.5rem; } }
+/* The AI apps, all of them in one low row, last on the page. */
+.home > section.home-ai { gap: 20px; margin-block-start: calc(-1 * clamp(24px, 3vw, 56px)); }
+.home-ai-head { display: grid; gap: 8px; } .home-ai-head p { margin: 0; color: var(--ink-muted); }
+.ai-tiles { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 12px; }
+.home-ai .ai-after { margin: 0; }
+.ai-tiles a { display: flex; align-items: center; gap: 14px; min-height: 72px; padding: 12px 16px; border-radius: var(--radius-md); background: var(--surface-1); color: var(--ink); transition: background-color var(--dur-hover) var(--ease); }
+.ai-tiles a:is(:hover, :focus-visible) { background: var(--surface-2); }
+.ai-tiles b { min-width: 0; font: var(--text-strong-weight) var(--text-strong-size)/var(--text-strong-line) var(--font-ui); } .ai-tiles .app-mark { flex: none; width: 40px; height: 40px; }
+@media (max-width: 1159px) { .ai-tiles { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+@media (max-width: 759px) { .home-ai .sec-head { display: contents; } .home-ai .sec-head > .go { order: 1; } .ai-tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; } .ai-tiles a { min-height: 64px; padding: 10px 12px; gap: 12px; } }
 
-/* Without a script the box can do nothing. */
-@media (scripting: none) { .ask { display: none; } }
+/* Without a script the box can do nothing, and the form for an address can. */
+@media (scripting: none) { .ask { display: none; } .by-ask [data-at="ask"] { display: grid; } }

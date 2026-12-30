@@ -68,7 +68,7 @@ func (c *chat) on() bool { return c != nil && c.Chat != nil }
 
 // register gives it its facts, its addresses and its minute.
 func (c *chat) register(app *gofr.App, h *ask.Handler, facts ask.Sources, booted func(gofr.CronFunc) gofr.CronFunc) {
-	c.Facts = facts.Find
+	c.Facts, c.At = facts.Find, facts.At
 	h.Chat = c.Chat
 	h.Register(app)
 
@@ -127,5 +127,5 @@ func (c *chat) view(ctx context.Context) (web.ChatAdmin, error) {
 
 // facts is where the chat reads.
 func chatFacts(server *mcp.Server, site *web.Web, baseURL string, now func() time.Time) ask.Sources {
-	return ask.Sources{MCP: server, Web: site, Base: baseURL, Now: now}
+	return ask.Sources{MCP: server, Web: site, Base: baseURL, Now: now, Watch: site.PrivateChecks != nil}
 }

@@ -1,4 +1,6 @@
-/* The visitor chat (package ask): one box, and the newest answer under it. What
+/* The visitor chat (package ask): one box, and the newest answer under it. An
+   address alone goes to the box that watches a website (watch.js), which is on
+   home but out of sight, or to its page. What
    was asked and answered stays in this browser for two hours, so it is still
    there after a sign-in, in this tab or another. Every word of it is written as
    text, never as markup. */
@@ -8,9 +10,10 @@
   if (!box) return;
 
   var $ = function (name) { return box.querySelector("[data-ask-" + name + "]"); };
-  var form = $("form"), sign = $("sign"), say = $("say"), start = $("start"), turns = $("turns");
+  var form = $("form"), sign = $("sign"), say = $("say"), start = $("start"), turns = $("turns"), old = $("old"), clear = $("clear");
+  var site = document.getElementById("watch-url"); /* the field of that box */
   var text = form.elements.q, send = form.querySelector("button");
-  var KEY = "opensi-ask", KEEP = 2 * 60 * 60 * 1000, busy = false, asked = false, hint = text.placeholder, kept = [];
+  var KEY = "opensi-ask", DRAFT = "opensi-ask-draft", KEEP = 2 * 60 * 60 * 1000, busy = false, asked = false, hint = text.placeholder, kept = [];
 
   /* ---- what is kept ---- */
   function load() {
@@ -60,36 +63,48 @@
   function draw() {
     turns.textContent = "";
     start.hidden = kept.length > 0;
-    text.placeholder = kept.length ? "Ask another" : hint;
-    if (!kept.length) { box.removeAttribute("data-on"); return; }
-    box.setAttribute("data-on", "");
-    turns.appendChild(answered(kept[kept.length - 1]));
+    clear.hidden = !kept.length;
+    old.hidden = kept.length < 2;
+    old.open = false;
+    if (kept.length) turns.appendChild(answered(kept[kept.length - 1]));
 
-    var foot = make("div", "ask-old"), clear = make("button", "", kept.length > 1 ? "Clear all" : "Clear");
-    clear.type = "button";
-    clear.addEventListener("click", function () { kept = []; save(); draw(); if (!form.hidden) text.focus(); });
-    if (kept.length > 1) {
-      var old = make("details"), all = make("div");
-      old.appendChild(make("summary", "", "Earlier questions"));
-      kept.slice(0, -1).reverse().forEach(function (t) { all.appendChild(answered(t)); });
-      old.appendChild(all);
-      foot.appendChild(old);
-    }
-    foot.appendChild(clear);
-    turns.appendChild(foot);
+    var all = old.querySelector("div");
+    all.textContent = "";
+    kept.slice(0, -1).reverse().forEach(function (t) { all.appendChild(answered(t)); });
   }
+  /* A question that waits for the sign-in is in the field after it. */
+  function note(q) { try { if (q) localStorage.setItem(DRAFT, JSON.stringify({ at: Date.now(), q: q })); else localStorage.removeItem(DRAFT); } catch (e) { /* a private window */ } }
   function tell(words) { say.textContent = words || ""; say.hidden = !words; }
 
-  /* What comes next: another question, a sign-in, or nothing for now. */
+  /* What comes next: another question, a sign-in, or nothing for now. The field
+     stays where it takes an address all the same. */
   function offer(r) {
-    var shut = r.open === false || r.next === "day", signin = !shut && r.next === "signin";
-    form.hidden = shut || signin;
-    sign.hidden = !signin;
+    var shut = r.open === false || r.next === "day";
+    form.hidden = shut && !site;
     if (shut) start.hidden = true;
-    if (signin) sign.querySelector("span").textContent = r.say || "";
-    tell(signin ? "" : r.say);
+    text.placeholder = shut ? "yourapp.com" : kept.length && r.next !== "signin" ? "Ask another" : hint;
+    sign.hidden = shut || r.next !== "signin";
+    tell(r.why === "signin" || !r.why && r.next === "signin" ? "" : r.say);
   }
-  function fit() { text.style.height = "52px"; text.style.height = Math.min(text.scrollHeight + 2, 144) + "px"; }
+  /* The building of the visitor in the picture has the address as it is typed. */
+  function follow() {
+    if (!site) return;
+    var v = text.value.trim();
+    if (!/^(https?:\/\/)?[^\s\/?#@]+\.[a-z][a-z0-9-]*[a-z](:\d+)?([\/?#]\S*)?$/i.test(v)) v = "";
+    if (site.value === v) return;
+    site.value = v;
+    site.dispatchEvent(new Event("input", { bubbles: true }));
+  }
+  /* An address of a website that is not on our list: the box for that takes it,
+     or its page where there is none. */
+  function watch(q) {
+    if (site) { site.value = q; site.form.requestSubmit(); return; }
+    var f = make("form"), i = make("input");
+    f.method = "post"; f.action = "/watch"; f.hidden = true;
+    i.name = "address"; i.value = q;
+    f.appendChild(i); document.body.appendChild(f); f.submit();
+  }
+  function fit() { text.style.height = "60px"; text.style.height = Math.min(text.scrollHeight + 2, 156) + "px"; }
 
   /* ---- asking ---- */
   function ask(q) {
@@ -100,17 +115,19 @@
     start.hidden = true;
     turns.textContent = "";
     turns.appendChild(turn(q, make("p", "ask-wait", "Reading")));
-    box.setAttribute("data-on", "");
+    clear.hidden = old.hidden = sign.hidden = true;
 
     var past = kept.slice(-3).map(function (t) { return { q: t.q, a: t.a, m: t.m }; });
     var over = function (r) {
       busy = false; send.disabled = false;
+      if (r.watch) { draw(); offer(r); watch(q); return; }
       if (r.ok) {
         load(); kept.push({ q: r.q, a: r.a, m: r.m, links: r.links, now: r.now }); save();
         text.value = "";
       } else text.value = q; /* not answered: the words stay in the field */
-      draw(); offer(r); fit();
+      draw(); offer(r); fit(); follow();
       if (r.ok) turns.firstChild.scrollIntoView({ block: "nearest" });
+      else if (!sign.hidden) { note(q); sign.querySelector("a").focus({ preventScroll: true }); }
       else if (!form.hidden) text.focus();
     };
     fetch("/ask/send", { method: "POST", credentials: "same-origin", headers: { Accept: "application/json" }, body: new URLSearchParams({ q: q, past: JSON.stringify(past) }) })
@@ -119,7 +136,7 @@
   }
 
   form.addEventListener("submit", function (e) { e.preventDefault(); ask(text.value); });
-  text.addEventListener("input", fit);
+  text.addEventListener("input", function () { fit(); follow(); });
   text.addEventListener("keydown", function (e) {
     if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); ask(text.value); }
   });
@@ -128,11 +145,29 @@
     if (b) { text.value = b.textContent; ask(b.textContent); }
   });
 
+  clear.addEventListener("click", function () { kept = []; save(); draw(); tell(""); text.placeholder = hint; if (!form.hidden) text.focus(); });
+
+  /* What the other box says of an address, for as long as it is out of sight. */
+  document.addEventListener("opensi:watch", function (e) {
+    var d = e.detail;
+    send.disabled = busy = !!d.busy;
+    if (d.busy) start.hidden = true;
+    tell(d.busy ? "Checking " + d.name : d.error);
+    if (d.again) start.hidden = kept.length > 0;
+    if (d.again || d.error) { text.focus(); text.select(); }
+  });
+
   /* ---- opening ----
      A visitor who asked before is told what they can still do as the page opens;
      everybody else costs the server nothing until they ask. */
   load(); draw();
   if (kept.length) fetch("/ask/state", { credentials: "same-origin", headers: { Accept: "application/json" } })
     .then(function (r) { return r.json(); })
-    .then(function (r) { if (!busy && !asked) offer(r); }, function () { /* the first question will tell */ });
+    .then(function (r) {
+      if (busy || asked) return;
+      offer(r);
+      if (r.next !== "ask" || !r.in) return;
+      try { var d = JSON.parse(localStorage.getItem(DRAFT) || "null"); if (d && Date.now() - d.at < KEEP && !text.value) { text.value = d.q; fit(); } } catch (e) { /* a private window */ }
+      note("");
+    }, function () { /* the first question will tell */ });
 })();
