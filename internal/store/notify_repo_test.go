@@ -159,13 +159,13 @@ func TestAlertRules(t *testing.T) {
 
 func TestAlertChannelsNeverReadsTheSecret(t *testing.T) {
 	const query = `SELECT c.id, c.team_id, c.kind, c.name, c.target, c.secret_enc IS NOT NULL, c.enabled, .*, c.created_at,.*FROM alert_channels c\s+LEFT JOIN alert_deliveries d.*WHERE c.team_id = \? ORDER BY c.id`
-	cols := []string{"id", "team_id", "kind", "name", "target", "has_secret", "enabled", "left", "created_at", "last_status", "last_error", "last_at"}
+	cols := []string{"id", "team_id", "kind", "name", "target", "has_secret", "enabled", "left", "created_at", "last_status", "last_error", "last_at", "delivered"}
 	ctx := context.Background()
 
 	s, m := mock(t)
 	m.ExpectQuery(query).WithArgs(uint64(2)).WillReturnRows(sqlmock.NewRows(cols).
-		AddRow(3, 2, "email", "", "ada@example.com", false, true, true, at, "", "", nil).
-		AddRow(4, 2, "webhook", "Payments", "hooks.example.com ••••EN99", true, true, false, at, "failed", "endpoint answered 404", at))
+		AddRow(3, 2, "email", "", "ada@example.com", false, true, true, at, "", "", nil, false).
+		AddRow(4, 2, "webhook", "Payments", "hooks.example.com ••••EN99", true, true, false, at, "failed", "endpoint answered 404", at, true))
 
 	got, err := s.AlertChannels(ctx, 2)
 	if err != nil || len(got) != 2 {
@@ -186,7 +186,7 @@ func TestAlertChannelsNeverReadsTheSecret(t *testing.T) {
 		t.Errorf("last deliveries = %+v", got)
 	}
 
-	failures(t, cols, []any{3, 2, "email", "", "ada@example.com", "neither", true, false, at, "", "", nil}, func(m sqlmock.Sqlmock) *sqlmock.ExpectedQuery {
+	failures(t, cols, []any{3, 2, "email", "", "ada@example.com", "neither", true, false, at, "", "", nil, false}, func(m sqlmock.Sqlmock) *sqlmock.ExpectedQuery {
 		return m.ExpectQuery(query)
 	}, func(s *Store) error {
 		_, err := s.AlertChannels(ctx, 2)

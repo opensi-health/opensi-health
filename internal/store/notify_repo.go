@@ -52,6 +52,8 @@ type AlertChannel struct {
 	LastStatus string
 	LastError  string
 	LastAt     time.Time
+	// Delivered: something has arrived there, at any time.
+	Delivered bool
 }
 
 // RuleMatch is a rule that fires for an event, with what the entitlement
@@ -470,7 +472,8 @@ func (s *Store) SetAlertRulesSeverity(ctx context.Context, teamID uint64, ids []
 func (s *Store) AlertChannels(ctx context.Context, teamID uint64) ([]AlertChannel, error) {
 	rows, err := s.DB.QueryContext(ctx,
 		`SELECT c.id, c.team_id, c.kind, c.name, c.target, c.secret_enc IS NOT NULL, c.enabled, `+formerMember+`, c.created_at,
-		   COALESCE(d.status, ''), COALESCE(d.error, ''), COALESCE(d.sent_at, d.created_at)
+		   COALESCE(d.status, ''), COALESCE(d.error, ''), COALESCE(d.sent_at, d.created_at),
+		   EXISTS (SELECT 1 FROM alert_deliveries o WHERE o.team_id = c.team_id AND o.channel_id = c.id AND o.status IN ('sent','digested'))
 		 FROM alert_channels c
 		 LEFT JOIN alert_deliveries d ON d.id =
 		   (SELECT MAX(x.id) FROM alert_deliveries x WHERE x.team_id = c.team_id AND x.channel_id = c.id)
@@ -490,7 +493,7 @@ func (s *Store) AlertChannels(ctx context.Context, teamID uint64) ([]AlertChanne
 		)
 
 		if err := rows.Scan(&c.ID, &c.TeamID, &c.Kind, &c.Name, &c.Target, &c.HasSecret, &c.Enabled, &c.Left, &created,
-			&c.LastStatus, &c.LastError, &last); err != nil {
+			&c.LastStatus, &c.LastError, &last, &c.Delivered); err != nil {
 			return nil, err
 		}
 

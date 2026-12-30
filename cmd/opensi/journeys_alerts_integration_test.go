@@ -15,8 +15,8 @@ func TestJourneyTheFirstAlert(t *testing.T) {
 	j := startJourney(t)
 	b := j.signUp("ada@acme.example")
 
-	b.sees("Get set up", "0 of 3 done", "0 of 3")
-	b.follow("Add alert").at("/app/alerts").sees("No alerts yet", "Pick the services your app needs, up to 3.",
+	b.sees("Popular services", "Get your first alert", "0 of 3")
+	b.open("/app/alerts").sees("No alerts yet", "Pick the services your app needs, up to 3.",
 		"Once a day we email ada@acme.example what happened at the services you pick.")
 
 	b.form("/app/alerts", "Cancel").fill("service", "openai").press("Add alert").
@@ -36,7 +36,7 @@ func TestJourneyTheFirstAlert(t *testing.T) {
 		t.Errorf("the email channel reads %q", row)
 	}
 
-	b.open("/app").sees("1 of 3 done").row("OpenAI")
+	b.open("/app").sees("See an alert arrive", "1 of 3").row("OpenAI")
 
 	// Two more fit. Three do not: nothing is added, and the panel stays open
 	// with the picks and the switch as they were.
@@ -141,4 +141,38 @@ func TestJourneyChannels(t *testing.T) {
 
 	b.open("/app/channels").formOfRow("Slack", "/delete").press("").sees("Stop sending alerts to Slack").confirm().
 		sees("Channel removed.", "No channels yet")
+}
+
+// "Get started", from a new account to an alert in the inbox: two presses, on
+// the pages themselves. Each step is done once the account says so.
+func TestJourneyGetStarted(t *testing.T) {
+	j := startJourney(t)
+	b := j.signUp("ada@acme.example")
+
+	b.at("/app").sees("Popular services", "What an alert looks like", "Get your first alert", "0 of 3")
+
+	b.form("/app/start/services").press("Alert me").at("/app?msg=guide_services").
+		sees("Alert on.", "Your alerts", "See an alert arrive", "ada@acme.example", "On Free, email comes once a day", "1 of 3")
+
+	if n := j.count(`SELECT COUNT(*) FROM alert_rules`); n != 1 {
+		t.Fatalf("%d alerts, want 1", n)
+	}
+
+	b.open("/app/channels").form("/app/start/test").press("Send a test").at("/app/channels?msg=mail_tested").sees("Look in your inbox", "Ask from your AI app or code", "2 of 3")
+
+	tests := 0
+
+	for _, l := range j.outside.mail("ada@acme.example") {
+		if strings.Contains(strings.ToLower(l.Subject), "test") {
+			tests++
+		}
+	}
+
+	if tests != 1 {
+		t.Errorf("%d test alerts are in the inbox, want 1", tests)
+	}
+
+	// Closed, it stays away until it is asked for.
+	b.form("/app/start/close", "Close Get started").press("").at("/app/channels").lacks("Ask from your AI app or code").open("/app").lacks("Ask from your AI app or code").
+		open("/start").at("/app").sees("Ask from your AI app or code", "2 of 3")
 }

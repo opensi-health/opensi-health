@@ -226,8 +226,8 @@ func TestListsBindTheTeam(t *testing.T) {
 	s, m = mock(t)
 	m.ExpectQuery(`SELECT c.id, c.team_id, c.kind, c.name, c.target, c.secret_enc IS NOT NULL, c.enabled, .*, c.created_at,.*FROM alert_channels c.*WHERE c.team_id = \?`).
 		WithArgs(uint64(2)).
-		WillReturnRows(sqlmock.NewRows([]string{"id", "team_id", "kind", "name", "target", "has", "enabled", "left", "created_at", "st", "err", "at"}).
-			AddRow(3, 2, "webhook", "", "hooks.example.com ••••abcd", true, true, false, "2026-10-01 08:00:00", "", "", nil))
+		WillReturnRows(sqlmock.NewRows([]string{"id", "team_id", "kind", "name", "target", "has", "enabled", "left", "created_at", "st", "err", "at", "delivered"}).
+			AddRow(3, 2, "webhook", "", "hooks.example.com ••••abcd", true, true, false, "2026-10-01 08:00:00", "", "", nil, false))
 
 	chans, err := s.AlertChannels(ctx, 2)
 	if err != nil || len(chans) != 1 || !chans[0].HasSecret || chans[0].SecretEnc != nil {

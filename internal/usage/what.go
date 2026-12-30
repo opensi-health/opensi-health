@@ -240,6 +240,11 @@ func opened(first, rest string, asked bool, a answer) did {
 		d.features |= bit("search")
 	}
 
+	// Where the short address shows its own page, it is the page of alerts.
+	if first == "start" && rest == "" {
+		d.moves = append(d.moves, move{wayAlerts, 3, 0})
+	}
+
 	switch key {
 	case "service":
 		d.moves = append(d.moves, move{wayAlerts, 2, 0})
@@ -277,7 +282,8 @@ func sent(first, rest string, a answer) did {
 		return did{features: bit("tell")}
 	case first == "add" && rest == "" && ok && a.status != http.StatusTemporaryRedirect:
 		return did{features: bit("add"), moves: []move{{wayAdd, 2, 0}}}
-	case first == "app" && rest == "alerts" && ok:
+	// "Alert me" on the overview saves one too.
+	case first == "app" && (rest == "alerts" || rest == "start/services") && ok:
 		return did{moves: []move{{wayAlerts, 5, 0}}}
 	case first == "app" && rest == "services" && ok:
 		return did{moves: []move{{wayOwn, 4, 0}}}

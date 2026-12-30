@@ -13,6 +13,7 @@ import (
 
 	"github.com/opensi-health/opensi-health/internal/httpx"
 	"github.com/opensi-health/opensi-health/internal/myservices"
+	"github.com/opensi-health/opensi-health/internal/myservices/mstest"
 	"github.com/opensi-health/opensi-health/internal/store"
 )
 
@@ -28,7 +29,7 @@ func newAgentRig(t *testing.T) *agentRig {
 	r := &agentRig{connectRig: newConnectRig(t), now: time.Now().UTC().Truncate(time.Second)}
 	clock := func() time.Time { return r.now }
 
-	r.h.d.My, r.h.d.SessionSecret, r.h.d.AgentSignup, r.h.d.Now = &myservices.Manager{}, "a secret", true, clock
+	r.h.d.My, r.h.d.SessionSecret, r.h.d.AgentSignup, r.h.d.Now = myservices.NewManager(myservices.NewRunner(myservices.Options{Repo: mstest.New(), Limits: ServiceLimits})), "a secret", true, clock
 
 	for _, l := range append(r.h.agents.all(), r.h.connect.places, r.h.connect.perAddress) {
 		l.SetClock(clock)

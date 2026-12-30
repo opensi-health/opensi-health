@@ -123,8 +123,9 @@ window.openSICity = function (box, stage) {
     function v(s) { return s.x * n + s.z * c; }
     var far = 0, back = 0, put = [];
     all.forEach(function (s) { far = Math.max(far, Math.abs(u(s))); back = Math.min(back, v(s)); });
-    /* The part of the frame where a sign is seen whole: beside the words the city fades in. */
-    var lo = small ? -0.8 * far : (240 - room / 2) / k, hi = small ? 0.8 * far : (room / 2 - 30) / k * 0.9 - size * 0.7;
+    /* The part of the frame where a sign is seen whole: beside the words the city
+       fades in, and past the end of the page it fades out. */
+    var mid = (room - rim) / 2, lo = small ? -0.8 * far : ((rim ? 130 : 240) - mid) / k, hi = small ? 0.8 * far : (mid - 30) / k * 0.9 - size * 0.7;
     if (mine) mine.x += Math.max(0, lo + 0.6 - u(mine)) / c;
     var apart = mine ? [mine] : [];
     function able(o) { return o !== mine && put.indexOf(o) < 0 && u(o) > lo && u(o) < hi && v(o) > back * 0.62; }
@@ -543,11 +544,13 @@ window.openSICity = function (box, stage) {
 
   /* ---------- the camera ---------- */
 
-  var W = 1, H = 1, M = new Float32Array(16), right = [1, 0, 0], upward = [0, 1, 0], eye = [0, 0, 0], px = 0, py = 0, tx = 0, ty = 0, edge = 0, slim = false;
+  var W = 1, H = 1, M = new Float32Array(16), right = [1, 0, 0], upward = [0, 1, 0], eye = [0, 0, 0], px = 0, py = 0, tx = 0, ty = 0, edge = 0, side = 0, rim = 0, slim = false;
   var FOV = 0.42, far = [1, 0, 0];
-  /* On a wide screen the words end at `edge`: the city stands in the middle of
-     what is left, a little wider than that. On a narrow one it is the whole
-     picture (slim), and fit() has found the distance where all of it is in view. */
+  /* On a wide screen the words end at `edge` and the page ends `side` before the
+     frame does. The city stands in the middle between them, a little wider than
+     that, and fades out over 72 pixels beside the words and over its rim, where
+     no sign stands. On a narrow one it is the whole picture (slim), and fit()
+     has found the distance where all of it is in view. */
   function aim(t) {
     var big = !slim, a = 0.62 + (big ? 0.13 : 0.07) * Math.sin(t * 0.09) + px * 0.10, e = (big ? 0.42 : 0.5) + py * 0.04;
     view(a, e);
@@ -555,7 +558,7 @@ window.openSICity = function (box, stage) {
   function view(a, e) {
     if (slim) { look(a, e, far[0], far[1], far[2]); return; }
     var room = W - edge;
-    look(a, e, city.r * H / (2 * Math.tan(FOV / 2) * wide(room)), (edge + room / 2) / W * 2 - 1, -0.17);
+    look(a, e, city.r * H / (2 * Math.tan(FOV / 2) * wide(room)), (edge + (room - rim) / 2) / W * 2 - 1, -0.17);
   }
   function look(a, e, D, ox, oy) {
     eye = [Math.sin(a) * Math.cos(e) * D, Math.sin(e) * D, Math.cos(a) * Math.cos(e) * D];
@@ -609,8 +612,8 @@ window.openSICity = function (box, stage) {
     return from.every(function (m) {
       M.set(m);
       var a = board(s), t = block(s, s.h);
-      if (a[1] < 1 || a[0] < (slim ? 1 : edge) || a[2] > W - 1) return false;
-      if (others.some(function (o) { var b = board(o), k = block(o, o.h); return hit(a, b, 3) || hit(k[4] < t[4] ? k : t, k[4] < t[4] ? a : b, 0); })) return false;
+      if (a[1] < 1 || a[0] < (slim ? 1 : edge + (rim && 72)) || a[2] > W - (rim || 1)) return false;
+      if (others.some(function (o) { var b = board(o), k = block(o, o.h); return hit(a, b, rim ? 12 : 3) || hit(k[4] < t[4] ? k : t, k[4] < t[4] ? a : b, 0); })) return false;
       return !city.all.some(function (o) {
         if (o === s || o.sign || at(o.x, 0, o.z)[2] >= t[4]) return false;
         return hit(block(o, o.mine ? 5.6 : o.h + (o.h > 2.4 ? 0.9 : 0)), a, 0);
@@ -842,7 +845,8 @@ window.openSICity = function (box, stage) {
   }
 
   /* A label stands beside its building where nothing else does, in the place
-     it had if that is still free. With no free place it is left out: the
+     it had if that is still free, and last on the tower under its own sign.
+     With no free place it is left out: the
      words beside the picture have it. */
   var SPOTS = [[12, -44, 0], [-12, -44, 1], [0, -64, 0.5], [18, -12, 0], [-18, -12, 1], [12, 14, 0], [-12, 14, 1], [12, -80, 0], [-12, -80, 1]];
   function label() {
@@ -857,8 +861,8 @@ window.openSICity = function (box, stage) {
     });
     city.all.filter(function (s) { return s.tag; }).sort(function (a, b) { return !!a.mine - !!b.mine || !!a.sign - !!b.sign || b.st - a.st || b.up - a.up; }).forEach(function (s) {
       var p = at(s.x, top(s) + (s.sign ? 0 : 0.5), s.z), w = s.tag.offsetWidth, h = s.tag.offsetHeight, got = null;
-      [s.spot || 0].concat(SPOTS.map(function (o, i) { return i; })).some(function (i) {
-        var o = SPOTS[i], x = Math.max(lo, Math.min(W - w - 6, p[0] + o[0] - w * o[2])), y = Math.max(4, p[1] + o[1]);
+      [s.spot || 0].concat(SPOTS.map(function (o, i) { return i; }), s.sign ? SPOTS.length : []).some(function (i) {
+        var o = SPOTS[i] || [0, spread(s)[2] * 1.12 + 6, 0.5], x = Math.max(lo, Math.min(W - w - (side || 6), p[0] + o[0] - w * o[2])), y = Math.max(4, p[1] + o[1]);
         if (y + h > H - 4) return false;
         if (used.some(function (u) { return x < u[0] + u[2] + 6 && u[0] < x + w + 6 && y < u[1] + u[3] + 5 && u[1] < y + h + 5; })) return false;
         s.spot = i; got = [x, y, w, h];
@@ -903,6 +907,8 @@ window.openSICity = function (box, stage) {
     W = Math.max(1, r.width); H = Math.max(1, r.height);
     var words = !stage && document.querySelector('.first-text'), q = words && words.getBoundingClientRect(), above = q && q.bottom <= r.top + 40;
     edge = q && !above ? q.right - r.left : 0;
+    side = q && !above ? q.left - r.left : 0;
+    rim = side && Math.max(72, side); /* as --rim in look.css */
     /* A narrow frame, or one under the words and not beside them. */
     slim = W < 900 || !!above;
     if (!stage && suit()) read();
@@ -945,7 +951,7 @@ window.openSICity = function (box, stage) {
   }
   function point() {
     var p = at(over.x, sheet ? top(over) : over.h, over.z), w = tip.offsetWidth;
-    tip.style.transform = 'translate(' + Math.round(Math.max(8, Math.min(W - w - 8, p[0] - w / 2))) + 'px,' + Math.round(Math.max(4, p[1] - 40)) + 'px)';
+    tip.style.transform = 'translate(' + Math.round(Math.max(8, Math.min(W - w - (side || 8), p[0] - w / 2))) + 'px,' + Math.round(Math.max(4, p[1] - 40)) + 'px)';
   }
   function first() {
     return city.all.filter(function (s) { return !s.mine && !s.sponsor; }).sort(function (a, b) { return (b.st % 4) - (a.st % 4) || b.up - a.up; })[0];

@@ -335,6 +335,18 @@ func (a *accounts) wire(app *gofr.App, s settings, d account.Deps, st *store.Sto
 	}
 
 	d.Shown = func(id uint32) (status.Status, bool) { return shownStatus(eng.Snapshot(), id) }
+	d.ShownFrom = func(id uint32) string {
+		for _, v := range eng.Snapshot().Services {
+			if v.Def.ID == id {
+				return web.ShortSource(v)
+			}
+		}
+
+		return ""
+	}
+	d.LastProblem = func(id uint32) (*account.Problem, time.Time) {
+		return web.LastProblem(eng.Snapshot().Public(), id, now())
+	}
 	d.HistorySince = func() time.Time { return web.FirstRead(eng.Snapshot().Public()) }
 	d.DriftScored = func() bool { return len(eng.Snapshot().Public().Drift) > 0 }
 	d.SLA = func(context.Context, *account.Session) []account.SLARow { return slaRows(eng.Snapshot(), s.baseURL) }
@@ -909,6 +921,7 @@ func visitorFacts(retentionDays int, google, github, approvals bool) web.Visitor
 		LinkMinutes: int(k.LinkTTL / time.Minute), LongestLimit: k.LongestLimit, RawDays: retentionDays,
 		HalfCookie: k.HalfCookie, WatchCookie: k.WatchCookie, WatchMinutes: int(k.WatchTTL / time.Minute), AppDays: int(k.AppTTL / (24 * time.Hour)),
 		KnownCookie: k.KnownCookie, KnownDays: int(k.KnownTTL / (24 * time.Hour)), ProvedCookie: k.ProvedCookie, ProvedMinutes: int(k.ProvedTTL / time.Minute),
+		GuideCookie: k.GuideCookie, GuideDays: int(k.GuideTTL / (24 * time.Hour)),
 	}
 
 	if google {

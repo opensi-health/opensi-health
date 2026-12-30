@@ -394,15 +394,41 @@ if [ "$PUBLIC_SITES" = 1 ]; then
 	done
 fi
 
-say "starting the server on $BASE (metrics :$METRICS_PORT)"
-(cd "$WORK/cwd" && exec env -i "${SERVER_ENV[@]}" "$BIN") >"$LOG" 2>&1 &
-SERVER_PID=$!
+# The ports were free when they were picked, before the seed; by now another
+# run may hold one. A server whose metrics port is taken ends at once or, where
+# that happens as it starts, serves on without it, and the waits below would
+# read the other one's metrics. Either way it is started again on another.
+metrics_taken='metrics port [0-9]+ is blocked|error while listening to metrics server.*address already in use'
+for attempt in 1 2 3 4 5; do
+	say "starting the server on $BASE (metrics :$METRICS_PORT)"
+	(cd "$WORK/cwd" && exec env -i "${SERVER_ENV[@]}" "$BIN") >"$LOG" 2>&1 &
+	SERVER_PID=$!
 
-ready=0
-for _ in $(seq 1 240); do
-	kill -0 "$SERVER_PID" 2>/dev/null || break
-	if grep -q 'opensi ready' "$LOG" && curl -fsS -o /dev/null "$BASE/.well-known/alive" 2>/dev/null; then ready=1; break; fi
-	sleep 0.5
+	ready=0
+	for _ in $(seq 1 240); do
+		kill -0 "$SERVER_PID" 2>/dev/null || break
+		if grep -q 'opensi ready' "$LOG" && curl -fsS -o /dev/null "$BASE/.well-known/alive" 2>/dev/null; then ready=1; break; fi
+		sleep 0.5
+	done
+
+	sleep 1 # both listeners have said by now whether they could
+	if ! grep -qE "$metrics_taken" "$LOG"; then
+		grep -q 'bind: address already in use' "$LOG" && { tail -n 40 "$LOG" >&2; die "a port of the server is taken"; }
+		break
+	fi
+	[ "$attempt" -lt 5 ] || { tail -n 40 "$LOG" >&2; die "no metrics port stays free"; }
+
+	say "the metrics port :$METRICS_PORT is taken: starting again on another"
+	kill -TERM "$SERVER_PID" 2>/dev/null
+	wait "$SERVER_PID" 2>/dev/null
+	taken="$METRICS_PORT"
+	while :; do
+		METRICS_PORT="$(free_port "$HTTP_PORT")" || die "no free port"
+		case "$METRICS_PORT" in "$taken"|"${ANALYTICS_PORT:-}"|"${HUMAN_PORT:-}") ;; *) break ;; esac
+	done
+	for i in "${!SERVER_ENV[@]}"; do
+		case "${SERVER_ENV[$i]}" in METRICS_PORT=*) SERVER_ENV[i]="METRICS_PORT=$METRICS_PORT" ;; esac
+	done
 done
 [ "$ready" = 1 ] || { tail -n 40 "$LOG" >&2; die "the server did not become ready"; }
 

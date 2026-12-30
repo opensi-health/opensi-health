@@ -519,8 +519,8 @@ ol.ticks { display: grid; gap: 8px; padding-left: 24px; list-style: decimal; }
    on the page's own ground beside them, pale by day and lit by night */
 main:has(> #live > :is(.first, .svc-first)) { padding-top: 0; }
 .home { display: grid; gap: clamp(80px, 9vw, 128px); }
-.first { --side: max(var(--gut), calc((100vw - var(--page)) / 2)); position: relative; overflow: clip; min-height: clamp(620px, 78vh, 760px); padding: 64px var(--side); display: grid; align-items: center; }
-.first-text { position: relative; z-index: 1; display: grid; gap: 32px; width: 512px; }
+.first { --side: max(var(--gut), calc((100vw - var(--page)) / 2)); --words: 512px; position: relative; overflow: clip; min-height: clamp(620px, 78vh, 760px); padding: 64px var(--side); display: grid; align-items: center; }
+.first-text { position: relative; z-index: 1; display: grid; gap: 32px; width: var(--words); }
 .first-head { display: grid; gap: 24px; } .first-text > .pill, .first .pill.plain { width: fit-content; justify-self: start; }
 .first h1 { font-size: clamp(44px, 5vw, 68px); letter-spacing: -.042em; line-height: 1.02; }
 .first .what { max-width: 40ch; font-size: 20px; line-height: 1.55; color: var(--ink2); text-wrap: pretty; }
@@ -547,7 +547,7 @@ main:has(> #live > :is(.first, .svc-first)) { padding-top: 0; }
 /* a maker's logo stands unchanged on a white plate, the same size everywhere */
 img.app-mark { flex: none; display: block; border-radius: 22%; background: #fff; box-shadow: 0 0 0 1px var(--line); object-fit: cover; } .city-tags img, .city-tip img { display: inline-block; width: 20px; height: 20px; margin: 0 8px 0 -4px; border-radius: 22%; vertical-align: -5px; }
 .city { position: absolute; inset: 0; } .city canvas { display: block; width: 100%; height: 100%; opacity: 0; transition: opacity .5s; } .city[data-on] canvas { opacity: 1; } .city-note { position: absolute; right: var(--side); bottom: 24px; margin: 0; font-size: 14px; color: var(--sub); } .city:not([data-on]) :is(.city-tags, .city-tip, .city-note) { visibility: hidden; } .city[data-off] { display: none; }
-.first .city canvas { --fall: linear-gradient(#000 calc(100% - 96px), transparent calc(100% - 8px)); -webkit-mask-image: var(--fall); mask-image: var(--fall); } @media (min-width: 1000px) { .first .city canvas { -webkit-mask-image: linear-gradient(90deg, transparent calc(var(--side) + 480px), #000 calc(var(--side) + 640px)), var(--fall); -webkit-mask-composite: source-in; mask-image: linear-gradient(90deg, transparent calc(var(--side) + 480px), #000 calc(var(--side) + 640px)), var(--fall); mask-composite: intersect; } }
+.first .city canvas { --fall: linear-gradient(#000 calc(100% - 96px), transparent calc(100% - 8px)); -webkit-mask-image: var(--fall); mask-image: var(--fall); } @media (min-width: 1000px) { .first .city canvas { --rim: max(72px, var(--side)); --ends: linear-gradient(90deg, transparent calc(var(--side) + var(--words) - 32px), #000 calc(var(--side) + var(--words) + 72px) calc(100% - var(--rim)), transparent); -webkit-mask-image: var(--ends), var(--fall); -webkit-mask-composite: source-in; mask-image: var(--ends), var(--fall); mask-composite: intersect; } }
 .city-tags > *, .city-tip { position: absolute; left: 0; top: 0; padding: 4px 12px; border-radius: 8px; background: var(--card); box-shadow: 0 0 0 1px var(--line2), var(--lift); color: var(--ink); font-size: 14px; font-weight: 500; line-height: 1.5; white-space: nowrap; } .city-tags a.st1 { color: var(--deg-fg); } .city-tags a.st2 { color: var(--part-fg); } .city-tags a.st3, .city-tags .mine.st3 { color: var(--maj-fg); } .city-tags .mine { background: var(--ink); color: var(--bg); box-shadow: none; } .city-tags .mine.st3 { background: var(--maj-bg); }
 :is(.first, .auth) .city-tip { z-index: 1; background: var(--ink); color: var(--bg); box-shadow: none; opacity: 0; pointer-events: none; } :is(.first, .auth) .city-tip:is(.on, :focus) { opacity: 1; } :is(.first, .auth) .city-tip.on { pointer-events: auto; } .city-tip:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; } @media (hover: hover) { :is(.first, .auth) .city-tip.on:not(:focus) { pointer-events: none; } }
 @media (prefers-reduced-motion: reduce) { .city canvas { transition: none; } }
@@ -564,7 +564,7 @@ img.app-mark { flex: none; display: block; border-radius: 22%; background: #fff;
 .home + .ad:empty { display: none; } .home-more { margin-top: -16px; line-height: 1.6; color: var(--sub); }
 /* without the picture (no script) the words stand alone */
 .first:has(> .city[data-off]) { min-height: 0; } .first:has(> .city[data-off]) .first-text { width: min(100%, 640px); } @media (scripting: none) { .city { display: none; } }
-@media (max-width: 1159px) { .first-text { width: 440px; } }
+@media (max-width: 1159px) { .first { --words: 440px; } }
 /* below 1000px the city stands under the words */
 @media (max-width: 999px) {
   .first { display: flex; flex-direction: column; align-items: stretch; min-height: 0; padding: 56px var(--gut) 0; } .first-text { width: min(100%, 600px); } .city { position: relative; inset: auto; height: 460px; margin: 32px calc(-1 * var(--gut)) 0; } .city-note { display: none; } .first:has(> .city[data-off]) { padding-bottom: 0; }

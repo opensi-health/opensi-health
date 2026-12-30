@@ -1,0 +1,154 @@
+/* "Get started" (web/templates/app_guide.html): the card in the corner of the
+   signed-in pages (.gw), the popular services on the overview (.gp), and the
+   example of an alert (.gx), which the public page that sets up alerts shows
+   too. The colours are the tokens of the page it stands on (dash.css or
+   look.css). */
+
+/* the card: open on a computer, one line on a phone and once made small */
+.gw { position: fixed; z-index: 35; right: 24px; bottom: 24px; width: 344px; border: 1px solid var(--line); border-radius: 18px; background: var(--card); box-shadow: var(--pop); font-size: 14px; line-height: 1.5; }
+.gw form { margin: 0; }
+.gw-top { display: flex; align-items: center; gap: 4px; padding: 10px 10px 0 20px; }
+.gw-h { font: 500 16px/1.3 var(--head); }
+.gw-of { margin: 0 auto 0 8px; color: var(--sub); font-size: 13px; }
+.app .gw .ib { width: 36px; height: 36px; }
+.gw-turn { display: none; flex: 1; }
+.gw-card { padding: 8px 20px 20px; }
+.gw-dots { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 6px; margin-bottom: 18px; }
+.gw-dots i { height: 4px; border-radius: 2px; background: var(--line); }
+.gw-dots .done { background: var(--s-ok); } .gw-dots .on { background: var(--ink); }
+.app .gw-step h2 { font: 600 16px/1.35 var(--body); }
+.gw-step p { margin-top: 4px; color: var(--sub); text-wrap: pretty; }
+.gw-step .gw-why { color: var(--deg); }
+.gw-acts { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 16px; }
+.app .gw-later { margin: 10px 0 -8px; padding: 0; min-height: 36px; border: 0; background: none; color: var(--sub); font-size: 13px; cursor: pointer; text-decoration: underline; text-decoration-color: var(--edge); text-underline-offset: 3px; }
+.app .gw-later:hover { color: var(--ink); }
+.app .gw-bar { display: flex; align-items: center; gap: 12px; width: 100%; padding: 0; border: 0; background: none; text-align: left; cursor: pointer; }
+.gw-n { flex: none; min-width: 36px; padding: 4px 8px; border-radius: 999px; background: var(--tint); font-size: 12px; font-weight: 600; text-align: center; font-variant-numeric: tabular-nums; }
+.gw-w { flex: 1; display: grid; line-height: 1.3; } .gw-w b { font-weight: 600; } .gw-w small { font-size: 13px; color: var(--sub); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.app .gw-bar svg.i { transform: rotate(180deg); }
+
+/* small */
+.gw.small:not(.open) { width: auto; max-width: 344px; border-radius: 999px; }
+.gw.small:not(.open) .gw-top { padding: 0; }
+.gw.small:not(.open) .gw-turn { display: block; }
+.gw.small:not(.open) .gw-bar { padding: 10px 18px 10px 12px; min-height: 48px; }
+.gw.small:not(.open) :is(.gw-h, .gw-of, .gw-less, .gw-x, .gw-card, .gw-w small) { display: none; }
+
+/* What it stands over can always be scrolled out from under it. A side panel
+   is in front of it, and a message stands above it. */
+.app:has(.gw) .page { padding-bottom: 300px; }
+.app:has(.gw.small) .page { padding-bottom: 96px; }
+
+/* What is brought into view or takes the focus stops above the card, not
+   under it. */
+html:has(> body.app .gw) { scroll-padding-bottom: 96px; }
+@media (max-width: 1023px) { html:has(> body.app .gw) { scroll-padding-bottom: calc(148px + env(safe-area-inset-bottom)); } }
+
+/* popular services */
+.gp { display: grid; gap: 24px; align-items: start; }
+/* The card stands in the second column, which is never narrower than it. */
+@media (min-width: 1240px) { .gp.two { grid-template-columns: minmax(0, 1fr) clamp(320px, 30%, 440px); align-items: stretch; } }
+.gp-list { list-style: none; margin: 0; padding: 0; }
+.gp-list li { display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr) minmax(0, 1.2fr) auto; align-items: center; gap: 16px; min-height: 64px; padding: 8px 20px; border-top: 1px solid var(--line); }
+.gp-list .svc b { font-weight: 600; }
+.gp-now small { display: block; margin-top: 2px; color: var(--sub); font-size: 12px; line-height: 1.35; }
+.gp-last { color: var(--ink2); font-size: 13.5px; } .gp-last small { display: block; color: var(--sub); font-size: 12px; }
+@media (min-width: 1240px) and (max-width: 1379px) { .gp-list li { grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr) auto; } .gp-last { display: none; } }
+.gp-do { border-radius: 8px; justify-self: end; min-width: 92px; display: flex; justify-content: flex-end; } .gp-do form { margin: 0; }
+.gp-on { display: inline-flex; align-items: center; gap: 6px; font-weight: 600; font-size: 13.5px; color: var(--s-ok-fg); }
+.app .gp-on svg.i { width: 15px; height: 15px; stroke-width: 2.4; }
+.app :is(#popular, #no-key) { scroll-margin-top: 80px; }
+.app :is(#popular, #no-key):target { outline: 2px solid var(--ink); outline-offset: 3px; }
+
+/* an alert as it arrives */
+.gx { margin: 0; padding: 24px; border-radius: 20px; background: var(--hover); font-size: 14px; line-height: 1.5; }
+.gx figcaption { color: var(--sub); font-size: 13px; margin-bottom: 14px; }
+.gx p { margin: 0; }
+.gx-card { padding: 16px; border-radius: 14px; background: var(--card); border: 1px solid var(--line); box-shadow: var(--pop); }
+.gx-app { display: flex; align-items: center; gap: 8px; font-size: 13px; }
+.gx-app img { width: 20px; height: 20px; }
+.gx-app b { font-weight: 600; }
+.gx-app small { margin-left: auto; font-size: 12px; color: var(--sub); }
+.gx .gx-t { display: flex; align-items: baseline; gap: 8px; margin: 12px 0 4px; font-weight: 600; font-size: 15px; line-height: 1.35; }
+.gx-dot { flex: none; display: inline-block; width: 10px; height: 10px; border-radius: 50%; background: var(--s-ok, var(--ok)); }
+.gx-dot.degraded { background: var(--s-deg, var(--deg)); } .gx-dot.partial-outage { background: var(--s-part, var(--part)); } .gx-dot.major-outage { background: var(--s-maj, var(--maj)); }
+.gx-card p { color: var(--ink2); overflow-wrap: anywhere; }
+.gx .gx-t { color: var(--ink); }
+.gx-dot.none { background: var(--line2); }
+.gx .gx-from { margin-top: 6px; color: var(--sub); font-size: 12px; }
+.gx .gx-line { list-style: none; margin: 22px 0 0; padding: 0; }
+.gx-line li { position: relative; display: grid; gap: 1px; padding: 0 0 16px 22px; }
+.gx-line li:last-child { padding-bottom: 0; }
+.gx-line li::before { content: ""; position: absolute; left: 3px; top: 6px; width: 9px; height: 9px; border-radius: 50%; background: var(--line2); }
+.gx-line li:not(:last-child)::after { content: ""; position: absolute; left: 7px; top: 19px; bottom: -2px; width: 1px; background: var(--line2); transform-origin: top; }
+.gx-line b { font-weight: 600; font-size: 13px; }
+.gx-line span { color: var(--sub); font-size: 13px; }
+
+
+/* the page that sets up alerts without an account: the example is its third
+   column where there is room */
+.wrap.text > .stack:has(> .setup) { max-width: none; }
+.setup > .gx { align-self: start; }
+@media (min-width: 1180px) { .setup:has(> .gx) { grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr) minmax(0, .95fr); gap: 56px; } }
+
+@keyframes gx-drop { from { opacity: 0; transform: translateY(-14px) scale(.98); } }
+@keyframes gx-rise { from { opacity: 0; transform: translateY(8px); } }
+@keyframes gx-draw { from { transform: scaleY(0); } }
+@keyframes gw-step { from { opacity: 0; transform: translateX(10px); } }
+@media (prefers-reduced-motion: no-preference) {
+  .gx-card { animation: gx-drop .5s cubic-bezier(.2, 1.1, .3, 1) both; }
+  .gx-line li { animation: gx-rise .4s ease both .35s; }
+  .gx-line li:nth-child(2) { animation-delay: .6s; } .gx-line li:nth-child(3) { animation-delay: .85s; }
+  .gx-line li::after { animation: gx-draw .35s ease both .5s; }
+  .gw.moved .gw-step:not([hidden]) { animation: gw-step .25s ease both; }
+  .gw.moved .gw-dots i { transition: background .3s; }
+  .gp-on { animation: gx-rise .25s ease both; }
+}
+/* Where it would stand over what is to be read it is one line to begin with.
+   On the overview of a new account (.beside) it has the second column; on
+   the other pages it has room at the side from 1440 px (guide.js has the same
+   sizes). */
+@media (max-width: 1239px), (max-height: 639px) {
+  .gw:not(.open) .gw-top { padding: 0; }
+  .gw:not(.open) .gw-turn { display: block; }
+  .gw:not(.open) .gw-bar { padding: 8px 16px; min-height: 52px; }
+  .gw:not(.open) :is(.gw-h, .gw-of, .gw-less, .gw-x, .gw-card) { display: none; }
+  .app:has(.gw) .page { padding-bottom: 120px; }
+  /* Opened by hand it is tall: the end of the page can still be scrolled out
+     from under it. */
+  .app:has(.gw.open) .page { padding-bottom: 400px; }
+}
+@media (min-width: 1240px) and (max-width: 1439px) {
+  .gw:not(.open, .beside) .gw-top { padding: 0; }
+  .gw:not(.open, .beside) .gw-turn { display: block; }
+  .gw:not(.open, .beside) .gw-bar { padding: 8px 16px; min-height: 52px; }
+  .gw:not(.open, .beside) :is(.gw-h, .gw-of, .gw-less, .gw-x, .gw-card) { display: none; }
+  .app:has(.gw:not(.open, .beside)) .page { padding-bottom: 120px; }
+}
+@media (min-width: 1440px) and (min-height: 640px) {
+  .app:has(.gw:not(.small, .beside)) .page { padding-right: max(48px, calc(392px - max(0px, 50vw - 748px))); }
+  .app:has(.gw:not(.small, .beside)) .gp.two { grid-template-columns: minmax(0, 1fr); }
+  .app:has(.gw:not(.small, .beside)) .gp .gx { display: none; }
+}
+@media (min-width: 1240px) and (max-height: 859px) { .gp .gx-line { display: none; } }
+@media (max-width: 1023px) {
+  .gw { right: 16px; bottom: calc(79px + env(safe-area-inset-bottom)); }
+  .app .gw .ib { width: 44px; height: 44px; }
+  .app .gw .bt, .app .gp .bt, .app .gw-later { min-height: 44px; }
+  /* Small, too: the line stands as high above the menu. */
+  .app:has(.gw.small, .gw) .page { padding-bottom: 160px; }
+  .app:has(.gw.open) .page { padding-bottom: 400px; }
+  .app:has(.gw) .toast { bottom: calc(148px + env(safe-area-inset-bottom)); }
+}
+@media (max-width: 719px) {
+  .gw { left: 0; right: 0; bottom: calc(62px + env(safe-area-inset-bottom)); width: auto; max-width: none; border-width: 1px 0 0; border-radius: 0; box-shadow: none; }
+  .gw.open { border-radius: 18px 18px 0 0; box-shadow: var(--pop); }
+  .gw.small:not(.open) { max-width: none; border-radius: 0; }
+  .gw.small:not(.open) .gw-w small { display: block; }
+  .gw-acts > *, .gw-acts form .bt { flex: 1 1 auto; } .gw-acts form { display: flex; }
+  .gp-list li { grid-template-columns: minmax(0, 1fr) auto; gap: 4px 12px; padding: 12px 16px; }
+  .gp-now { grid-area: 2 / 1; padding-left: 48px; } .gp-last { display: none; }
+  .gp-do { grid-area: 1 / 2 / span 2; }
+  .gx { padding: 18px; }
+}
+@media (max-width: 359px) { .gp-now { padding-left: 0; } }

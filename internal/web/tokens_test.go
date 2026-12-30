@@ -197,7 +197,7 @@ func TestEveryClassATemplateNamesExists(t *testing.T) {
 
 	var css strings.Builder
 
-	for _, f := range []string{"../../web/static/app.css", "../../web/static/dash.css", "../../web/static/look.css", "../../web/static/outage3d.css", "../../web/static/problem-days.css", "../../web/static/down-or-me.css"} {
+	for _, f := range []string{"../../web/static/app.css", "../../web/static/dash.css", "../../web/static/look.css", "../../web/static/outage3d.css", "../../web/static/problem-days.css", "../../web/static/down-or-me.css", "../../web/static/guide.css"} {
 		b, err := os.ReadFile(f)
 		if err != nil {
 			t.Fatal(err)

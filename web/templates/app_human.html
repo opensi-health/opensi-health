@@ -6,14 +6,14 @@
 <p class="lead">Open times at Superhealth Koramangala in the next 14 days. You book on the hospital’s own website.</p>
 <p class="small">OpenSI Health is not the hospital.{{if .Checked}} Checked {{.Checked}}. All times in IST.{{end}}</p>
 {{if .Admins}}<p class="small">Only the admins of this site can see this page.</p>{{end}}
-{{if or .Off .Paused .Old (not .Checked)}}<p class="notice notice-warn" role="status"><span>{{if .Off}}Checking for new times is off{{if .Checked}}, so these may have changed{{end}}.{{else if not .Checked}}We don’t have the times yet. Open this page again in a few minutes.{{else if .Paused}}We can’t read new times right now, so these may have changed.{{else}}These times may have changed. We’re reading them again: open this page again in a few minutes.{{end}} <a href="https://www.superhealth.co.in/appointment/koramangala/doctors" rel="noreferrer">See them on Superhealth</a></span></p>{{end}}
+{{if or .Off .Paused .Old (not .Checked)}}<p class="notice notice-warn" role="status"><span>{{if .Off}}Checking for new times is off{{if .Checked}}, so these may have changed{{end}}.{{else if and .Refused .NoList}}Superhealth’s website didn’t let us read its times when we last asked, so you can’t follow a doctor here now.{{else if not .Checked}}We don’t have the times yet. Open this page again in a few minutes.{{else if .Paused}}We can’t read new times right now, so these may have changed.{{else}}These times may have changed. We’re reading them again: open this page again in a few minutes.{{end}} <a href="https://www.superhealth.co.in/appointment/koramangala/doctors" rel="noreferrer">See them on Superhealth</a></span></p>{{end}}
 </section>
 {{if .Paces}}<form id="pace" class="card pad stack sm" method="post" action="/human">
 <input type="hidden" name="csrf" value="{{.Session.CSRF}}">
 <label for="pace-minutes">Check for new times every</label>
 <div class="line"><select class="in" id="pace-minutes" name="minutes">{{range .Paces}}<option value="{{.Value}}"{{if eq .Value $.Pace}} selected{{end}}>{{.Label}}</option>{{end}}</select>
 <button class="btn2" name="action" value="pace">Save</button></div>
-<p class="small">{{if .Off}}<b>Checking is off.</b> Nothing is read from Superhealth and no appointment email goes out. Who follows whom is kept.{{else}}{{if .WaitsUntil}}<b>Waiting until {{.WaitsUntil}}</b>, because Superhealth’s website asked us to slow down or didn’t answer as it should. After that we{{else}}We{{end}} check every {{.Reads}} while somebody follows a doctor. When nobody does, only a visit to this page makes us check, and not more than every {{.Visits}}.{{end}} Last check: {{if .Checked}}{{.Checked}}{{else}}none yet{{end}}.</p>
+<p class="small">{{if .Off}}<b>Checking is off.</b> Nothing is read from Superhealth and no appointment email goes out. Who follows whom is kept.{{else}}{{if and .WaitsUntil .Refused}}<b>Waiting until {{.WaitsUntil}}</b>, because Superhealth’s website didn’t let us read it. After that we ask again once somebody follows a doctor or opens this page, and wait another day if it still refuses.{{else}}{{if .WaitsUntil}}<b>Waiting until {{.WaitsUntil}}</b>, because Superhealth’s website asked us to slow down or didn’t answer as it should. After that we{{else}}We{{end}} check every {{.Reads}} while somebody follows a doctor. When nobody does, only a visit to this page makes us check, and not more than every {{.Visits}}.{{end}}{{end}} Last check: {{if .Checked}}{{.Checked}}{{else}}none yet{{end}}.</p>
 <p class="fine">Admins only. It counts for everybody, from the next minute on.</p>
 </form>{{end}}
 {{if .Doctors}}
@@ -43,15 +43,16 @@
 <h2>Email alerts</h2>
 {{if not .Mail}}<p>Appointment emails are unavailable here.</p>
 {{else}}
-<p>Follow a doctor or a specialty, and {{if .Admins}}we email you when a time that suits you opens. Times that are listed now don’t count.{{else}}we email you when a time that suits you is open. One email is free for each account. It waits for a time that opens after you follow.{{end}}</p>
-{{if not .Session}}
+{{if .NoList}}<p>There is nothing to follow until we can read Superhealth’s list of doctors.</p>
+{{else}}<p>Follow a doctor or a specialty, and {{if .Admins}}we email you when a time that suits you opens. Times that are listed now don’t count.{{else}}we email you when a time that suits you is open. One email is free for each account. It waits for a time that opens after you follow.{{end}}</p>{{end}}
+{{if not .Session}}{{if not .NoList}}
 {{if .Google}}<a class="btn" href="/auth/google?next=/human">Continue with Google</a>{{end}}
-<a class="btn2" href="/signin?next=/human">Sign in to set alerts</a>
-{{else}}
+<a class="btn2" href="/signin?next=/human">Sign in to set alerts</a>{{end}}
+{{else}}{{if not .NoList}}
 <p class="small">Emails go to {{.Session.Email}} and name the doctor and the time. You can stop them here. {{if .Admins}}We keep whom you follow and, for 30 days, which openings we emailed you. Deleting your account deletes both.{{else}}<a href="/privacy#appointments">What we keep</a>{{end}}</p>
 {{if .Admins}}<p>We email you up to 10 openings each day, from midnight to midnight IST. {{.Remaining}} left today.</p>
 {{else if .Until}}<p class="notice notice-ok">Pass active until {{.Until}} IST · {{.Remaining}} of 10 left today</p>
-{{else if .Remaining}}<p><b>You have 1 free email.</b> No time that is listed now uses it up.</p>{{else}}<p class="notice notice-warn"><span><b>You’ve used your free email.</b> {{if .Selling}}We send more with a pass.{{else}}We send no more to this account.{{end}}</span></p>{{end}}
+{{else if .Remaining}}<p><b>You have 1 free email.</b> No time that is listed now uses it up.</p>{{else}}<p class="notice notice-warn"><span><b>You’ve used your free email.</b> {{if .Selling}}We send more with a pass.{{else}}We send no more to this account.{{end}}</span></p>{{end}}{{end}}
 {{range .Watches}}
 <form class="between" method="post" action="/human">
 <input type="hidden" name="csrf" value="{{$.Session.CSRF}}"><input type="hidden" name="target" value="{{.Target}}">
@@ -70,8 +71,8 @@
 <p class="fine">Saving again for the same doctor or specialty changes the times.{{if or .Admins (and .Remaining (not .Until))}} The two weeks shown here move on every day and bring new times. {{if .Admins}}We email you one of those{{else}}Your free email goes to one of those{{end}} only when none of the times that were listed when you saved is left.{{end}}</p>
 </form>
 {{end}}{{end}}
-<p class="fine">We don’t email about times less than 2 hours away. An email can also come late, or on a busy day not at all. If you need a doctor soon, look on Superhealth’s website or call them. In an emergency, call 112.</p>
-{{if and .Selling (not .Until)}}
+<p class="fine">{{if not .NoList}}We don’t email about times less than 2 hours away. An email can also come late, or on a busy day not at all. {{end}}If you need a doctor soon, look on Superhealth’s website or call them. In an emergency, call 112.</p>
+{{if and .Selling (not .Until) (not .NoList)}}
 <h3>14 days of alerts · ₹99</h3>
 <p>Up to 10 openings each day across your whole list, from midnight to midnight IST. We count a doctor, date and start time once, even if it opens again. Pay once with Dodo Payments. No automatic renewal.</p>
 {{if .Session}}<form method="post" action="/human"><input type="hidden" name="csrf" value="{{.Session.CSRF}}">

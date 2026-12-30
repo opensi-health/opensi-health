@@ -615,7 +615,7 @@ func (h *Handlers) servicesData(ctx *gofr.Context, s *Session, sec appPage, data
 	chans, err := h.serviceChannels(ctx, s)
 	note(err)
 
-	list, err := h.d.My.List(ctx, s.TeamID, string(s.Plan))
+	list, err := h.ownList(ctx, s, data)
 	note(err)
 
 	v := &servicesView{

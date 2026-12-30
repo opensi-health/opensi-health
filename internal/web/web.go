@@ -411,7 +411,7 @@ func New(d Deps) (*Web, error) {
 
 	fm["asset"], fm["logo"] = w.assetURL, w.logo
 
-	shared := []string{"layout.html", "partials.html", "impact_parts.html", "look_layout.html", "look_parts.html", "look_tower.html", "logo.html", "app_profile.html", "services_parts.html", "app_password_parts.html", "app_mail_preview.html"}
+	shared := []string{"layout.html", "partials.html", "impact_parts.html", "look_layout.html", "look_parts.html", "look_tower.html", "logo.html", "app_profile.html", "services_parts.html", "app_password_parts.html", "app_mail_preview.html", "app_guide.html"}
 
 	set := template.New("pages").Funcs(fm)
 	defined := map[string]string{} // template -> the file that defines it
@@ -528,6 +528,8 @@ type Page struct {
 	// HasCompare is true where two services can be put side by side.
 	HasCompare  bool
 	ReportsHref string // the newest report; set with HasReports
+	// Guided: the page has the guide, or its example of an alert, in it.
+	Guided bool
 	// Issues: visitors can report an issue here (/report-an-issue).
 	Issues bool
 
@@ -1236,6 +1238,9 @@ func (w *Web) Page(ctx *gofr.Context, name string, data map[string]any) (any, er
 		// or records a visit runs on these pages.
 		p.PostHogKey, p.AhrefsKey, p.GoogleTagID, p.Consent = "", "", "", false
 	}
+
+	// The card in the corner, or the picture of an alert, is on it.
+	p.Guided = data["Guide"] != nil || data["Example"] != nil
 
 	return w.private(ctx, name, p)
 }

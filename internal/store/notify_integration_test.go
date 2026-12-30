@@ -586,6 +586,12 @@ func TestITChannelsCarryTheirLastDelivery(t *testing.T) {
 		t.Errorf("email = %+v", c)
 	}
 
+	// What arrived once stays so, whatever came after; nothing has at the
+	// email.
+	if !byID[hook].Delivered || byID[mail].Delivered {
+		t.Errorf("delivered = %+v, %+v", byID[hook], byID[mail])
+	}
+
 	// A delivery still pending shows its claim time.
 	deliver(team, mail, key(4), DeliveryPending, "", at.Add(3*time.Hour))
 

@@ -102,6 +102,20 @@ func TestHumanPageIsNotTheHospital(t *testing.T) {
 	mustHave(t, "after a quiet night", page(map[string]any{"Mail": true, "Checked": "x", "Old": true}), "We’re reading them again")
 	mustHave(t, "while the source is down", page(map[string]any{"Mail": true, "Checked": "x", "Paused": true}), "We can’t read new times right now")
 
+	// Turned away, the page says so and offers nothing that can't be set. Who is
+	// followed already can still be stopped.
+	who := &account.Session{Email: "example@example.org", CSRF: "c"}
+	followed := []any{map[string]any{"Target": "one", "Name": "Demo", "When": "Any time"}}
+	refused := page(map[string]any{"Mail": true, "Session": who, "Admins": true, "Paused": true, "Refused": true, "NoList": true, "Remaining": 10, "Watches": followed,
+		"Paces": []any{map[string]string{"Value": "1", "Label": "1 minute"}}, "Pace": "1", "Reads": "1 minute", "WaitsUntil": "31 Dec at 11:00 am"})
+	mustHave(t, "refused", refused, "didn’t let us read its times when we last asked, so you can’t follow a doctor here now", "See them on Superhealth", "There is nothing to follow until we can read",
+		"Waiting until 31 Dec at 11:00 am", "ask again once somebody follows a doctor or opens this page, and wait another day if it still refuses", "Stop alerts", "call 112")
+	lacks("refused", refused, "in a few minutes", "we email you", "Emails go to", "left today", "Save email alert", "slow down", "check every")
+	first := page(map[string]any{"Mail": true, "NoList": true, "Google": true, "Selling": true})
+	mustHave(t, "before the first reading", first, "We don’t have the times yet. Open this page again in a few minutes.", "There is nothing to follow until we can read")
+	lacks("before the first reading", first, "let us read its times", "Sign in to set alerts", "Continue with Google", "₹99")
+	mustHave(t, "refused, with a list", page(map[string]any{"Mail": true, "Checked": "x", "Paused": true, "Refused": true}), "We can’t read new times right now", "Sign in to set alerts")
+
 	// The free email is used and no pass is sold: no alert is offered.
 	s := &account.Session{Email: "example@example.org", CSRF: "c"}
 	used := page(map[string]any{"Mail": true, "Session": s, "Remaining": 0, "Doctors": []any{doctor}})

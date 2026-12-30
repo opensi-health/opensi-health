@@ -240,7 +240,7 @@ func (h *Handler) page(ctx *gofr.Context) (any, error) {
 	targets, specialties := v.choices()
 	data := map[string]any{"Title": "Find a doctor in Koramangala", "Session": s, "Google": h.accounts.Capabilities().Google,
 		"Mail": h.mails(), "Targets": targets, "Schedules": schedules, "Specialties": specialties, "Doctors": v.listings(now),
-		"Selling": h.selling(s), "Test": h.accounts.Billing.DodoTesting(), "Paused": v.stale, "Off": v.off(), "Admins": h.only != nil,
+		"Selling": h.selling(s), "Test": h.accounts.Billing.DodoTesting(), "Paused": v.stale, "Refused": v.Refused, "NoList": len(targets) == 0, "Off": v.off(), "Admins": h.only != nil,
 		// With nobody here nothing is read. This visit asks for a new reading.
 		"Old": v.old(now)}
 	if h.accounts.IsAdmin(s) {

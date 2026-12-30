@@ -132,7 +132,9 @@ func TestNoLogoInTheCityHidesAnother(t *testing.T) {
 	p.run("many sets of failing services", waitFor, script(`
 		window.__was = JSON.parse(document.getElementById("city-data").textContent);
 		window.__hidden = function (sets) {
-			var seed = 7, bad = [], faults = [], city = document.getElementById("city");
+			var seed = 7, bad = [], faults = [], city = document.getElementById("city"), box = city.getBoundingClientRect(), words = document.querySelector(".first-text").getBoundingClientRect();
+			// Beside the words the signs stand between those and the end of the page; under them the picture is as wide as the screen.
+			var under = words.bottom <= box.top + 40, left = under ? 0 : words.right - box.left, right = city.clientWidth - (under ? 0 : words.left - box.left);
 			function R() { return (seed = seed * 16807 % 2147483647) / 2147483647; }
 			function any() { return window.__was[Math.floor(R() * window.__was.length)][0]; }
 			function meet(a, b, m) { return Math.min(a[2], b[2]) - Math.max(a[0], b[0]) > m && Math.min(a[3], b[3]) - Math.max(a[1], b[1]) > m; }
@@ -150,7 +152,7 @@ func TestNoLogoInTheCityHidesAnother(t *testing.T) {
 					v.signs.forEach(function (a, n) {
 						v.signs.slice(n + 1).forEach(function (b) { if (meet(a.at, b.at, 0)) faults.push(a.s + " and " + b.s + " overlap, view " + i + ", failing: " + bad.join()); });
 						v.towers.forEach(function (b) { if (b.s !== a.s && b.at[4] < a.far && meet(a.at, b.at, 3)) faults.push(b.s + "'s building stands before " + a.s + ", view " + i + ", failing: " + bad.join()); });
-						if (a.at[0] < 0 || a.at[1] < 0 || a.at[2] > city.clientWidth || a.at[3] > city.clientHeight) faults.push(a.s + " is cut off, view " + i + ", failing: " + bad.join());
+						if (a.at[0] < left || a.at[1] < 0 || a.at[2] > right + 1 || a.at[3] > city.clientHeight) faults.push(a.s + " is cut off, view " + i + ", failing: " + bad.join());
 					});
 				});
 			}

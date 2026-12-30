@@ -4,6 +4,7 @@ import (
 	"database/sql/driver"
 	"encoding/json"
 	"fmt"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -157,7 +158,7 @@ func TestTheJobReadsForAdminsOnly(t *testing.T) {
 	r.followed(1, 2)
 	r.used()
 	r.claimScan(1)
-	r.db.ExpectExec("SET snapshot=COALESCE").WillReturnResult(sqlmock.NewResult(0, 1))
+	r.db.ExpectExec("SET snapshot=").WillReturnResult(sqlmock.NewResult(0, 1))
 	r.used()
 	r.claim(1, 1)
 	r.wrote(sent)
@@ -188,7 +189,7 @@ func TestTheJobReadsForAdminsOnly(t *testing.T) {
 	r.followed(1)
 	r.used()
 	r.claimScan(1)
-	r.db.ExpectExec("SET snapshot=COALESCE").WithArgs(sqlmock.AnyArg(), true, &pause).WillReturnResult(sqlmock.NewResult(0, 1))
+	r.db.ExpectExec("SET snapshot=").WithArgs(sqlmock.AnyArg(), true, &pause).WillReturnResult(sqlmock.NewResult(0, 1))
 	if err := r.tick(t.Context()); err == nil || pause < 3600 || !r.view.Load().stale {
 		t.Fatal(err, pause)
 	}
@@ -257,4 +258,61 @@ func TestWhenTheTimesAreOld(t *testing.T) {
 	if (&view{}).off() {
 		t.Error("off before anybody looked")
 	}
+}
+
+// Turned away, we wait a day, and the page knows why, also after a restart. A
+// reading that works forgets it.
+func TestARefusalWaitsADayAndIsRemembered(t *testing.T) {
+	for _, status := range []int{http.StatusUnauthorized, http.StatusForbidden, http.StatusMethodNotAllowed, http.StatusBadGateway} {
+		asked := 0
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+			asked++
+			w.WriteHeader(status)
+		}))
+		r := newRig(t, -1)
+		r.client, r.standIn = srv.Client(), srv.URL
+		r.view.Store(&view{})
+		r.visited.Store(time.Now().Unix())
+
+		var (
+			kept  saved
+			pause seconds
+		)
+		r.db.ExpectQuery("SELECT snapshot").WillReturnRows(sqlmock.NewRows([]string{"s", "f", "m"}).AddRow(nil, 0, 1))
+		for range 3 { // TidyHuman
+			r.db.ExpectExec("human_deliveries").WillReturnResult(sqlmock.NewResult(0, 0))
+		}
+		r.followed()
+		r.claimScan(1)
+		r.db.ExpectExec("SET snapshot=").WithArgs(&kept, true, &pause).WillReturnResult(sqlmock.NewResult(0, 1))
+		err := r.tick(t.Context())
+		srv.Close()
+
+		refused := status != http.StatusBadGateway
+		if err == nil || asked != 1 || (pause >= 24*3600) != refused || r.view.Load().Refused != refused {
+			t.Errorf("%d: asked %d times, waits %d s, refused %v (%v)", status, asked, pause, r.view.Load().Refused, err)
+		}
+
+		r.db.ExpectQuery("SELECT snapshot").WillReturnRows(sqlmock.NewRows([]string{"s", "f", "m"}).AddRow([]byte(kept), 1, 1))
+		if _, _, _, err := r.last(t.Context()); err != nil || r.view.Load().Refused != refused || !r.view.Load().Checked.IsZero() {
+			t.Errorf("%d: after a restart %+v (%v)", status, r.view.Load(), err)
+		}
+	}
+
+	src := source{client: &http.Client{Transport: transport(func(*http.Request) (*http.Response, error) {
+		return &http.Response{StatusCode: 200, Body: io.NopCloser(strings.NewReader(`{"count":0,"next":null,"results":[]}`))}, nil
+	})}}
+	now := time.Now()
+	if got, err := src.scan(t.Context(), now, snapshot{Listed: now, Doctors: []doctor{{ID: "a"}}, Refused: true}); err != nil || got.Refused {
+		t.Error("a reading that worked still says refused", got, err)
+	}
+}
+
+// saved catches the reading that the database is given.
+type saved []byte
+
+func (s *saved) Match(v driver.Value) bool {
+	raw, ok := v.([]byte)
+	*s = raw
+	return ok
 }
