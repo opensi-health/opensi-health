@@ -45,11 +45,12 @@ const (
 	whyOrigin  = "other_site"
 	whyFailed  = "no_answer"
 	whyTopic   = "topic"
+	whyNothing = "nothing"
 )
 
 // Whys are the reasons with their words for Admin, in its order.
 var Whys = []struct{ Key, Name string }{
-	{whySignIn, "Asked to sign in"}, {whyDay, "Had all of the day"}, {whyNetwork, "Too many from one network"}, {whyFree, "Share without an account used up"}, {whyShared, "Share of Free accounts used up"}, {whyTopic, "About something else"},
+	{whySignIn, "Asked to sign in"}, {whyDay, "Had all of the day"}, {whyNetwork, "Too many from one network"}, {whyFree, "Share without an account used up"}, {whyShared, "Share of Free accounts used up"}, {whyTopic, "About something else"}, {whyNothing, "Nothing of ours answered"},
 	{whyAway, "Chat was away"}, {whyFailed, "No answer came"}, {whyBusy, "Too many at once"}, {whyTwice, "One was still running"}, {whyLong, "Too long"}, {whyEmpty, "Empty"}, {whyOrigin, "From another site"},
 }
 
@@ -68,6 +69,7 @@ var says = map[string]string{
 	whyOrigin:  "This question didn’t come from our page.",
 	whyFailed:  "No answer came this time. It didn’t count as a question.",
 	whyTopic:   offTopic,
+	whyNothing: sayNothing,
 }
 
 // Sessions finds who is signed in. *account.Handlers implements it.
@@ -121,7 +123,6 @@ type reply struct {
 
 	Q     string    `json:"q,omitempty"`
 	A     string    `json:"a,omitempty"`
-	Mark  string    `json:"m,omitempty"`
 	Links []Link    `json:"links,omitempty"`
 	Now   []Reading `json:"now,omitempty"`
 
@@ -225,7 +226,7 @@ func (h *Handler) noneLeft(w Who, why string, r *reply) {
 
 var codes = map[string]int{
 	whyAway: http.StatusServiceUnavailable, whyFailed: http.StatusServiceUnavailable, whyBusy: http.StatusServiceUnavailable,
-	whyTopic: http.StatusUnprocessableEntity, whyShared: http.StatusTooManyRequests,
+	whyTopic: http.StatusUnprocessableEntity, whyNothing: http.StatusUnprocessableEntity, whyShared: http.StatusTooManyRequests,
 	whySignIn: http.StatusUnauthorized, whyFree: http.StatusUnauthorized, whyNetwork: http.StatusUnauthorized,
 	whyDay: http.StatusTooManyRequests, whyTwice: http.StatusTooManyRequests, whyOrigin: http.StatusForbidden,
 	whyLong: http.StatusRequestEntityTooLarge, whyEmpty: http.StatusBadRequest,
@@ -318,15 +319,15 @@ func (h *Handler) send(ctx *gofr.Context) (any, error) {
 		return h.turnDown(ctx, s, why)
 	}
 
-	var sent []Past
+	var before []string
 	if past := ex.Form.Get("past"); len(past) <= 24<<10 {
-		_ = json.Unmarshal([]byte(past), &sent)
+		_ = json.Unmarshal([]byte(past), &before)
 	}
 
-	a, why := c.Answer(ctx, q, c.ours(sent), whoIs(s))
+	a, why := c.Answer(ctx, q, before[max(0, len(before)-maxPast):], whoIs(s))
 	if why != "" {
-		// What was about something else cost us a call: a few are forgiven.
-		if why != whyTopic || c.forgiven.Allow(who) {
+		// What got nothing of ours cost us a call: a few are forgiven.
+		if why != whyTopic && why != whyNothing || c.forgiven.Allow(who) {
 			giveBack()
 		}
 
@@ -340,7 +341,7 @@ func (h *Handler) send(ctx *gofr.Context) (any, error) {
 		})
 	}
 
-	r := reply{OK: true, Open: c.Open(), Q: q, A: a.Text, Links: a.Links, Now: a.Now, Mark: c.mark(q, a.Text, c.Now().Unix())}
+	r := reply{OK: true, Open: c.Open(), Q: q, A: a.Text, Links: a.Links, Now: a.Now}
 	h.next(ctx, s, had(ex)+1, &r)
 
 	return answer(ctx, http.StatusOK, r)
@@ -348,11 +349,8 @@ func (h *Handler) send(ctx *gofr.Context) (any, error) {
 
 // status answers an address of a listed service with our reading of it.
 func (h *Handler) status(ctx *gofr.Context, typed string, f Facts) (any, error) {
-	c := h.Chat
-	q := wash(typed)
-	a := check(Reply{}, f)
-
-	r := reply{OK: true, Open: c.Open(), Q: q, A: a.Text, Links: a.Links, Now: a.Now, Mark: c.mark(q, a.Text, c.Now().Unix())}
+	a, _ := compose(Reply{}, f)
+	r := reply{OK: true, Open: h.Chat.Open(), Q: wash(typed), A: a.Text, Links: a.Links, Now: a.Now}
 	h.next(ctx, h.who(ctx), had(httpx.From(ctx)), &r)
 	r.Say = ""
 
@@ -402,17 +400,13 @@ func (h *Handler) take(ctx context.Context, s *account.Session, ip string) (give
 	return func() { c.network.Refund(network); c.site.Refund(site) }, "", nil
 }
 
-// Answer finds the facts, asks the model and checks what it says. why is ""
-// when there is an answer.
-func (c *Chat) Answer(ctx context.Context, q string, past []Past, w Who) (Answer, string) {
-	before := make([]string, 0, len(past))
-	for _, p := range past {
-		before = append(before, p.Q)
-	}
-
+// Answer finds the pieces, asks the model which of them answer and puts those
+// together. before are the earlier questions, which stay here. why is "" when
+// there is an answer.
+func (c *Chat) Answer(ctx context.Context, q string, before []string, w Who) (Answer, string) {
 	f := c.Facts(q, before)
 
-	r, ref, err := c.pay(ctx, store.ChatHold{Free: w == Guest, Pro: w == Pro}, rules+topicRule, prompt(f, past, q, c.Now()), maxTokens)
+	r, ref, err := c.pay(ctx, store.ChatHold{Free: w == Guest, Pro: w == Pro}, rules+topicRule, prompt(f, q), maxTokens)
 
 	switch {
 	case errors.Is(err, errNoRoom):
@@ -434,7 +428,12 @@ func (c *Chat) Answer(ctx context.Context, q string, past []Past, w Who) (Answer
 		return Answer{}, whyTopic
 	}
 
-	return check(r, f), ""
+	a, ok := compose(r, f)
+	if !ok {
+		return Answer{}, whyNothing
+	}
+
+	return a, ""
 }
 
 // View is the chat as Admin shows it.

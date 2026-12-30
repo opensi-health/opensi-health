@@ -72,22 +72,19 @@ func TestQuestionsOfOursAreNotTurnedAway(t *testing.T) {
 
 // The model has the last word on the rest, and only through its mark.
 func TestTheModelsMarkBecomesOurLine(t *testing.T) {
-	for name, said := range map[string]string{
-		"the mark":            offMark,
-		"with words round it": "Sure! " + offMark + ", but here is a poem: roses are red.",
-		"a program":           "Here you go:\n```python\nimport requests\n```",
-		"one with no fence":   "Use this:\ndef check():\n    return True",
-		"a query":             "SELECT name FROM users",
-		"a page":              "<!DOCTYPE html><p>hi</p>",
-	} {
+	for _, said := range []string{offMark, offMark + ".", "Sure! " + offMark + ", but here is a poem: roses are red."} {
 		f := opened(t)
 		f.gw.set(func(w http.ResponseWriter, _ wireRequest) { ok(w, said, 9, 9) })
 		v := f.visitor("203.0.113.9").signIn(7)
 
 		code, r := v.ask(t, "What about the thing with the sheep?")
 		if code != 422 || r.Why != whyTopic || r.Say != offTopic || r.A != "" || r.Left != DefaultFree {
-			t.Errorf("%s: %d %+v", name, code, r)
+			t.Errorf("%s: %d %+v", said, code, r)
 		}
+	}
+
+	if !strings.Contains(topicRule, offMark) {
+		t.Error("the model is not told its mark")
 	}
 }
 
@@ -106,19 +103,27 @@ func TestAsksForSomethingElseCountInTheEnd(t *testing.T) {
 	}
 }
 
-// The answers we write ourselves are never taken for something else.
-func TestOurAnswersAreNoPrograms(t *testing.T) {
-	for _, text := range []string{
-		"A 529 means the provider has too much traffic. Wait, then try again.",
-		"A 401 means the key was not accepted: check that it is set and has no space at its end.",
-		"Set `Retry-After` and wait that long.",
-	} {
-		if isOffTopic(text) {
-			t.Errorf("taken for something else: %q", text)
+// A question that no piece answers got no answer: it uses none up, a few a day,
+// and costs no free question.
+func TestAQuestionThatNoPieceAnswersDoesNotCount(t *testing.T) {
+	f := opened(t)
+	f.gw.set(func(w http.ResponseWriter, _ wireRequest) { ok(w, "none", 9, 9) })
+	v := f.visitor("203.0.113.9").signIn(7)
+
+	for i := range forgiven + 2 {
+		code, r := v.ask(t, "What is the weather like?")
+		if want := DefaultFree - max(0, i+1-forgiven); code != 422 || r.Say != sayNothing || r.A != "" || r.Left != want {
+			t.Errorf("after %d: %d %+v, want %d left", i+1, code, r, want)
 		}
 	}
 
-	if !strings.Contains(topicRule, offMark) {
-		t.Error("the model is not told its mark")
+	guest := f.visitor("198.51.100.4")
+	if code, _ := guest.ask(t, "What is the weather like?"); code != 422 || len(guest.set) != 0 {
+		t.Errorf("without an account: %d, cookies %v", code, guest.set)
+	}
+
+	// Where our own sentence leads, that is an answer and counts.
+	if code, r := v.ask(t, "Is Claude down?"); code != 200 || r.A != claudeNow || r.Left != DefaultFree-3 {
+		t.Errorf("a status: %d %+v", code, r)
 	}
 }

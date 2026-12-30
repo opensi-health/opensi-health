@@ -527,7 +527,7 @@ func serve() {
 	visitor.LogDays = account.AuditRetention(app.Config.Get("AUDIT_RETENTION_DAYS"), app.Logger())
 
 	// The visitor chat: nil unless AI_CHAT is on.
-	talk := newChat(app.Config.Get, holder.Get().Cost, caps.Live(account.FeatureSignin), st, app.Config.Get("SESSION_SECRET"), now, app.Logger().Infof)
+	talk := newChat(app.Config.Get, holder.Get().Cost, caps.Live(account.FeatureSignin), st, now, app.Logger().Infof)
 
 	health := vitals.New(now())
 	watch := &busy.Watch{Logf: app.Logger().Warnf}

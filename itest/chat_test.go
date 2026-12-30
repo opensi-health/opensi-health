@@ -44,7 +44,7 @@ func newGateway(t *testing.T) *gateway {
 			return
 		}
 
-		fmt.Fprintf(w, `{"model":"claude-haiku-5-5","choices":[{"message":{"role":"assistant","content":"Open Error help and paste your message there [1]."},"finish_reason":"stop"}],"usage":{"prompt_tokens":%d,"completion_tokens":%d}}`, g.inTok.Load(), g.outTk.Load())
+		fmt.Fprintf(w, `{"model":"claude-haiku-5-5","choices":[{"message":{"role":"assistant","content":"1"},"finish_reason":"stop"}],"usage":{"prompt_tokens":%d,"completion_tokens":%d}}`, g.inTok.Load(), g.outTk.Load())
 	}))
 	t.Cleanup(g.Close)
 
@@ -56,9 +56,9 @@ func chatEnv(g *gateway, usd string) map[string]string {
 }
 
 type said struct {
-	OK, Open, In            bool
-	Next, Q, A, M, Why, Say string
-	Left, Of                int
+	OK, Open, In         bool
+	Next, Q, A, Why, Say string
+	Left, Of             int
 }
 
 func (b *browser) asks(q string) (int, said) {
@@ -176,10 +176,10 @@ func TestAC1TheChatFromAFirstQuestionToAnEmptyBudget(t *testing.T) {
 
 	// One dear answer, and the budget is gone: no button, one plain line, and
 	// the rest of the site as before.
-	g.inTok.Store(150_000)
-	g.outTk.Store(6_000)
+	g.inTok.Store(180_000)
+	g.outTk.Store(500)
 
-	if code, _ = b.asks("Once more?"); code != 200 {
+	if code, _ = b.asks("And a 529?"); code != 200 {
 		t.Errorf("the last question: %d", code)
 	}
 
@@ -188,7 +188,7 @@ func TestAC1TheChatFromAFirstQuestionToAnEmptyBudget(t *testing.T) {
 
 	calls := g.calls.Load()
 
-	if code, s = b.asks("Again?"); code != 503 || s.Open || !strings.Contains(s.Say, "back later") {
+	if code, s = b.asks("And a 529?"); code != 503 || s.Open || !strings.Contains(s.Say, "back later") {
 		t.Errorf("with the budget gone: %d %+v", code, s)
 	}
 

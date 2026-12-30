@@ -2,9 +2,9 @@
 // message or this site, answered by a small model from what the site itself
 // has read.
 //
-// Three things hold it in. The model gets the readings and the site's own
-// words, found here before it is asked, and what it says of a status is held
-// against them again before anybody reads it (check.go). Money: no call starts
+// Three things hold it in. The model writes nothing a visitor reads: it gets
+// numbered pieces of the readings and the site's own words, found here before
+// it is asked, and says which to show (answer.go). Money: no call starts
 // unless the most it can cost still fits the day's budget, which one statement
 // in the database holds (store.HoldChat). And nobody can flood it: one question
 // without an account, a number a day with one (settings.go), few at once.
@@ -14,17 +14,13 @@
 //
 // What people ask is in no log, no table and no statistics of ours. The
 // conversation is kept by the visitor's own browser, which sends the last few
-// answers back with a mark that shows they are ours.
+// questions back so that "since when?" finds its service.
 package ask
 
 import (
 	"context"
-	"crypto/hmac"
-	"crypto/sha256"
-	"encoding/hex"
 	"errors"
 	"math"
-	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -41,10 +37,9 @@ const (
 	// MaxQuestion is the longest question, in characters: room for an error
 	// message with a few lines around it.
 	MaxQuestion = 1000
-	// maxPast is how many earlier questions go along with a new one.
+	// maxPast is how many earlier questions are looked at with a new one.
 	maxPast = 3
-	// KeptFor is how long an earlier answer can be sent back, and the browser
-	// keeps the conversation.
+	// KeptFor is how long the browser keeps a question and its answer.
 	KeptFor = 2 * time.Hour
 	// CookieDays is how long a browser that had its free question is known.
 	CookieDays = 30
@@ -99,11 +94,10 @@ type Options struct {
 	Repo     Repo
 	Facts    func(question string, before []string) Facts
 	// At is the reading of the listed service that an address belongs to.
-	At     func(host string) (Facts, bool)
-	Price  config.Price // of the model, in dollars per million tokens
-	Secret string
-	Now    func() time.Time
-	Logf   func(format string, args ...any)
+	At    func(host string) (Facts, bool)
+	Price config.Price // of the model, in dollars per million tokens
+	Now   func() time.Time
+	Logf  func(format string, args ...any)
 }
 
 // nano is a billionth of a dollar, the unit the budget is counted in.
@@ -115,7 +109,6 @@ type Chat struct {
 
 	model  *Model
 	budget store.ChatBudget
-	secret []byte
 
 	slots         chan struct{}
 	network, site *httpx.Limiter
@@ -153,13 +146,8 @@ func New(o Options) (*Chat, error) {
 		return nil, err
 	}
 
-	secret := o.Secret
-	if secret == "" {
-		secret = httpx.Token(32)
-	}
-
 	c := &Chat{
-		Options: o, model: m, secret: []byte("chat|" + secret), forgiven: newForgiven(),
+		Options: o, model: m, forgiven: newForgiven(),
 		slots: make(chan struct{}, atOnce), busy: map[string]bool{}, refused: map[string]int{},
 		network: httpx.NewLimiter(max(freePerNetwork, o.Settings.Guest), 24*time.Hour), site: httpx.NewLimiter(max(freePerSite, o.Settings.Guest), 24*time.Hour),
 	}
@@ -217,7 +205,7 @@ func (c *Chat) most(system string, turns []Turn, out int) int64 {
 }
 
 // typical is what has to be left for the chat to be shown: the most that a
-// question with a long answer can cost.
+// question can cost.
 func (c *Chat) typical() int64 { return c.cost(maxPrompt+len(topicRule), maxTokens) }
 
 // Open reports whether the chat can answer now. It reads memory only.
@@ -514,36 +502,4 @@ func (c *Chat) begin(who string) (done func(), why string) {
 
 		<-c.slots
 	}, ""
-}
-
-// Past is one earlier question with its answer, as the browser sends it back.
-type Past struct {
-	Q    string `json:"q"`
-	A    string `json:"a"`
-	Mark string `json:"m"`
-}
-
-// mark shows that an answer is ours, so nobody can put words in the model's
-// mouth. It holds for KeptFor.
-func (c *Chat) mark(q, a string, at int64) string {
-	m := hmac.New(sha256.New, c.secret)
-	m.Write([]byte(strconv.FormatInt(at, 10) + "|" + strconv.Itoa(len(q)) + "|" + q + "|" + a))
-
-	return strconv.FormatInt(at, 10) + "." + hex.EncodeToString(m.Sum(nil)[:16])
-}
-
-// ours are the last few that carry a mark of ours.
-func (c *Chat) ours(past []Past) []Past {
-	var out []Past
-
-	for _, p := range past[max(0, len(past)-maxPast):] {
-		at, err := strconv.ParseInt(strings.SplitN(p.Mark, ".", 2)[0], 10, 64)
-		if err != nil || c.Now().Sub(time.Unix(at, 0)) > KeptFor || len(p.Q) > 4*MaxQuestion || !httpx.Equal(p.Mark, c.mark(p.Q, p.A, at)) {
-			continue
-		}
-
-		out = append(out, p)
-	}
-
-	return out
 }

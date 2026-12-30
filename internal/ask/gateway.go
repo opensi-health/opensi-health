@@ -32,9 +32,9 @@ const (
 	// LLMName is the name the model is registered under.
 	LLMName = "chat"
 
-	// maxTokens is the most an answer can have, the model's own thinking
-	// included. An answer takes about 150.
-	maxTokens = 1200
+	// maxTokens is the most a reply can have, the model's own thinking
+	// included. The reply is a few numbers, and we can't ask it to think little.
+	maxTokens = 600
 	// lookTokens is the same for a look at whether the gateway answers.
 	lookTokens = 256
 	// callTime is how long one call may take.

@@ -95,7 +95,7 @@ func (s Sources) At(host string) (f Facts, ok bool) {
 		return Facts{}, false
 	}
 
-	f = Facts{Names: NamesOf(snap), Asked: host}
+	f = Facts{}
 
 	r, read := s.MCP.ReadStatus(d.Slug)
 	if !read {
@@ -105,7 +105,7 @@ func (s Sources) At(host string) (f Facts, ok bool) {
 	}
 
 	f.Services = append(f.Services, r)
-	f.lead(r)
+	f.Lead = []string{said(r)}
 
 	return f, true
 }

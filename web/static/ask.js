@@ -1,9 +1,9 @@
 /* The visitor chat (package ask): one box, and the newest answer under it. An
    address alone goes to the box that watches a website (watch.js), which is on
    home but out of sight, or to its page. What
-   was asked and answered stays in this browser for two hours, so it is still
-   there after a sign-in, in this tab or another. Every word of it is written as
-   text, never as markup. */
+   was asked and answered is kept in this tab, so it is still there after a
+   sign-in here; each question is dropped two hours after it was asked. Every
+   word of it is written as text, never as markup. */
 (function () {
   "use strict";
   var box = document.getElementById("ask");
@@ -16,18 +16,19 @@
   var KEY = "opensi-ask", DRAFT = "opensi-ask-draft", KEEP = 2 * 60 * 60 * 1000, busy = false, asked = false, hint = text.placeholder, kept = [];
 
   /* ---- what is kept ---- */
+  function fresh(t) { return t && Date.now() - t.at < KEEP; }
   function load() {
     kept = [];
     try {
-      var d = JSON.parse(localStorage.getItem(KEY) || "null");
-      if (d && Date.now() - d.at < KEEP && Array.isArray(d.turns)) kept = d.turns;
-      else localStorage.removeItem(KEY);
-    } catch (e) { /* a private window */ }
+      var d = JSON.parse(sessionStorage.getItem(KEY) || "[]");
+      if (Array.isArray(d)) kept = d.filter(fresh);
+    } catch (e) { /* no storage here */ }
+    save();
   }
   function save() {
     try {
-      if (kept.length) localStorage.setItem(KEY, JSON.stringify({ at: Date.now(), turns: kept.slice(-20) })); else localStorage.removeItem(KEY);
-    } catch (e) { /* a private window */ }
+      if (kept.length) sessionStorage.setItem(KEY, JSON.stringify(kept.slice(-20))); else sessionStorage.removeItem(KEY);
+    } catch (e) { /* no storage here */ }
   }
 
   /* ---- drawing ---- */
@@ -61,6 +62,7 @@
     return el;
   }
   function draw() {
+    kept = kept.filter(fresh);
     turns.textContent = "";
     start.hidden = kept.length > 0;
     clear.hidden = !kept.length;
@@ -73,7 +75,7 @@
     kept.slice(0, -1).reverse().forEach(function (t) { all.appendChild(answered(t)); });
   }
   /* A question that waits for the sign-in is in the field after it. */
-  function note(q) { try { if (q) localStorage.setItem(DRAFT, JSON.stringify({ at: Date.now(), q: q })); else localStorage.removeItem(DRAFT); } catch (e) { /* a private window */ } }
+  function note(q) { try { if (q) sessionStorage.setItem(DRAFT, JSON.stringify({ at: Date.now(), q: q })); else sessionStorage.removeItem(DRAFT); } catch (e) { /* no storage here */ } }
   function tell(words) { say.textContent = words || ""; say.hidden = !words; }
 
   /* What comes next: another question, a sign-in, or nothing for now. The field
@@ -125,12 +127,12 @@
     turns.appendChild(turn(q, make("p", "ask-wait", "Reading")));
     clear.hidden = old.hidden = sign.hidden = true;
 
-    var past = kept.slice(-3).map(function (t) { return { q: t.q, a: t.a, m: t.m }; });
+    var past = kept.slice(-3).map(function (t) { return t.q; }), at = Date.now();
     var over = function (r) {
       busy = false; send.disabled = false;
       if (r.watch) { draw(); offer(r); watch(q); return; }
       if (r.ok) {
-        load(); kept.push({ q: r.q, a: r.a, m: r.m, links: r.links, now: r.now }); save();
+        kept = kept.filter(fresh); kept.push({ at: at, q: r.q, a: r.a, links: r.links, now: r.now }); save();
         text.value = "";
       } else text.value = q; /* not answered: the words stay in the field */
       draw(); offer(r); fit(); follow();
@@ -175,7 +177,7 @@
       if (busy || asked) return;
       offer(r);
       if (r.next !== "ask" || !r.in) return;
-      try { var d = JSON.parse(localStorage.getItem(DRAFT) || "null"); if (d && Date.now() - d.at < KEEP && !text.value) { text.value = d.q; fit(); } } catch (e) { /* a private window */ }
+      try { var d = JSON.parse(sessionStorage.getItem(DRAFT) || "null"); if (fresh(d) && !text.value) { text.value = d.q; fit(); } } catch (e) { /* no storage here */ }
       note("");
     }, function () { /* the first question will tell */ });
 })();

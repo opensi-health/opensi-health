@@ -27,8 +27,8 @@
 
 {{with $d.Week}}{{template "home-week" dict "W" . "Now" $.Now}}{{end}}
 {{template "home-services" $d}}
-{{template "what-we-do" .}}
-{{if .Chat}}{{template "home-ai" $d}}{{end}}
+{{template "what-we-do" .}}{{if .Chat}}
+{{template "home-ai" $d}}{{end}}
 </div>
 
 {{template "look-ad" .}}

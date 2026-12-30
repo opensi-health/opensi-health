@@ -65,8 +65,8 @@ func TestOneCallAndNoTools(t *testing.T) {
 	}
 
 	last := in.Messages[len(in.Messages)-1].Content
-	if !strings.Contains(last, "Anthropic’s status page reports no problem") || !strings.Contains(last, "<question>Is Claude down?</question>") {
-		t.Errorf("the facts are not in it:\n%s", last)
+	if len(in.Messages) != 2 || !strings.Contains(last, "[1] ") || !strings.Contains(last, "<question>Is Claude down?</question>") {
+		t.Errorf("the pieces are not in it:\n%s", last)
 	}
 }
 
@@ -101,7 +101,7 @@ func TestACallThatCannotBeCountedCostsTheMost(t *testing.T) {
 			_, _ = f.Answer(bg, "Is Claude down?", nil, Pro)
 
 			after, _ := f.db.ChatSpent(bg, f.now())
-			if got := after.Day - before.Day; got < 600_000 {
+			if got := after.Day - before.Day; got < 300_000 {
 				t.Errorf("counted at %d billionths: that is less than the call can have cost", got)
 			}
 		})
@@ -118,7 +118,7 @@ func TestAC1TheBudgetHoldsWithCallsSideBySide(t *testing.T) {
 	f.budget.Day = f.db.day(f.now()).Spent + 3*one + one/2
 	f.gw.set(func(w http.ResponseWriter, _ wireRequest) {
 		time.Sleep(20 * time.Millisecond)
-		ok(w, "Yes.", 4600, 1000)
+		ok(w, "1", 4600, 1000)
 	})
 
 	var (
@@ -160,7 +160,7 @@ func TestASpentBudgetClosesItUntilTheNextDay(t *testing.T) {
 		t.Fatal("not open with a budget of half a cent")
 	}
 
-	f.gw.set(func(w http.ResponseWriter, _ wireRequest) { ok(w, "Hello.", 20000, 3000) })
+	f.gw.set(func(w http.ResponseWriter, _ wireRequest) { ok(w, "1", 20000, 3000) })
 	mustAsk(t, f.Chat, "Is Claude down?")
 
 	if f.Open() {
@@ -195,7 +195,7 @@ func TestASpentBudgetClosesItUntilTheNextDay(t *testing.T) {
 func TestAC1FreeQuestionsLeaveRoomForWhoSignedIn(t *testing.T) {
 	f := newFixture(t, .01)
 	f.Tick(bg)
-	f.gw.set(func(w http.ResponseWriter, _ wireRequest) { ok(w, "Hello.", 9000, 200) })
+	f.gw.set(func(w http.ResponseWriter, _ wireRequest) { ok(w, "1", 9000, 200) })
 
 	n := 0
 	for ; n < 50; n++ {
@@ -409,14 +409,27 @@ func TestTheCeilingIsAboveWhatAnyTextCosts(t *testing.T) {
 	f := newFixture(t, 1)
 
 	// The worst a text can do is one token a byte.
-	in := prompt(sources(t).Find("Is OpenAI down and Claude and Gemini, and why?", nil), nil, strings.Repeat("ß", MaxQuestion), testNow)
-	bytes := size(in) + len(rules)
+	full := sources(t).Find("Is OpenAI down and Claude and Gemini, and why?", nil)
+	for range 200 {
+		full.add("A title", strings.Repeat("b", 100), "/")
+	}
 
-	if most := f.most(rules, in, maxTokens); most < f.cost(bytes, maxTokens) || most > f.typical() {
+	in := prompt(full, strings.Repeat("😀", MaxQuestion))
+	bytes := size(in) + len(rules+topicRule)
+
+	if most := f.most(rules+topicRule, in, maxTokens); most < f.cost(bytes, maxTokens) || most > f.typical() {
 		t.Errorf("held %d for %d bytes, room is asked for %d", most, bytes, f.typical())
 	}
 
-	if usd := float64(f.typical()) / nano; math.Abs(usd-.00245) > 5e-5 {
+	if usd := float64(f.typical()) / nano; math.Abs(usd-.00184) > 5e-5 {
 		t.Errorf("a question can cost $%v at the very most", usd)
 	}
+}
+
+func size(turns []Turn) (n int) {
+	for _, t := range turns {
+		n += len(t.Content)
+	}
+
+	return n
 }

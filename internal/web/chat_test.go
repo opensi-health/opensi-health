@@ -3,6 +3,8 @@ package web
 import (
 	"strings"
 	"testing"
+
+	"github.com/opensi-health/opensi-health/internal/account"
 )
 
 // AC3, AC4, AC8: the box of the chat is on home and in Error help while the chat can
@@ -13,6 +15,11 @@ func TestAC4TheBoxComesAndGoesWithTheChat(t *testing.T) {
 	before := do(t, w.home, in{}).body
 	if strings.Contains(before, `id="ask"`) || strings.Contains(before, "ask.js") || !strings.Contains(before, `hx-get="/"`) {
 		t.Fatal("home speaks of a chat that is switched off")
+	}
+
+	// Nor is a line left where one of its parts would stand.
+	if strings.Contains(before, "</section>\n\n\n</div>") {
+		t.Error("home without the chat has an empty line of it")
 	}
 
 	open := true
@@ -60,7 +67,7 @@ func TestAC4TheBoxComesAndGoesWithTheChat(t *testing.T) {
 		t.Error("the window is not there for a line to paste alone")
 	}
 
-	for _, said := range []string{"An AI answers.", "go to Anthropic", `href="/privacy#chat"`} {
+	for _, said := range []string{"An AI picks the answer.", "go to Anthropic", `href="/privacy#chat"`} {
 		if !strings.Contains(first, said) {
 			t.Errorf("before the first question nobody reads %q", said)
 		}
@@ -153,5 +160,45 @@ func TestAHomeFromBeforeTheChatGetsNoBox(t *testing.T) {
 
 	if body := do(t, w.home, in{query: map[string]string{"ask": "1"}, header: map[string]string{"HX-Request": "true"}}).body; !strings.Contains(body, `id="ask"`) {
 		t.Error("one with the box lost it")
+	}
+}
+
+// Without a chat, Error help has no word of it and reads as it did.
+func TestAC3ErrorHelpIsAsItWasWithoutAChat(t *testing.T) {
+	w, _ := site(t)
+	help := do(t, w.downOrMe, in{url: "/down-or-me"}).body
+
+	for _, want := range []string{"</b> The message is read in your browser.", "</section>\n\n<section class=\"stack lg\">\n<h2>How sure is this?"} {
+		if !strings.Contains(help, want) {
+			t.Errorf("Error help has changed: no %q", want)
+		}
+	}
+}
+
+// A piece says whose page it is from, names what Pro costs, and says that
+// webhooks can't be added only where they can't.
+func TestThePiecesAreTrueOfThisServer(t *testing.T) {
+	w, _ := site(t)
+	w.Plans = append(w.Plans, Plan{Name: "Pro", Price: "$9", YearPrice: "$79"})
+
+	all := func(d account.Deps) string {
+		w.Caps = d.Capabilities()
+
+		var b strings.Builder
+		for _, f := range w.ChatHandbook() {
+			b.WriteString(strings.Join(f.Parts, "\n") + "\n")
+		}
+
+		return b.String()
+	}
+
+	const none = "Slack and webhook alerts, Use email: This site does not store webhook addresses"
+
+	if got := all(account.Deps{ResendAPIKey: "re_1", SessionSecret: "s"}); !strings.Contains(got, none) || !strings.Contains(got, "Pro is $9 a month or $79 a year") {
+		t.Errorf("without a key to keep them:\n%s", got)
+	}
+
+	if got := all(account.Deps{ResendAPIKey: "re_1", SessionSecret: "s", Cipher: testVault()}); strings.Contains(got, "does not store webhook") {
+		t.Errorf("where they are stored:\n%s", got)
 	}
 }

@@ -29,7 +29,7 @@ type chat struct {
 
 // newChat builds it from the settings. signin is whether people can sign in
 // here: without that nobody could ask a second question, and there is no chat.
-func newChat(get func(string) string, cost *config.Cost, signin bool, st *store.Store, secret string, now func() time.Time, logf func(string, ...any)) *chat {
+func newChat(get func(string) string, cost *config.Cost, signin bool, st *store.Store, now func() time.Time, logf func(string, ...any)) *chat {
 	s, problem := ask.Read(get)
 	if !s.On {
 		return nil
@@ -46,7 +46,7 @@ func newChat(get func(string) string, cost *config.Cost, signin bool, st *store.
 	case !signin:
 		c.problem = "nobody can sign in on this instance"
 	default:
-		made, err := ask.New(ask.Options{Settings: s, Repo: st, Price: price, Secret: secret, Now: now, Logf: logf})
+		made, err := ask.New(ask.Options{Settings: s, Repo: st, Price: price, Now: now, Logf: logf})
 		if err != nil {
 			c.problem = err.Error()
 
