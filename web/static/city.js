@@ -43,7 +43,7 @@ window.openSICity = function (box, stage) {
      face, pale roofs, and the far blocks fading into the page. Healthy is green, a service
      that is down is red, one with problems amber, and your own app stays
      green. By night it is the same city with the
-     lights low and a few windows lit warm. The page says which (--city: day or night on
+     lights low and a few windows lit. The page says which (--city: day or night on
      its surface), so the picture follows the theme the visitor picked. */
   var day = false;
   function sky() { var d = getComputedStyle(box).getPropertyValue('--city').trim() === 'day'; if (d !== day) { day = d; return true; } return false; }
@@ -100,7 +100,7 @@ window.openSICity = function (box, stage) {
     all.concat(slabs, spare).forEach(function (s) { s.z -= z / 2; });
     /* The visitor's own building stands only where the page has the box for
        its address, and in stage mode, where the caller names it. */
-    var mine = !stage && !document.getElementById('watch-url') ? null : { s: '', n: 'Your app', mine: true, st: 5, up: 0, k: 0, x: rows[rows.length - 1].w * 0.22, z: z / 2 + 1.05, w: 1.15, e: 1.15, h: 2, to: 2, say: '' };
+    var mine = !stage && !document.getElementById('watch-url') ? null : { s: '', n: 'Your app', mine: true, st: 5, up: 0, k: 0, x: rows[rows.length - 1].w * (slim ? 0.22 : 0.28), z: z / 2 + 1.05, w: 1.15, e: 1.15, h: 2, to: 2, say: '' };
     if (mine) all.push(mine);
     var r = Math.max(z, rows.reduce(function (m, r) { return Math.max(m, r.w); }, 0)) / 2;
     var on = landmarks(all, mine, r);
@@ -113,12 +113,11 @@ window.openSICity = function (box, stage) {
   function known(a, b) { return (b.cell > 0) - (a.cell > 0) || (a.cell > 0 ? a.cell - b.cell : b.logo - a.logo || b.up - a.up); }
   /* The towers with a sign stand apart from each other as the eye sees them,
      and each is tall enough that nothing before it hides its sign. A narrow
-     frame has fewer signs, and larger ones beside its buildings; on a phone
-     they are a share of its width, so a small screen has small ones. */
+     frame has fewer signs, and larger ones beside its buildings. */
   var ANGLE = 0.62;
   function landmarks(all, mine, r) {
     var small = slim, room = W - words0, k = (small ? W / 2 : wide(room, high0)) / r;
-    var size = (small ? W < 600 ? Math.max(26, Math.min(44, W * 0.075)) : 56 : Math.max(44, 0.108 * wide(room, high0))) / k, gap = size * 0.2;
+    var size = (small ? W < 600 ? 44 : 56 : Math.max(44, 0.108 * wide(room, high0))) / k, gap = size * 0.2;
     var few = small ? 5 : room < 640 ? 5 : 10;
     var c = Math.cos(ANGLE), n = Math.sin(ANGLE), lean = Math.tan(small ? 0.42 : 0.42);
     function u(s) { return s.x * c - s.z * n; }
@@ -288,14 +287,14 @@ window.openSICity = function (box, stage) {
     'if(bad)k+=amb*.16*exp(-q.y*1.4);if(B.w>.5)k+=vec3(.10,.16,.14);' +
     /* Two flat tones per building, a lit face and a shaded one, a little
        darker at the foot, with a calm grid of set-in windows. Some are lit:
-       pale by day, warm by night. Down is red, problems amber. */
+       pale by day and by night. Down is red, problems amber. */
     'if(day>.5){vec3 L=ngt>.5?vec3(.078,.227,.161):vec3(.18,.478,.333);vec3 S=ngt>.5?vec3(.055,.165,.118):vec3(.114,.341,.239);' +
     'if(bad){L=ngt>.5?(st>1.5?vec3(.722,.267,.231):vec3(.788,.541,.18)):(st>1.5?vec3(.816,.341,.294):vec3(.878,.643,.227));' +
     'S=ngt>.5?(st>1.5?vec3(.557,.165,.141):vec3(.604,.40,.094)):(st>1.5?vec3(.651,.231,.20):vec3(.725,.49,.11));}' +
     'k=mix(S,L,side)*(.9+.1*smoothstep(0.,.5,q.y));if(B.w>.5)k+=vec3(.04);' +
     'float on2=win*smoothstep(.35,1.1,t-far*.8);float lt=step(ngt>.5?.62:.72,id);' +
     'k=mix(k,k*(ngt>.5?.55:.72),win);' +
-    'k=mix(k,ngt>.5?(bad?vec3(1.,.62,.5):vec3(1.,.86,.6)):(bad?vec3(1.,.86,.8):vec3(1.,.95,.8)),on2*lt*(ngt>.5?.9:.75));}}' +
+    'k=mix(k,ngt>.5?(bad?vec3(1.,.62,.5):vec3(.80,.93,.85)):(bad?vec3(1.,.86,.8):vec3(.90,.97,.93)),on2*lt*(ngt>.5?.9:.75));}}' +
     'float al=dim*(1.-(bad||B.w>.5?.15:.72)*smoothstep(-.1,.95,back));c=vec4(k*al,al);}';
   /* Light in the air: a pool on the ground and a beam over each problem. */
   var AIRV = '#version 300 es\nprecision highp float;layout(location=0) in vec2 p;layout(location=1) in vec4 a;layout(location=2) in vec4 b;' +
@@ -543,21 +542,21 @@ window.openSICity = function (box, stage) {
 
   /* ---------- the camera ---------- */
 
-  var W = 1, H = 1, M = new Float32Array(16), right = [1, 0, 0], upward = [0, 1, 0], eye = [0, 0, 0], px = 0, py = 0, tx = 0, ty = 0, edge = 0, slim = false;
+  var W = 1, H = 1, M = new Float32Array(16), right = [1, 0, 0], upward = [0, 1, 0], eye = [0, 0, 0], px = 0, py = 0, tx = 0, ty = 0, edge = 0, side = 0, rim = 0, slim = false;
   var FOV = 0.52, far = [1, 0, 0], foot = 1, seen0 = 1;
-  /* On a wide screen the words end at `edge`: the city stands in the middle of
-     what is left, a little wider than that. On a narrow one it is the whole
-     picture (slim), and fit() has found the distance where all of it is in view. */
+  /* On a wide screen the words end at `edge` and the page ends `side` before the
+     frame does. The city stands in the middle between them, a little wider than
+     that, and fades out over 72 pixels beside the words and over its rim, where
+     no sign stands. On a narrow one it is the whole picture (slim), and fit()
+     has found the distance where all of it is in view. */
   function aim(t) {
     var big = !slim, a = 0.62 + (big ? 0.13 : 0.07) * Math.sin(t * 0.09) + px * 0.10, e = 0.42 + py * 0.04;
     view(a, e);
   }
   function view(a, e) {
     if (slim) { look(a, e, far[0], far[1], far[2]); return; }
-    /* The city reaches in under the words, faded there by the page, so the
-       hero is one picture with the words standing on it. */
-    var room = W - edge * 0.5;
-    look(a, e, city.r * H / (2 * Math.tan(FOV / 2) * wide(room)), (W - room / 2) / W * 2 - 1, -0.08);
+    var room = W - edge;
+    look(a, e, city.r * H / (2 * Math.tan(FOV / 2) * wide(room)), (edge + (room - rim) / 2) / W * 2 - 1, -0.08);
   }
   function look(a, e, D, ox, oy) {
     eye = [Math.sin(a) * Math.cos(e) * D, Math.sin(e) * D, Math.cos(a) * Math.cos(e) * D];
@@ -672,24 +671,8 @@ window.openSICity = function (box, stage) {
      behind it changes places with the nearest one that doesn't. */
   function clear() {
     if (!city.paid.length) return;
-    function views(f) {
-      return [0, -1, 1].map(function (d) { view(ANGLE + d * (small ? 0.09 : 0.17), small ? 0.42 : 0.42); return { m: M.slice(), is: f() }; });
-    }
-    function rect(s, h) {
-      var b = [1e9, 1e9, -1e9, -1e9];
-      [-0.5, 0.5].forEach(function (i) { [-0.5, 0.5].forEach(function (j) { [0, h].forEach(function (y) { var p = at(s.x + i * s.w, y, s.z + j * s.e); b = [Math.min(b[0], p[0]), Math.min(b[1], p[1]), Math.max(b[2], p[0]), Math.max(b[3], p[1])]; }); }); });
-      return b;
-    }
-    function hit(a, b) { return a[0] < b[2] + 3 && b[0] < a[2] + 3 && a[1] < b[3] + 3 && b[1] < a[3] + 3; }
-    /* A sign with its word under it. */
-    function sign(s) { var q = spread(s), w = s.sponsor ? Math.max(0, 66 - q[2]) / 2 : 0; return [q[0] - w, q[1], q[0] + q[2] + w, q[1] + q[2] + (s.sponsor ? 22 : 0)]; }
-    function stands(s) {
-      for (var i = 0; i < 9; i++) {
-        s.h = s.low + s.sign * 0.15 * i;
-        if (!views(function () { return city.signs.concat(city.paid).some(function (o) { return o !== s && hit(sign(s), sign(o)); }); }).some(function (v) { return v.is; })) return true;
-      }
-      return false;
-    }
+    var from = sights(), all = city.signs.concat(city.paid), front;
+    function stands(s) { s.h = s.low; return tall(s, all.filter(function (o) { return o !== s; }), from); }
     /* Where no height will do, the sponsor and a service change towers. */
     city.paid.forEach(function (s) {
       if (stands(s)) return;
@@ -809,7 +792,7 @@ window.openSICity = function (box, stage) {
           warm.push([bx + (tx - bx) * v, by + (ty - by) * v]);
         }
         var ww = Math.max(0.8, Math.abs(p[1][0] - p[0][0]) / nx * 0.55), hh = Math.max(0.9, Math.abs(p[3][1] - p[0][1]) / ny * 0.5);
-        g.fillStyle = 'rgba(232,217,168,.55)'; warm.forEach(function (q) { g.fillRect(q[0] - ww / 2, q[1] - hh / 2, ww, hh); });
+        g.fillStyle = 'rgba(214,238,223,.55)'; warm.forEach(function (q) { g.fillRect(q[0] - ww / 2, q[1] - hh / 2, ww, hh); });
       });
       if (s === over) { g.lineWidth = 1.5; [east, south, top].forEach(function (p) { side(p, '', ink.on); }); }
     }
@@ -869,8 +852,8 @@ window.openSICity = function (box, stage) {
       var p = at(s.x, top(s) + (s.sign ? 0 : 0.5), s.z), w = s.tag.offsetWidth, h = s.tag.offsetHeight, got = null;
       /* Above the phone's bar where there is a place, else anywhere in the frame. */
       [seen0, H].some(function (end) {
-        return [s.spot || 0].concat(SPOTS.map(function (o, i) { return i; })).some(function (i) {
-          var o = SPOTS[i], x = Math.max(lo, Math.min(W - w - 6, p[0] + o[0] - w * o[2])), y = Math.max(4, p[1] + o[1]);
+        return [s.spot || 0].concat(SPOTS.map(function (o, i) { return i; }), s.sign ? SPOTS.length : []).some(function (i) {
+          var o = SPOTS[i] || [0, spread(s)[2] * 1.12 + 6, 0.5], x = Math.max(lo, Math.min(W - w - (side || 6), p[0] + o[0] - w * o[2])), y = Math.max(4, p[1] + o[1]);
           if (y + h > end - 4) return false;
           if (used.some(function (u) { return x < u[0] + u[2] + 6 && u[0] < x + w + 6 && y < u[1] + u[3] + 5 && u[1] < y + h + 5; })) return false;
           s.spot = i; got = [x, y, w, h];

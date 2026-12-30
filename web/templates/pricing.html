@@ -1,11 +1,9 @@
 {{define "content"}}
 <div class="wrap stack page price-page pg">
 <section class="stack lg">
-<div class="price-head pg-hero center">
-<svg class="pg-beat" viewBox="0 0 240 40" width="240" height="40" aria-hidden="true"><path class="pg-beat-base" d="M0 20h240"/><path class="pg-beat-line" d="M0 20h84l8-12 10 26 10-30 8 16h120"/></svg>
+<div class="pg-hero">
 <h1>Pricing</h1>
-<p class="lead">Live status for every service we track is free for everyone{{if .MyServices}}, and so is watching your own website or API{{end}}.</p>
-{{if not .D.PaidSoon}}<p class="pg-tagline">{{kicon "bell"}}<span>Pro covers every service we track and sends each email alert as it happens.</span></p>{{end}}
+<p class="lead">Live status for every service we track is free for everyone{{if .MyServices}}, and so is watching your own website or API{{end}}.{{if not .D.PaidSoon}} Pro covers every service we track and sends each email alert as it happens.{{end}}</p>
 </div>
 {{if .D.OfferGone}}<p id="offer-gone" class="fine" role="status">This link has no offer now. These are the prices for everybody.</p>{{end}}
 <div class="pg-rise" data-reveal>
@@ -31,7 +29,7 @@
 </section>
 {{else}}{{if .Issues}}<section id="custom" class="card pad between pg-ask">
 <span class="pg-ask-mark">{{kicon "gear"}}</span>
-<div class="stack sm"><h2>Need a custom setup?</h2><p>Your own services, many people, your own alerts or an invoice: say what you need, and a person answers by email.</p></div>
+<div class="stack sm"><h2>Need a custom setup?</h2><p>Many people, your own alerts or an invoice: say what you need, and a person answers by email.</p></div>
 <a href="/contact?about=custom" class="btn2">Talk to us</a>
 </section>{{end}}
 {{end}}
@@ -55,9 +53,9 @@
 {{if .Price}}<p class="price"{{if .YearPrice}} data-period="month"{{end}}>{{.Price}}<small>{{.Suffix}}</small></p>{{end}}
 {{if .YearPrice}}<p class="price" data-period="year">{{.YearPrice}}<small>{{.YearSuffix}}</small></p>{{end}}
 {{if .Offer}}<p class="fine"{{if .YearPrice}} data-period="month"{{end}}>{{.Offer}}</p>{{end}}{{if .YearOffer}}<p class="fine" data-period="year">{{.YearOffer}}</p>{{end}}
-<ul>{{range .Features}}<li>{{kicon "check"}}<span>{{.}}</span></li>{{end}}</ul>
 <a href="{{.Href}}"{{if .YearHref}} data-period="month"{{end}} class="{{$bt}} big">{{.CTA}}</a>
 {{if .YearHref}}<a href="{{.YearHref}}" data-period="year" class="{{$bt}} big">{{.CTA}}</a>{{end}}
+<ul>{{range .Features}}<li>{{kicon "check"}}<span>{{.}}</span></li>{{end}}</ul>
 </div>
 {{end}}
 </div>

@@ -43,8 +43,8 @@
 <meta name="twitter:title" content="{{.SocialTitle}}">
 <meta name="twitter:image" content="{{.OG}}">
 {{with .SocialDesc}}<meta name="twitter:description" content="{{.}}">{{end}}
-{{if or .Look .Section}}{{if .Look}}<meta name="theme-color" content="#faf6ee" media="(prefers-color-scheme: light)">
-<meta name="theme-color" content="#1b1916" media="(prefers-color-scheme: dark)">{{else}}<meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
+{{if or .Look .Section}}{{if .Look}}<meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0e0f11" media="(prefers-color-scheme: dark)">{{else}}<meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#0c1416" media="(prefers-color-scheme: dark)">{{end}}
 <script src="{{asset "theme.js"}}"></script>{{else}}<meta name="theme-color" content="#EEF3F1">{{end}}
 <link rel="alternate" type="application/rss+xml" title="OpenSI Health: Super Intelligence incidents" href="{{.Base}}/rss/incidents.xml">

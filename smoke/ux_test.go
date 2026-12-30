@@ -227,7 +227,7 @@ func TestUXHomeLayout(t *testing.T) {
 		// No tile's words reach outside their tile, and no tile outside the
 		// margins of the heading over the list. Which services stand there differs with
 		// the hour, so every tile of a phone gets a long name and long words.
-		if got := p.str(`(function(){ var h = document.querySelector(".home-services-head").getBoundingClientRect(), out = [];
+		if got := p.str(`(function(){ var h = document.querySelector(".home-services .sec-head").getBoundingClientRect(), out = [];
 			var tiles = [...document.querySelectorAll(".wall-of li")].filter(e => e.offsetParent);
 			if (!tiles.length) return "no tile is shown";
 			tiles.forEach(function (li, i) {

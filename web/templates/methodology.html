@@ -8,9 +8,10 @@
 </div>
 {{/* The signals as a picture: each source, labelled, into one headline. */}}
 <figure class="sig-flow" data-reveal aria-label="Each signal, labelled, into one headline">
-<ul class="sig-in"><li>{{kicon "pulse"}}Measured</li><li>{{kicon "globe"}}Official</li>{{if .D.Crowd}}<li>{{kicon "flag"}}User reports</li>{{end}}</ul>
-<svg class="sig-lines" viewBox="0 0 100 120" preserveAspectRatio="none" aria-hidden="true"><path d="M0 20 C 50 20, 50 60, 100 60"/><path d="M0 60 H 100"/><path d="M0 100 C 50 100, 50 60, 100 60"/></svg>
+<ul class="sig-in"><li>{{kicon "pulse"}}Measured</li><li>{{kicon "globe"}}Official</li></ul>
+<svg class="sig-lines" viewBox="0 0 100 120" preserveAspectRatio="none" aria-hidden="true"><path d="M0 32 C 50 32, 50 60, 100 60"/><path d="M0 88 C 50 88, 50 60, 100 60"/></svg>
 <div class="sig-out"><span>Headline</span><b>The worse of the two</b></div>
+{{if .D.Crowd}}<figcaption>{{kicon "flag"}}User reports only raise a flag beside it.</figcaption>{{end}}
 </figure>
 </section>
 <div class="dir method-dir">

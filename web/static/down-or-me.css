@@ -39,7 +39,6 @@
 /* The page in the same air as the others: the title beside a picture of what
    it does (a message in, four answers out), the box, then the rules as
    modules, one a company. */
-.dm-page { max-width: 1120px; }
 .dm-hero { gap: var(--space-10) var(--space-16); align-items: center; }
 @media (min-width: 1000px) { .dm-hero { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); } }
 .dm-flow { display: grid; grid-template-columns: auto minmax(40px, 1fr) auto; align-items: center; margin: 0; padding: var(--space-8); border-radius: var(--radius-lg); background: var(--surface-1); --host: var(--surface-1); }
@@ -48,14 +47,14 @@
 .dm-in-k > svg.i { width: var(--icon-sm); height: var(--icon-sm); }
 .dm-in code { padding: 0; border: 0; background: none; color: var(--surface-0); font: 400 14px/1.4 var(--font-mono); white-space: nowrap; }
 .dm-lines { width: 100%; height: 208px; overflow: visible; }
-.dm-lines path { fill: none; stroke: color-mix(in oklab, var(--pg-green) 60%, var(--line-strong)); stroke-width: 1.5; stroke-dasharray: 3 5; stroke-linecap: round; vector-effect: non-scaling-stroke; }
+.dm-lines path { fill: none; stroke: color-mix(in oklab, var(--green) 60%, var(--line-strong)); stroke-width: 1.5; stroke-dasharray: 3 5; stroke-linecap: round; vector-effect: non-scaling-stroke; }
 .dm-out { display: grid; gap: var(--space-3); margin: 0; padding: 0; list-style: none; }
 .dm-out li { display: grid; grid-template-columns: 18px minmax(0, 1fr) auto; align-items: center; gap: var(--space-3); min-width: 168px; min-height: 40px; padding: 0 var(--space-4); border-radius: var(--radius-sm); background: var(--surface-0); color: var(--ink); font: var(--text-body-weight) var(--text-body-size)/var(--text-body-line) var(--font-ui); }
 .dm-out li > svg { width: 16px; height: 16px; }
 .dm-out li.dm-you > svg.i { color: var(--ink-muted); }
 .dm-out b { font-weight: 500; color: var(--ink-muted); font-variant-numeric: tabular-nums; }
 @media (prefers-reduced-motion: no-preference) {
-  .dm-flow[data-seen] .dm-lines path { animation: pg-dash 1.2s linear infinite; }
+  .dm-flow[data-seen] .dm-lines path { animation: pg-dash 1.2s linear 4; }
   .dm-flow[data-seen]:not([data-in-view]) .dm-lines path { animation-play-state: paused; }
   .dm-flow[data-wait] .dm-out li { opacity: 0; transform: translateX(-12px); }
   .dm-flow[data-seen] .dm-out li { animation: dm-in 480ms var(--ease) both; }
@@ -71,7 +70,7 @@
 ul.dm-sure { display: grid; gap: var(--space-6); margin: 0; padding: 0; list-style: none; color: var(--ink); }
 @media (min-width: 760px) { ul.dm-sure { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-8); } }
 .dm-sure li { display: grid; gap: var(--space-2); align-content: start; }
-.dm-sure li > svg.i { width: var(--icon-2xl); height: var(--icon-2xl); margin-bottom: var(--space-2); color: var(--pg-green); }
+.dm-sure li > svg.i { width: var(--icon-2xl); height: var(--icon-2xl); margin-bottom: var(--space-2); color: var(--green); }
 .dm-sure b { font: var(--text-heading-weight) 17px/1.35 var(--font-ui); letter-spacing: -.01em; }
 .dm-sure span { color: var(--ink-muted); font: var(--text-body-weight) var(--text-body-size)/var(--text-body-line) var(--font-ui); }
 

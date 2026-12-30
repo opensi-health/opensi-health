@@ -73,7 +73,7 @@ func TestAHomeTileSaysThatItWasNotRead(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	mustHave(t, "the list", section(string(body), `id="watched"`), `<small class="none">Not read right now</small>`)
+	mustHave(t, "the list", section(string(body), `id="watched"`), `<small class="st none">`, `Not read right now</small>`)
 }
 
 // The links to the failed checks point inside the part that holds them, which a

@@ -42,7 +42,7 @@
 {{if and (not (reachOnly $v)) (or $v.HasUptime $v.Has90d $v.P95Hour)}}<section aria-label="Key numbers" class="svc-key sa-reveal" data-reveal><dl class="facts">
 {{if $v.HasUptime}}<div><dt>Uptime · 24 hours</dt><dd>{{pct $v.Uptime24h}}<span class="svc-meter" aria-hidden="true"><i style="width: {{meter $v.Uptime24h}}%"></i></span></dd></div>{{end}}
 {{if $v.Has90d}}<div><dt>Uptime · {{daySpan (figureDays $v.Days)}}</dt><dd>{{pct $v.Uptime90d}}<span class="svc-meter" aria-hidden="true"><i style="width: {{meter $v.Uptime90d}}%"></i></span></dd></div>{{end}}
-{{if $v.P95Hour}}<div><dt>p95 first token · 1 hour</dt><dd>{{ms $v.P95Hour}}<span class="svc-pulse" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span></dd></div>{{end}}
+{{if $v.P95Hour}}<div><dt>p95 first token · 1 hour</dt><dd>{{ms $v.P95Hour}}</dd></div>{{end}}
 {{if $v.HasUptime}}<div><dt>Errors · 24 hours</dt><dd>{{pct $v.Errors24h}}<span class="svc-meter bad" aria-hidden="true"><i style="width: {{meter $v.Errors24h}}%"></i></span>{{if $v.Failures}}<small><a href="#failed-checks">See the latest failed checks →</a></small>{{end}}</dd></div>{{end}}
 </dl></section>{{end}}
 

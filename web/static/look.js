@@ -20,33 +20,12 @@
       each('[data-reveal]', function (p) {
         if (p.hasAttribute('data-watched')) return;
         p.setAttribute('data-watched', '');
-        p.setAttribute(fresh ? 'data-wait' : 'data-seen', '');
+        if (fresh) p.setAttribute('data-wait', '');
         seen.observe(p);
       });
     };
-    /* The services drift in two rows; the copies that close each loop are
-       hidden from readers and out of the tab order. */
-    var drift = function () {
-      var stage = document.querySelector('#watched .wall-stage'), ul = stage && stage.querySelector('.wall-of');
-      if (!ul || stage.hasAttribute('data-marquee') || ul.children.length < 6) return;
-      var items = Array.prototype.slice.call(ul.children), half = Math.floor(items.length / 2);
-      var copy = function (li) {
-        var c = li.cloneNode(true);
-        c.setAttribute('aria-hidden', 'true');
-        Array.prototype.forEach.call(c.querySelectorAll('a'), function (a) { a.tabIndex = -1; });
-        return c;
-      };
-      items.forEach(function (li) { ul.appendChild(copy(li)); });
-      var row = document.createElement('ul'), turned = items.slice(half).concat(items.slice(0, half));
-      row.className = 'wall-of row-2';
-      row.setAttribute('aria-hidden', 'true');
-      turned.concat(turned).forEach(function (li) { row.appendChild(copy(li)); });
-      stage.appendChild(row);
-      stage.setAttribute('data-marquee', '');
-    };
     watch(true);
-    drift();
-    document.addEventListener('htmx:afterSwap', function () { watch(false); drift(); });
+    document.addEventListener('htmx:afterSwap', function () { watch(false); });
   }
 
   /* "/" goes to the search box, the page's own before the header's. */

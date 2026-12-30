@@ -5,7 +5,6 @@ import (
 	"html/template"
 	"slices"
 	"sort"
-	"strconv"
 	"strings"
 	"time"
 
@@ -13,7 +12,6 @@ import (
 	"gofr.dev/pkg/gofr/http/response"
 
 	"github.com/opensi-health/opensi-health/internal/account"
-	"github.com/opensi-health/opensi-health/internal/catalog"
 	"github.com/opensi-health/opensi-health/internal/engine"
 	"github.com/opensi-health/opensi-health/internal/incident"
 	"github.com/opensi-health/opensi-health/internal/status"
@@ -533,200 +531,86 @@ func (w *Web) homeOf(p *Page) *Page {
 
 	line := nowOf(s, hero, board, p.Now)
 	all := len(homeTiles(s, p.Now))
-	listed := w.listRows(s, listFilter{}, p.Now)
 
 	p.D = map[string]any{
 		"Fine": fineOf(s, line), "Basis": basisLine(s, w.Config.Get().Cost),
 		"Headline": heroHeadline, "What": whatWeSay(p.OwnApp()), "Tell": tellOf(p.OwnApp(), p.Can(account.FeatureAlerts)), "Channels": p.AlertChannels(), "Sentence": p.aiSentence(), "Now": line, "Board": board,
 		"All": all, "City": w.cityOf(s, p.Now), "Signs": w.signsURL(), "Apps": chooserApps(w.BaseURL+"/mcp", p.MyServices),
 		"Shown": shownTile(board.Watched), "Alert": alertShown(s, p.Now), "More": moreOf(p.S),
-		"Week": weekOf(listed, p.Now), "Latest": latestOf(listed),
+		"Week": weekOf(w.listRows(s, listFilter{}, p.Now), FirstRead(s), p.Now),
 	}
 
 	return p
 }
 
-// weekCell is one figure of "This week": the count of the last seven days and
-// of the seven days before, its basis.
-type weekCell struct{ Now, Before int }
-
-// Dir is which way the week moved against the week before: up, down or flat.
-func (c weekCell) Dir() string {
-	switch {
-	case c.Now > c.Before:
-		return "up"
-	case c.Now < c.Before:
-		return "down"
-	}
-
-	return "flat"
-}
-
-// Delta is the change from the week before, signed; no change is "flat".
-func (c weekCell) Delta() string {
-	switch d := c.Now - c.Before; {
-	case d > 0:
-		return "+" + strconv.Itoa(d)
-	case d < 0:
-		return "\u2212" + strconv.Itoa(-d)
-	}
-
-	return "flat"
-}
-
-// weekRank is a service of the ranking: its incidents this week and their
-// share of the largest, in percent, for its meter.
-type weekRank struct {
-	Name, Slug string
-	D          *catalog.Service
-	N, Share   int
-}
-
-// weekDay is one day of the fourteen behind "This week": the 24 hours up to
-// End, its incidents, their share of the busiest day in percent, and whether
-// it is of the last seven days.
+// weekDay is one day of "This week": the 24 hours up to End, its incidents and
+// their share of the busiest day, in percent.
 type weekDay struct {
 	End      time.Time
 	N, Share int
-	Recent   bool
 }
 
 // Label is the date the day's 24 hours start on, as the bars name it.
 func (d weekDay) Label() string { return d.End.Add(-24 * time.Hour).UTC().Format("2 Jan") }
 
-// Says is the day as the hover readout and a screen reader say it.
-func (d weekDay) Says() string {
-	noun := " incidents"
-	if d.N == 1 {
-		noun = " incident"
-	}
-
-	return d.Label() + ", " + strconv.Itoa(d.N) + noun
-}
+// Says is the day as a screen reader says it.
+func (d weekDay) Says() string { return d.Label() + ": " + Count(d.N, "incident", "incidents") }
 
 // Y is where the day's bar starts, from the top of a plot 100 high.
 func (d weekDay) Y() int { return 100 - d.Share }
 
-// homeDays is how many days the bars of the week show: this week and the one before.
-const homeDays = 14
+// weekDays is how many days "This week" is of.
+const weekDays = 7
 
-// homeWeek is "This week": how many incidents, major outages and services hit
-// in the last seven days against the seven before, the incidents of each of
-// those fourteen days, and the services with the most incidents this week,
-// with how many more were hit.
+// homeWeek is "This week": the incidents of the last seven days, how many of
+// them were a major outage, how many services they hit, and the incidents of
+// each day.
 type homeWeek struct {
-	Incidents, Major, Hit weekCell
+	Incidents, Major, Hit int
 	Days                  []weekDay
-	Top                   int
-	Rank                  []weekRank
-	More                  int
 }
-
-// homeRankMax is how many services the ranking of the week shows.
-const homeRankMax = 5
 
 // weekOf counts the week from the rows of the incidents list, so a vendor's
 // incident over several services counts as the list shows it, each from its
 // counted start, as the monthly report counts it. One not begun, one the
 // provider opened before we saw it, and a long-running regional event count
-// in nothing.
-func weekOf(rows []listRow, now time.Time) homeWeek {
-	var (
-		w           homeWeek
-		week, prior = now.Add(-7 * 24 * time.Hour), now.Add(-14 * 24 * time.Hour)
-		hit, before = map[string]int{}, map[string]bool{}
-		order       []listRow
-	)
+// in nothing. It is nil until we have read for a whole week.
+func weekOf(rows []listRow, first, now time.Time) *homeWeek {
+	week := now.Add(-weekDays * 24 * time.Hour)
+	if first.IsZero() || first.After(week) {
+		return nil
+	}
 
-	w.Days = make([]weekDay, homeDays)
+	w, hit, top := homeWeek{Days: make([]weekDay, weekDays)}, map[string]bool{}, 0
 	for i := range w.Days {
-		w.Days[i] = weekDay{End: prior.Add(time.Duration(i+1) * 24 * time.Hour), Recent: i >= homeDays/2}
+		w.Days[i].End = week.Add(time.Duration(i+1) * 24 * time.Hour)
 	}
 
 	for _, r := range rows {
 		at := r.I.CountStart()
-		if at.After(now) || at.Before(prior) || r.I.Detail.LongRunning || r.I.Detail.AlreadyOpen {
+		if at.After(now) || at.Before(week) || r.I.Detail.LongRunning || r.I.Detail.AlreadyOpen {
 			continue
 		}
 
-		major := r.I.Severity == status.Major // at its worst: one that eased this week was still a major outage
-		w.Days[min(int(at.Sub(prior)/(24*time.Hour)), homeDays-1)].N++
+		w.Incidents++
+		hit[r.Name] = true
 
-		if at.Before(week) {
-			w.Incidents.Before++
-			before[r.Name] = true
-
-			if major {
-				w.Major.Before++
-			}
-
-			continue
+		if r.I.Severity == status.Major { // at its worst: one that eased was still a major outage
+			w.Major++
 		}
 
-		w.Incidents.Now++
-
-		if major {
-			w.Major.Now++
-		}
-
-		if hit[r.Name] == 0 {
-			order = append(order, r)
-		}
-
-		hit[r.Name]++
+		d := &w.Days[min(int(at.Sub(week)/(24*time.Hour)), weekDays-1)]
+		d.N++
+		top = max(top, d.N)
 	}
 
-	w.Hit = weekCell{Now: len(hit), Before: len(before)}
-
-	for _, d := range w.Days {
-		w.Top = max(w.Top, d.N)
-	}
+	w.Hit = len(hit)
 
 	for i, d := range w.Days {
-		if w.Top > 0 {
-			w.Days[i].Share = (d.N*100 + w.Top/2) / w.Top
+		if top > 0 {
+			w.Days[i].Share = (d.N*100 + top/2) / top
 		}
 	}
 
-	// Most first; among equals, the one hit most lately, as the list is newest first.
-	slices.SortStableFunc(order, func(a, b listRow) int { return hit[b.Name] - hit[a.Name] })
-
-	for _, r := range order[:min(len(order), homeRankMax)] {
-		n, top := hit[r.Name], hit[order[0].Name]
-		w.Rank = append(w.Rank, weekRank{Name: r.Name, Slug: r.I.Service, D: r.D, N: n, Share: (n*100 + top/2) / top})
-	}
-
-	w.More = len(order) - len(w.Rank)
-
-	return w
-}
-
-// homeRecentMax is how many of the newest incidents the home page lists.
-const homeRecentMax = 5
-
-// homeLatest is the newest incidents and how many more the incidents page lists.
-type homeLatest struct {
-	Rows []listRow
-	More int
-}
-
-// latestOf is the newest incidents of the list, in its order: newest first. A
-// long-running regional event has no row of its own on the home page, but the
-// incidents page lists it, so it is one of the more.
-func latestOf(rows []listRow) homeLatest {
-	out := homeLatest{Rows: make([]listRow, 0, homeRecentMax)}
-
-	for _, r := range rows {
-		if len(out.Rows) == homeRecentMax {
-			break
-		}
-
-		if !r.I.Detail.LongRunning {
-			out.Rows = append(out.Rows, r)
-		}
-	}
-
-	out.More = len(rows) - len(out.Rows)
-
-	return out
+	return &w
 }
