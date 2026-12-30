@@ -5,7 +5,7 @@ first. A new section here, merged to `main`, is a release: CI tags it
 `vX.Y.Z` and pushes the image to `ghcr.io/opensi-health/opensi-health` as
 `:vX.Y.Z` and `:latest`.
 
-## v0.1.53 (2026-12-31)
+## v0.1.53 (2026-12-30)
 
 ### Changed
 
@@ -29,7 +29,7 @@ first. A new section here, merged to `main`, is a release: CI tags it
 - `THIRD-PARTY-NOTICES.md` names the makers of the icons and fonts and their
   licences.
 
-## v0.1.52 (2026-12-31)
+## v0.1.52 (2026-12-30)
 
 ### Added
 
