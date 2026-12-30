@@ -353,13 +353,13 @@ func init() {
 var goingOn = map[string]bool{}
 
 func init() {
-	for _, w := range strings.Fields(`about after again ago already back before cause caused day days earlier ended fixed for happen happened history hour hours just last late lately long month more often reason recent recently resolved since so start started go goes then time times until week weeks went when will yesterday yet`) {
+	for _, w := range strings.Fields(`about after again ago am been long already back before cause caused day days earlier ended fixed for happen happened history hour hours just last late lately month more often reason recent recently resolved since so start started go goes then time times until week weeks went when will yesterday yet`) {
 		goingOn[w] = true
 	}
 }
 
 // goesOn reports whether a question that names no service may be about the one
-// asked before. A question about all of them is not, and neither is one with a
+// asked before: a word of it points back. One about all of them is not, nor one with a
 // word that may be a name: the reading of another would be taken for its own.
 // One that asks for no status gets no reading as its answer, so it may be.
 func goesOn(question string) bool {
@@ -375,10 +375,15 @@ func goesOn(question string) bool {
 			return false
 		}
 
-		back = back || w == "it" || w == "they" || w == "that" || w == "happened"
+		switch w {
+		case "other", "internet", "ai", "llm", "llms":
+			return false
+		case "it", "they", "that", "still", "happened", "since", "long", "again":
+			back = true
+		}
 	}
 
-	return back || !asksAll.MatchString(question)
+	return back
 }
 
 // wordsOf are the words of a question in small letters.
@@ -510,6 +515,8 @@ type Names struct {
 
 // everyday are names of services that are also words. One alone is a name only
 // where it is written as one, or asked about as one.
+var othersCopilot = regexp.MustCompile(`(?i)\b(microsoft|ms|m?365|office|windows|bing|word|excel|outlook|teams)\b`)
+
 var everyday = map[string]bool{
 	"did": true, "assembly": true, "elicit": true, "flux": true, "glean": true, "metaphor": true, "ray": true, "relevance": true, "sonar": true, "stability": true, "voyage": true,
 	"ada": true, "amp": true, "anything": true, "arcade": true, "beam": true, "bolt": true, "bubble": true, "daily": true, "dust": true, "extend": true,
@@ -603,6 +610,11 @@ func (n *Names) In(text string) []string {
 			if slug == "" && strings.HasSuffix(p, "s") && strings.ContainsAny(words[i+k-1], "'’") {
 				p = p[:len(p)-1]
 				slug = n.slug[p]
+			}
+
+			// Microsoft's own Copilot is another product than GitHub's.
+			if p == "copilot" && othersCopilot.MatchString(text) {
+				continue
 			}
 
 			if slug == "" || everyday[p] && !meant(words, i, k) {

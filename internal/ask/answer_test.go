@@ -255,6 +255,9 @@ func TestAC6TheServiceBeforeAnswersOnlyAFollowUp(t *testing.T) {
 	for q, want := range map[string]bool{
 		"Is anything down?": false, "What is down right now?": false, "IS ANYTHING DOWN?": false, "Is something down?": false, "What went down yesterday?": false,
 		"Is Sora down?": false, "Is Foobarly down?": false, "is foo.example.com down?": false, "What about Sora?": false, "Sora?": false,
+		"other problems?": false, "Are there other problems?": false, "is the other provider down": false, "is there an outage": false, "are there problems": false,
+		"is a service down": false, "outage": false, "is AI down?": false, "is the internet down": false, "Is there an issue with the internet?": false,
+		"Is Microsoft Copilot down?": false, "still down?": true, "how long has it been down?": true,
 		"Is it still down?": true, "since when?": true, "Was it down yesterday?": true, "is it working now?": true, "Is it down again?": true,
 	} {
 		a, _ := compose(Reply{Text: "none"}, s.Find(q, before))
@@ -275,7 +278,7 @@ func TestAC6AnOrdinaryWordIsNoService(t *testing.T) {
 	for q, want := range map[string]string{
 		"When did it go down?": "", "Did it go down?": "", "WHY DID IT FAIL": "", "Why Did It Fail?": "", "When did the outage start?": "",
 		"How is the stability of your API?": "", "What is the relevance of a 529?": "",
-		"Is D-ID down?": "d-id", "is d-id working": "d-id", "is stability down?": "stability", "Is Stability AI down?": "stability",
+		"Is Microsoft Copilot down?": "", "Is Copilot in Word down?": "", "Is GitHub Copilot down?": "copilot", "Is Copilot down?": "copilot", "Is D-ID down?": "d-id", "is d-id working": "d-id", "is stability down?": "stability", "Is Stability AI down?": "stability",
 	} {
 		got := strings.Join(names.In(q), " ")
 		if (want == "") != (got == "") || !strings.Contains(got, want) {
