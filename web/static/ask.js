@@ -10,7 +10,7 @@
   if (!box) return;
 
   var $ = function (name) { return box.querySelector("[data-ask-" + name + "]"); };
-  var form = $("form"), sign = $("sign"), say = $("say"), start = $("start"), turns = $("turns"), old = $("old"), clear = $("clear");
+  var form = $("form"), sign = $("sign"), left = $("left"), say = $("say"), start = $("start"), turns = $("turns"), old = $("old"), clear = $("clear");
   var site = document.getElementById("watch-url"); /* the field of that box */
   var text = form.elements.q, send = form.querySelector("button");
   var KEY = "opensi-ask", DRAFT = "opensi-ask-draft", KEEP = 2 * 60 * 60 * 1000, busy = false, asked = false, hint = text.placeholder, kept = [];
@@ -84,7 +84,15 @@
     if (shut) start.hidden = true;
     text.placeholder = shut ? "yourapp.com" : kept.length && r.next !== "signin" ? "Ask another" : hint;
     sign.hidden = shut || r.next !== "signin";
-    tell(r.why === "signin" || !r.why && r.next === "signin" ? "" : r.say);
+    tell(r.why === "signin" || !r.why && r.next === "signin" ? "" : r.say && r.say.replace("midnight UTC", midnight()));
+    if ("left" in r) left.textContent = r.of && r.left ? r.left + " of " + r.of + " questions left today. " : "";
+    if (!say.hidden && r.pro && ours(r.pro.href)) { var a = make("a", "", r.pro.text); a.href = r.pro.href; say.append(" ", a); }
+  }
+  /* The day of the count is one of UTC: when it ends, on the visitor's clock. */
+  function midnight() {
+    var d = new Date();
+    if (!d.getTimezoneOffset()) return "midnight UTC";
+    return new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate() + 1)).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }) + " your time";
   }
   /* The building of the visitor in the picture has the address as it is typed. */
   function follow() {
@@ -158,10 +166,10 @@
   });
 
   /* ---- opening ----
-     A visitor who asked before is told what they can still do as the page opens;
-     everybody else costs the server nothing until they ask. */
+     A visitor who asked before, or is signed in, is told what they can still do
+     as the page opens; everybody else costs the server nothing until they ask. */
   load(); draw();
-  if (kept.length) fetch("/ask/state", { credentials: "same-origin", headers: { Accept: "application/json" } })
+  if (kept.length || "in" in box.dataset) fetch("/ask/state", { credentials: "same-origin", headers: { Accept: "application/json" } })
     .then(function (r) { return r.json(); })
     .then(function (r) {
       if (busy || asked) return;

@@ -2810,7 +2810,7 @@ func (w *Web) static_(name string) gofr.Handler {
 
 			b := w.Config.Get()
 			quote := w.quote(ctx, code)
-			plans := withQuote(plansNow(p.S, w.Plans), quote, code, w.Provider)
+			plans := withQuote(w.withChat(plansNow(p.S, w.Plans)), quote, code, w.Provider)
 			faq := pricingQuestions(p, plans)
 
 			p.D = map[string]any{

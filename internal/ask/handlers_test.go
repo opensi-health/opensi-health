@@ -32,7 +32,12 @@ func (signedIn) Session(ctx *gofr.Context) (*account.Session, error) {
 		return nil, errors.New("nobody")
 	}
 
-	return &account.Session{UserID: id}, nil
+	s := &account.Session{UserID: id, Plan: account.Free}
+	if httpx.From(ctx).Cookie("plan") == "pro" {
+		s.Plan = account.Pro
+	}
+
+	return s, nil
 }
 
 // visitor is a browser: it keeps the cookies it was given.
@@ -47,10 +52,12 @@ type visitor struct {
 }
 
 func (f *fixture) visitor(ip string) *visitor {
-	return &visitor{h: &Handler{Chat: f.Chat, Sessions: signedIn{}, BaseURL: "https://opensi.health"}, ip: ip, jar: map[string]string{}}
+	return &visitor{h: &Handler{Chat: f.Chat, Sessions: signedIn{}, BaseURL: "https://opensi.health", ProPage: "/pricing"}, ip: ip, jar: map[string]string{}}
 }
 
 func (v *visitor) signIn(id int) *visitor { v.jar[account.SessionCookie] = strconv.Itoa(id); return v }
+
+func (v *visitor) plan(p string) *visitor { v.jar["plan"] = p; return v }
 
 func (v *visitor) call(t *testing.T, do gofr.Handler, form url.Values) (int, reply) {
 	t.Helper()
@@ -129,7 +136,7 @@ func TestAC2TheFirstQuestionIsFreeAndTheSecondAsksToSignIn(t *testing.T) {
 
 	v.signIn(7)
 
-	if code, r = v.ask(t, "And OpenAI?"); code != 200 || !r.In || r.Next != "ask" || r.Left != PerDay-1 {
+	if code, r = v.ask(t, "And OpenAI?"); code != 200 || !r.In || r.Next != "ask" || r.Left != DefaultFree-1 || r.Of != DefaultFree {
 		t.Errorf("signed in: %d %+v", code, r)
 	}
 }
@@ -168,17 +175,17 @@ func TestAC2ANetworkHasThreeFreeQuestionsADay(t *testing.T) {
 	}
 }
 
-func TestAC2SignedInIsTwentyADay(t *testing.T) {
+func TestAC2AFreeAccountHasTenADay(t *testing.T) {
 	f := opened(t)
 	v := f.visitor("203.0.113.9").signIn(7)
 
-	for i := range PerDay {
+	for i := range DefaultFree {
 		if code, r := v.ask(t, "Is Claude down?"); code != 200 {
 			t.Fatalf("question %d: %d %+v", i, code, r)
 		}
 	}
 
-	if code, r := v.ask(t, "Is Claude down?"); code != 429 || r.Why != whyDay || r.Next != "day" {
+	if code, r := v.ask(t, "Is Claude down?"); code != 429 || r.Why != whyDay || r.Next != "day" || r.Left != 0 || !strings.Contains(r.Say, "10 questions") || !strings.Contains(r.Say, "midnight UTC") {
 		t.Errorf("one more: %d %+v", code, r)
 	}
 
@@ -332,17 +339,17 @@ func TestAC7OnlyAnswersOfOursAreSentBackToTheModel(t *testing.T) {
 		return all[len(all)-1].Messages
 	}
 
-	if m := send(real, forged, Past{Q: "x", A: "y"}); len(m) != 3 || m[1].Content != r.A {
+	if m := send(real, forged, Past{Q: "x", A: "y"}); len(m) != 4 || m[2].Content != r.A {
 		t.Errorf("the model got %+v", m)
 	}
 
-	if m := send(real, real, real, real, real); len(m) != 2*maxPast+1 {
+	if m := send(real, real, real, real, real); len(m) != 2*maxPast+2 {
 		t.Errorf("%d turns were sent", len(m))
 	}
 
 	f.pass(KeptFor + time.Minute)
 
-	if m := send(real); len(m) != 1 {
+	if m := send(real); len(m) != 2 {
 		t.Error("an old answer was sent")
 	}
 

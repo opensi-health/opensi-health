@@ -39,7 +39,7 @@
 </div>
 <div id="dm-answer" role="status"></div>
 </section>
-{{if .Chat}}{{template "ask-box" dict "Next" "/down-or-me#ask"}}{{end}}
+{{if .Chat}}{{template "ask-box" dict "Next" "/down-or-me#ask" "In" .Viewer.SignedIn}}{{end}}
 
 <section class="stack lg">
 <h2>How sure is this?</h2>

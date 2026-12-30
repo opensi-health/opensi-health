@@ -17,7 +17,7 @@
 .ask-try, .ask-foot { font-size: 14px; line-height: 22px; color: var(--ink-muted); }
 .ask .fine { font-size: 13px; line-height: 20px; color: var(--ink-muted); }
 .ask-try + .ask-say + .ask-turns:empty + .ask-foot + .fine { margin-top: -8px; }
-.ask-say { color: var(--ink2); font-size: 15px; }
+.ask-say { color: var(--ink2); font-size: 15px; } .ask-say a { color: var(--ink); text-decoration: underline; text-decoration-color: var(--line-strong); text-underline-offset: 4px; }
 
 /* the answer: words on the page, no box around them */
 .ask-turns { display: grid; } .ask-turns:empty { display: none; }
@@ -55,6 +55,12 @@
 .ai-tiles b { min-width: 0; font: var(--text-strong-weight) var(--text-strong-size)/var(--text-strong-line) var(--font-ui); } .ai-tiles .app-mark { flex: none; width: 40px; height: 40px; }
 @media (max-width: 1159px) { .ai-tiles { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
 @media (max-width: 759px) { .home-ai .sec-head { display: contents; } .home-ai .sec-head > .go { order: 1; } .ai-tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; } .ai-tiles a { min-height: 64px; padding: 10px 12px; gap: 12px; } }
+
+/* Its window has one step here: Close stands on the line of its title. */
+.chooser { width: min(100% - 32px, 480px); padding: 28px 32px 32px; } .chooser section { gap: 20px; } .chooser h2 { min-height: 48px; padding-right: 72px; font-size: 24px; }
+.chooser code { background: var(--surface-2); }
+.ch-top { position: absolute; top: 28px; right: 20px; min-height: 0; margin: 0; }
+@media (max-width: 759px) { .chooser { width: 100%; padding: 16px 20px max(24px, env(safe-area-inset-bottom)); } .chooser h2 { font-size: 24px; } .ch-top { top: 16px; right: 8px; } }
 
 /* Without a script the box can do nothing, and the form for an address can. */
 @media (scripting: none) { .ask { display: none; } .by-ask [data-at="ask"] { display: grid; } }

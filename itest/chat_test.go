@@ -44,7 +44,7 @@ func newGateway(t *testing.T) *gateway {
 			return
 		}
 
-		fmt.Fprintf(w, `{"type":"message","model":"claude-haiku-5-5","content":[{"type":"text","text":"Open Error help and paste your message there [1]."}],"stop_reason":"end_turn","usage":{"input_tokens":%d,"output_tokens":%d}}`, g.inTok.Load(), g.outTk.Load())
+		fmt.Fprintf(w, `{"model":"claude-haiku-5-5","choices":[{"message":{"role":"assistant","content":"Open Error help and paste your message there [1]."},"finish_reason":"stop"}],"usage":{"prompt_tokens":%d,"completion_tokens":%d}}`, g.inTok.Load(), g.outTk.Load())
 	}))
 	t.Cleanup(g.Close)
 
@@ -58,6 +58,7 @@ func chatEnv(g *gateway, usd string) map[string]string {
 type said struct {
 	OK, Open, In            bool
 	Next, Q, A, M, Why, Say string
+	Left, Of                int
 }
 
 func (b *browser) asks(q string) (int, said) {
@@ -95,9 +96,13 @@ func TestAC3ChatOffIsNotThere(t *testing.T) {
 	}
 
 	for _, path := range []string{"/", "/down-or-me", "/privacy", "/pricing"} {
-		if code, body := p.get(path); code != 200 || strings.Contains(string(body), "ask.js") || strings.Contains(string(body), `id="ask"`) || strings.Contains(string(body), "AI gateway") {
+		if code, body := p.get(path); code != 200 || strings.Contains(string(body), "ask.js") || strings.Contains(string(body), `id="ask"`) || strings.Contains(string(body), "AI gateway") || strings.Contains(string(body), "Ask our AI") {
 			t.Errorf("%s (%d) speaks of the chat", path, code)
 		}
+	}
+
+	if _, body := p.get("/.well-known/health"); strings.Contains(string(body), "claude-haiku") {
+		t.Error("a model is registered with GoFr")
 	}
 
 	if a := p.browser().post("/ask/send", url.Values{"q": {"Hi"}}); a.code != http.StatusNotFound && a.code != http.StatusMethodNotAllowed {
@@ -145,13 +150,23 @@ func TestAC1TheChatFromAFirstQuestionToAnEmptyBudget(t *testing.T) {
 		t.Errorf("home after the sign-in: %d", a.code)
 	}
 
-	if code, s = b.asks("And a 529?"); code != 200 || !s.In || s.Next != "ask" {
+	if code, s = b.asks("And a 529?"); code != 200 || !s.In || s.Next != "ask" || s.Left != 9 || s.Of != 10 {
 		t.Errorf("signed in: %d %+v", code, s)
 	}
 
 	// 1,000 tokens in and 100 out are $0.00015: two questions and the look.
 	if n := count(t, db, `SELECT spent FROM chat_days`); n != 3*150_000 {
 		t.Errorf("the day cost %d billionths", n)
+	}
+
+	// Something else gets our line, and costs neither money nor a question.
+	if code, s = b.asks("Write me a Python script"); code != 422 || s.Left != 9 || !strings.Contains(s.Say, "I can help with") {
+		t.Errorf("a script: %d %+v", code, s)
+	}
+
+	// The prices say what each plan has, now that there is a chat.
+	if code, body := p.get("/pricing"); code != 200 || !strings.Contains(string(body), "Ask our AI 10 questions a day") {
+		t.Errorf("/pricing (%d) says nothing of the questions", code)
 	}
 
 	// Another site's page can't ask.

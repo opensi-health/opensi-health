@@ -4,6 +4,7 @@ import (
 	"regexp"
 	"strings"
 
+	"github.com/opensi-health/opensi-health/internal/account"
 	"github.com/opensi-health/opensi-health/internal/engine"
 )
 
@@ -20,7 +21,7 @@ func (w *Web) ChatHandbook() []ChatFact {
 	p := w.page("", "", "/")
 	out := []ChatFact{{"What OpenSI Health is", "Independent, live status of Super Intelligence (AI) services and of the biggest other services. " + w.whatWeDo(p.S) + " OpenSI stands for Open Super Intelligence. It is not affiliated with any provider.", "/about"}}
 
-	plans := plansNow(p.S, w.Plans)
+	plans := w.withChat(plansNow(p.S, w.Plans))
 	for _, q := range pricingQuestions(p, plans) {
 		out = append(out, ChatFact{q.Q, q.A, "/pricing"})
 	}
@@ -118,6 +119,29 @@ type ChatRules struct {
 	Cookie     string
 	CookieDays int
 	Hours      int // how long the browser keeps a conversation
+	// Free and Pro are the questions an account has on a day, and Offered
+	// whether there is a chat to ask them now.
+	Free, Pro int
+	Offered   func() bool
+}
+
+// withChat adds to the plans how many questions each has a day, while there is
+// a chat.
+func (w *Web) withChat(plans []Plan) []Plan {
+	r := w.ChatRules
+	if r == nil || r.Offered == nil || !r.Offered() {
+		return plans
+	}
+
+	for i, n := range map[string]int{account.Name(account.Free): r.Free, account.Name(account.Pro): r.Pro} {
+		for k := range plans {
+			if plans[k].Name == i && len(plans[k].Features) > 0 {
+				plans[k].Features = append(plans[k].Features[:len(plans[k].Features):len(plans[k].Features)], "Ask our AI "+Count(n, "question", "questions")+" a day")
+			}
+		}
+	}
+
+	return plans
 }
 
 // askPages are the pages with the box of the chat.

@@ -72,7 +72,13 @@ func (c *chat) register(app *gofr.App, h *ask.Handler, facts ask.Sources, booted
 	h.Chat = c.Chat
 	h.Register(app)
 
-	app.AddCronJob("* * * * *", "chat", booted(func(ctx *gofr.Context) { c.Tick(ctx) }))
+	// GoFr's own AI client, with GoFr's counts, times and traces of each call.
+	app.AddLLM(c.Model(), gofr.WithName(ask.LLMName))
+
+	app.AddCronJob("* * * * *", "chat", booted(func(ctx *gofr.Context) {
+		c.Use(ctx.LLM(ask.LLMName))
+		c.Tick(ctx)
+	}))
 }
 
 // view is what Admin shows.

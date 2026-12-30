@@ -15,12 +15,12 @@ var itChatDay = time.Date(2026, 12, 31, 23, 30, 0, 0, time.UTC)
 func itSpent(t *testing.T, st *Store, day time.Time) (spent, free int64) {
 	t.Helper()
 
-	spent, free, err := st.ChatSpent(context.Background(), day)
+	b, err := st.ChatSpent(context.Background(), day)
 	if err != nil {
 		t.Fatal(err)
 	}
 
-	return spent, free
+	return b.Day, b.Free
 }
 
 // Sixty callers side by side, on many connections, and room for seven of them:
@@ -50,7 +50,7 @@ func TestAC1TheChatsBudgetHoldsWithCallersSideBySide(t *testing.T) {
 			<-all
 
 			// The day's row is not there yet for the first of them.
-			ok, err := st.HoldChat(ctx, ChatHold{Day: itChatDay, Amount: most, Free: i%2 == 0}, budget, budget)
+			ok, err := st.HoldChat(ctx, ChatHold{Day: itChatDay, Amount: most, Free: i%2 == 0}, ChatBudget{budget, budget, budget})
 			if err != nil {
 				t.Error(err)
 			}
@@ -86,7 +86,7 @@ func TestAC1TwoCallersForTheLastPlace(t *testing.T) {
 			go func() {
 				defer wg.Done()
 
-				if ok, err := st.HoldChat(context.Background(), ChatHold{Day: day, Amount: 60}, 100, 40); err != nil {
+				if ok, err := st.HoldChat(context.Background(), ChatHold{Day: day, Amount: 60}, ChatBudget{100, 40, 80}); err != nil {
 					t.Error(err)
 				} else if ok {
 					got.Add(1)
@@ -109,7 +109,7 @@ func TestTheFreePartOfTheChatsBudget(t *testing.T) {
 	hold := func(amount int64, free, want bool) {
 		t.Helper()
 
-		if ok, err := st.HoldChat(ctx, ChatHold{Day: itChatDay, Amount: amount, Free: free}, 100, 40); err != nil || ok != want {
+		if ok, err := st.HoldChat(ctx, ChatHold{Day: itChatDay, Amount: amount, Free: free, Pro: !free}, ChatBudget{100, 40, 80}); err != nil || ok != want {
 			t.Errorf("%d (free %v): %v %v, want %v", amount, free, ok, err, want)
 		}
 	}
@@ -125,8 +125,42 @@ func TestTheFreePartOfTheChatsBudget(t *testing.T) {
 	}
 
 	// The next UTC day starts at nothing.
-	if ok, err := st.HoldChat(ctx, ChatHold{Day: itChatDay.Add(time.Hour), Amount: 100}, 100, 40); err != nil || !ok {
+	if ok, err := st.HoldChat(ctx, ChatHold{Day: itChatDay.Add(time.Hour), Amount: 100, Pro: true}, ChatBudget{100, 40, 80}); err != nil || !ok {
 		t.Errorf("the next day: %v %v", ok, err)
+	}
+}
+
+// Without an account and Free share 80 of 100, and the rest is for Pro.
+func TestTheSharedPartOfTheChatsBudget(t *testing.T) {
+	st, _ := itStore(t)
+	ctx := context.Background()
+	b := ChatBudget{100, 40, 80}
+
+	for i, c := range []struct {
+		h    ChatHold
+		want bool
+	}{
+		{ChatHold{Amount: 30, Free: true}, true}, {ChatHold{Amount: 51}, false}, {ChatHold{Amount: 50}, true},
+		{ChatHold{Amount: 1, Free: true}, false}, {ChatHold{Amount: 1}, false},
+		{ChatHold{Amount: 5, Look: true}, true}, {ChatHold{Amount: 15, Pro: true}, true}, {ChatHold{Amount: 1, Pro: true}, false},
+	} {
+		c.h.Day = itChatDay
+		if ok, err := st.HoldChat(ctx, c.h, b); err != nil || ok != c.want {
+			t.Errorf("%d, %+v: %v %v", i, c.h, ok, err)
+		}
+	}
+
+	if got, err := st.ChatSpent(ctx, itChatDay); err != nil || got != (ChatBudget{Day: 100, Free: 30, Shared: 80}) {
+		t.Errorf("the day holds %+v: %v", got, err)
+	}
+
+	// Put right, both parts give back what was held too much.
+	if err := st.SettleChat(ctx, ChatHold{Day: itChatDay, Amount: 30, Free: true}, 10, true); err != nil {
+		t.Fatal(err)
+	}
+
+	if got, _ := st.ChatSpent(ctx, itChatDay); got != (ChatBudget{Day: 80, Free: 10, Shared: 60}) {
+		t.Errorf("after one was put right: %+v", got)
 	}
 }
 
@@ -135,7 +169,7 @@ func TestACallIsPutRightInItsOwnDay(t *testing.T) {
 	ctx := context.Background()
 
 	for _, h := range []ChatHold{{Day: itChatDay, Amount: 50, Free: true}, {Day: itChatDay, Amount: 50}, {Day: itChatDay, Amount: 10, Look: true}, {Day: itChatDay, Amount: 50}} {
-		if ok, err := st.HoldChat(ctx, h, 1000, 400); err != nil || !ok {
+		if ok, err := st.HoldChat(ctx, h, ChatBudget{1000, 400, 800}); err != nil || !ok {
 			t.Fatal(ok, err)
 		}
 
@@ -170,7 +204,7 @@ func TestACallIsPutRightInItsOwnDay(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	want := ChatDay{Day: "2026-12-31", Spent: 7 + 7 + 50, FreeSpent: 7, Asked: 2, FreeAsked: 1, Answered: 1, Looks: 1}
+	want := ChatDay{Day: "2026-12-31", Spent: 7 + 7 + 50, FreeSpent: 7, SharedSpent: 7 + 50, Asked: 2, FreeAsked: 1, Answered: 1, Looks: 1}
 	if len(days) != 1 || days[0] != want {
 		t.Errorf("the days are %+v, want %+v", days, want)
 	}

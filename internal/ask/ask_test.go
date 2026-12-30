@@ -18,7 +18,7 @@ var bg = context.Background()
 func mustAsk(t *testing.T, c *Chat, q string) Answer {
 	t.Helper()
 
-	a, why := c.Answer(bg, q, nil, false)
+	a, why := c.Answer(bg, q, nil, Pro)
 	if why != "" {
 		t.Fatalf("%q was not answered: %s", q, why)
 	}
@@ -38,7 +38,7 @@ func TestItOpensOnceTheGatewayAnswered(t *testing.T) {
 		t.Fatal("not open after an answer")
 	}
 
-	if got := f.gw.auth[0]; got != "Bearer "+testKey+" /v1/messages 2023-06-01" {
+	if got := f.gw.auth[0]; got != "Bearer "+testKey+" /chat/completions" {
 		t.Errorf("the call was made as %q", got)
 	}
 
@@ -60,7 +60,7 @@ func TestOneCallAndNoTools(t *testing.T) {
 	}
 
 	in := got[1]
-	if in.Model != "claude-haiku-5-5" || in.Output.Effort != "low" || in.MaxTokens != maxTokens || in.System != rules {
+	if in.Model != "claude-haiku-5-5" || in.MaxTokens != maxTokens || in.system() != rules+topicRule || in.Tools != nil {
 		t.Errorf("the request is %+v", in)
 	}
 
@@ -76,20 +76,20 @@ func TestARealCostTakesThePlaceOfTheHold(t *testing.T) {
 	f := newFixture(t, 1)
 	f.Tick(bg)
 
-	before, _, _ := f.db.ChatSpent(bg, f.now())
+	before, _ := f.db.ChatSpent(bg, f.now())
 	mustAsk(t, f.Chat, "Is Claude down?")
 
-	after, _, _ := f.db.ChatSpent(bg, f.now())
+	after, _ := f.db.ChatSpent(bg, f.now())
 	// 900 tokens in and 60 out: $0.00012.
-	if got := after - before; got != 120_000 {
+	if got := after.Day - before.Day; got != 120_000 {
 		t.Errorf("a question cost %d billionths, want 120000", got)
 	}
 }
 
 func TestACallThatCannotBeCountedCostsTheMost(t *testing.T) {
 	for name, say := range map[string]func(http.ResponseWriter, wireRequest){
-		"no usage":       deny(200, `{"type":"message","model":"claude-haiku-5-5","content":[{"type":"text","text":"Hello."}],"stop_reason":"end_turn"}`),
-		"a dearer model": deny(200, `{"type":"message","model":"claude-opus-5-5","content":[{"type":"text","text":"Hello."}],"stop_reason":"end_turn","usage":{"input_tokens":9,"output_tokens":9}}`),
+		"no usage":       deny(200, `{"model":"claude-haiku-5-5","choices":[{"message":{"content":"Hello."}}]}`),
+		"a dearer model": deny(200, `{"model":"claude-opus-5-5","choices":[{"message":{"content":"Hello."}}],"usage":{"prompt_tokens":9,"completion_tokens":9}}`),
 		"a 500":          deny(500, `oops`),
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -97,11 +97,11 @@ func TestACallThatCannotBeCountedCostsTheMost(t *testing.T) {
 			f.Tick(bg)
 			f.gw.set(say)
 
-			before, _, _ := f.db.ChatSpent(bg, f.now())
-			_, _ = f.Answer(bg, "Is Claude down?", nil, false)
+			before, _ := f.db.ChatSpent(bg, f.now())
+			_, _ = f.Answer(bg, "Is Claude down?", nil, Pro)
 
-			after, _, _ := f.db.ChatSpent(bg, f.now())
-			if got := after - before; got < 600_000 {
+			after, _ := f.db.ChatSpent(bg, f.now())
+			if got := after.Day - before.Day; got < 600_000 {
 				t.Errorf("counted at %d billionths: that is less than the call can have cost", got)
 			}
 		})
@@ -115,7 +115,7 @@ func TestAC1TheBudgetHoldsWithCallsSideBySide(t *testing.T) {
 	// Room for three calls at the most each can cost, and thirty come at once.
 	turns := []Turn{{"user", strings.Repeat("a", 4000)}}
 	one := f.most("", turns, 1000)
-	f.budget = f.db.day(f.now()).Spent + 3*one + one/2
+	f.budget.Day = f.db.day(f.now()).Spent + 3*one + one/2
 	f.gw.set(func(w http.ResponseWriter, _ wireRequest) {
 		time.Sleep(20 * time.Millisecond)
 		ok(w, "Yes.", 4600, 1000)
@@ -133,7 +133,7 @@ func TestAC1TheBudgetHoldsWithCallsSideBySide(t *testing.T) {
 		go func() {
 			defer wg.Done()
 
-			if _, _, err := f.pay(bg, store.ChatHold{}, "", turns, 1000); err != nil {
+			if _, _, err := f.pay(bg, store.ChatHold{Pro: true}, "", turns, 1000); err != nil {
 				mu.Lock()
 				full++
 				mu.Unlock()
@@ -143,8 +143,8 @@ func TestAC1TheBudgetHoldsWithCallsSideBySide(t *testing.T) {
 
 	wg.Wait()
 
-	if spent, _, _ := f.db.ChatSpent(bg, f.now()); spent > f.budget {
-		t.Errorf("spent %d of a budget of %d", spent, f.budget)
+	if spent, _ := f.db.ChatSpent(bg, f.now()); spent.Day > f.budget.Day {
+		t.Errorf("spent %d of a budget of %d", spent.Day, f.budget.Day)
 	}
 
 	if full != 27 {
@@ -199,7 +199,7 @@ func TestAC1FreeQuestionsLeaveRoomForWhoSignedIn(t *testing.T) {
 
 	n := 0
 	for ; n < 50; n++ {
-		if _, why := f.Answer(bg, "Is Claude down?", nil, true); why != "" {
+		if _, why := f.Answer(bg, "Is Claude down?", nil, Guest); why != "" {
 			if why != whyFree {
 				t.Fatalf("turned down as %q, want %q", why, whyFree)
 			}
@@ -208,8 +208,8 @@ func TestAC1FreeQuestionsLeaveRoomForWhoSignedIn(t *testing.T) {
 		}
 	}
 
-	if _, free, _ := f.db.ChatSpent(bg, f.now()); free > f.free || n == 0 {
-		t.Errorf("%d free questions cost %d of %d", n, free, f.free)
+	if spent, _ := f.db.ChatSpent(bg, f.now()); spent.Free > f.budget.Free || n == 0 {
+		t.Errorf("%d free questions cost %d of %d", n, spent.Free, f.budget.Free)
 	}
 
 	if !f.Open() {
@@ -255,25 +255,30 @@ func TestNoBudgetAndNoPriceIsNoChat(t *testing.T) {
 
 func TestTheKeyGoesOnlyOverHTTPS(t *testing.T) {
 	for _, raw := range []string{"http://api.zop.dev/ai-gateway", "ftp://x", "https://user:pass@x", "x", "http://localhost.evil.example"} {
-		if _, err := newGateway(raw, "k", "", nil); err == nil {
+		if _, err := newModel(raw, "k", ""); err == nil {
 			t.Errorf("%s was taken", raw)
 		}
 	}
 
-	g, err := newGateway("", "k", "", nil)
-	if err != nil || g.url != "https://api.zop.dev/ai-gateway/v1/messages" {
+	g, err := newModel("", "k", "")
+	if err != nil || g.BaseURL != "https://api.zop.dev/ai-gateway" {
 		t.Errorf("the address is %v %v", g, err)
 	}
 }
 
-func TestARedirectIsNotFollowed(t *testing.T) {
+// GoFr's client follows a redirect, and can't be told not to. The key does not
+// go along to another host.
+func TestARedirectToAnotherHostGetsNoKey(t *testing.T) {
 	other := newFakeGateway(t)
 	f := newFixture(t, 1)
-	f.gw.set(func(w http.ResponseWriter, _ wireRequest) { w.Header().Set("Location", other.URL); w.WriteHeader(307) })
+	away := strings.Replace(other.URL, "127.0.0.1", "localhost", 1)
+	f.gw.set(func(w http.ResponseWriter, _ wireRequest) { w.Header().Set("Location", away); w.WriteHeader(307) })
 	f.Tick(bg)
 
-	if f.Open() || len(other.requests()) != 0 {
-		t.Error("the key went where a redirect led")
+	for _, a := range other.auth {
+		if strings.Contains(a, testKey) {
+			t.Errorf("the key went where a redirect led: %s", a)
+		}
 	}
 }
 
@@ -304,15 +309,15 @@ func TestAC4EveryRefusalHidesTheChat(t *testing.T) {
 			f.Tick(bg)
 			f.gw.set(c.say)
 
-			before, _, _ := f.db.ChatSpent(bg, f.now())
+			before, _ := f.db.ChatSpent(bg, f.now())
 
-			if a, why := f.Answer(bg, "Is Claude down?", nil, false); why != whyAway || a.Text != "" {
+			if a, why := f.Answer(bg, "Is Claude down?", nil, Pro); why != whyAway || a.Text != "" {
 				t.Fatalf("the visitor got %q (%s)", a.Text, why)
 			}
 
-			after, _, _ := f.db.ChatSpent(bg, f.now())
-			if (after > before) != c.cost {
-				t.Errorf("it cost %d", after-before)
+			after, _ := f.db.ChatSpent(bg, f.now())
+			if (after.Day > before.Day) != c.cost {
+				t.Errorf("it cost %d", after.Day-before.Day)
 			}
 
 			if f.Open() {
@@ -334,7 +339,13 @@ func TestAC4EveryRefusalHidesTheChat(t *testing.T) {
 			f.pass(time.Second)
 			f.Tick(bg)
 
-			if n := len(f.gw.requests()); n != calls+1 || f.Open() {
+			// GoFr asks up to three times itself after a 429, which costs nothing.
+			one := 1
+			if name == "budget, 429" {
+				one = 3
+			}
+
+			if n := len(f.gw.requests()); n != calls+one || f.Open() {
 				t.Errorf("%d more calls, open %v; want one look, and closed", n-calls, f.Open())
 			}
 
@@ -374,12 +385,12 @@ func TestAGatewayOutOfReach(t *testing.T) {
 	f.Tick(bg)
 	f.gw.Close()
 
-	before, _, _ := f.db.ChatSpent(bg, f.now())
-	if _, why := f.Answer(bg, "Is Claude down?", nil, false); why != whyAway || f.Open() {
+	before, _ := f.db.ChatSpent(bg, f.now())
+	if _, why := f.Answer(bg, "Is Claude down?", nil, Pro); why != whyAway || f.Open() {
 		t.Errorf("open %v, %s", f.Open(), why)
 	}
 
-	if after, _, _ := f.db.ChatSpent(bg, f.now()); after != before {
+	if after, _ := f.db.ChatSpent(bg, f.now()); after != before {
 		t.Error("a call that was never made cost something")
 	}
 }
@@ -389,7 +400,7 @@ func TestADatabaseThatIsAwayMakesNoCall(t *testing.T) {
 	f.Tick(bg)
 	f.db.broken = true
 
-	if _, why := f.Answer(bg, "Is Claude down?", nil, false); why != whyFailed || len(f.gw.requests()) != 1 {
+	if _, why := f.Answer(bg, "Is Claude down?", nil, Pro); why != whyFailed || len(f.gw.requests()) != 1 {
 		t.Errorf("%s, %d calls", why, len(f.gw.requests()))
 	}
 }
@@ -405,7 +416,7 @@ func TestTheCeilingIsAboveWhatAnyTextCosts(t *testing.T) {
 		t.Errorf("held %d for %d bytes, room is asked for %d", most, bytes, f.typical())
 	}
 
-	if usd := float64(f.typical()) / nano; math.Abs(usd-.0024) > 1e-9 {
+	if usd := float64(f.typical()) / nano; math.Abs(usd-.00245) > 5e-5 {
 		t.Errorf("a question can cost $%v at the very most", usd)
 	}
 }

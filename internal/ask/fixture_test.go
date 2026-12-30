@@ -12,6 +12,8 @@ import (
 	"testing"
 	"time"
 
+	"gofr.dev/pkg/gofr/ai"
+
 	opensi "github.com/opensi-health/opensi-health"
 	"github.com/opensi-health/opensi-health/internal/catalog"
 	"github.com/opensi-health/opensi-health/internal/config"
@@ -90,6 +92,22 @@ func sources(t *testing.T) Sources {
 
 // ---- a gateway on this machine ----
 
+// wireRequest is a request in OpenAI's format, as GoFr writes it.
+type wireRequest struct {
+	Model     string          `json:"model"`
+	MaxTokens int             `json:"max_tokens"`
+	Messages  []Turn          `json:"messages"`
+	Tools     json.RawMessage `json:"tools"`
+}
+
+func (r wireRequest) system() string {
+	if len(r.Messages) == 0 || r.Messages[0].Role != "system" {
+		return ""
+	}
+
+	return r.Messages[0].Content
+}
+
 type fakeGateway struct {
 	*httptest.Server
 
@@ -100,6 +118,8 @@ type fakeGateway struct {
 	say func(w http.ResponseWriter, in wireRequest)
 	// now and most count the requests under way.
 	now, most int
+	// other counts what is no question, such as a list of models.
+	other int
 }
 
 func newFakeGateway(t *testing.T) *fakeGateway {
@@ -109,12 +129,21 @@ func newFakeGateway(t *testing.T) *fakeGateway {
 	g.Server = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		body, _ := io.ReadAll(r.Body)
 
+		if r.Method != http.MethodPost {
+			g.mu.Lock()
+			g.other++
+			g.mu.Unlock()
+			w.WriteHeader(http.StatusNotFound)
+
+			return
+		}
+
 		var in wireRequest
 		_ = json.Unmarshal(body, &in)
 
 		g.mu.Lock()
 		g.got = append(g.got, in)
-		g.auth = append(g.auth, r.Header.Get("Authorization")+" "+r.URL.Path+" "+r.Header.Get("anthropic-version"))
+		g.auth = append(g.auth, r.Header.Get("Authorization")+" "+r.URL.Path)
 		g.now++
 		g.most = max(g.most, g.now)
 		say := g.say
@@ -150,9 +179,11 @@ func (g *fakeGateway) requests() []wireRequest {
 	return append([]wireRequest(nil), g.got...)
 }
 
+func (g *fakeGateway) others() int { g.mu.Lock(); defer g.mu.Unlock(); return g.other }
+
 func ok(w http.ResponseWriter, text string, in, out int) {
 	b, _ := json.Marshal(text)
-	fmt.Fprintf(w, `{"id":"msg_1","type":"message","role":"assistant","model":"claude-haiku-5-5","content":[{"type":"thinking","thinking":"","signature":"x"},{"type":"text","text":%s}],"stop_reason":"end_turn","usage":{"input_tokens":%d,"output_tokens":%d}}`, b, in, out)
+	fmt.Fprintf(w, `{"id":"chatcmpl-1","object":"chat.completion","model":"claude-haiku-5-5","choices":[{"index":0,"message":{"role":"assistant","content":%s},"finish_reason":"stop"}],"usage":{"prompt_tokens":%d,"completion_tokens":%d,"total_tokens":%d}}`, b, in, out, in+out)
 }
 
 func deny(code int, body string) func(http.ResponseWriter, wireRequest) {
@@ -185,7 +216,7 @@ func (m *memory) day(t time.Time) *store.ChatDay {
 
 var errBroken = fmt.Errorf("the database is away")
 
-func (m *memory) HoldChat(_ context.Context, h store.ChatHold, budget, free int64) (bool, error) {
+func (m *memory) HoldChat(_ context.Context, h store.ChatHold, b store.ChatBudget) (bool, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 
@@ -194,13 +225,18 @@ func (m *memory) HoldChat(_ context.Context, h store.ChatHold, budget, free int6
 	}
 
 	d := m.day(h.Day)
-	if d.Spent+h.Amount > budget || h.Free && d.FreeSpent+h.Amount > free {
+	shared := !h.Pro && !h.Look
+	if d.Spent+h.Amount > b.Day || h.Free && d.FreeSpent+h.Amount > b.Free || shared && d.SharedSpent+h.Amount > b.Shared {
 		return false, nil
 	}
 
 	d.Spent += h.Amount
 	if h.Free {
 		d.FreeSpent += h.Amount
+	}
+
+	if shared {
+		d.SharedSpent += h.Amount
 	}
 
 	return true, nil
@@ -220,6 +256,10 @@ func (m *memory) SettleChat(_ context.Context, h store.ChatHold, cost int64, ans
 	}
 
 	d.Asked++
+	if !h.Pro {
+		d.SharedSpent += cost - h.Amount
+	}
+
 	if h.Free {
 		d.FreeSpent += cost - h.Amount
 		d.FreeAsked++
@@ -232,15 +272,17 @@ func (m *memory) SettleChat(_ context.Context, h store.ChatHold, cost int64, ans
 	return nil
 }
 
-func (m *memory) ChatSpent(_ context.Context, t time.Time) (int64, int64, error) {
+func (m *memory) ChatSpent(_ context.Context, t time.Time) (store.ChatBudget, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 
 	if m.broken {
-		return 0, 0, errBroken
+		return store.ChatBudget{}, errBroken
 	}
 
-	return m.day(t).Spent, m.day(t).FreeSpent, nil
+	d := m.day(t)
+
+	return store.ChatBudget{Day: d.Spent, Free: d.FreeSpent, Shared: d.SharedSpent}, nil
 }
 
 func (m *memory) TakeChatTurn(_ context.Context, u uint64, t time.Time, most int) (int, bool, error) {
@@ -319,7 +361,7 @@ func (f *fixture) build(t *testing.T, usd float64) *Chat {
 	t.Helper()
 
 	c, err := New(Options{
-		Settings: Settings{On: true, Key: testKey, URL: f.gw.URL, Model: DefaultModel, DailyUSD: usd},
+		Settings: Settings{On: true, Key: testKey, URL: f.gw.URL, Model: DefaultModel, DailyUSD: usd, Guest: DefaultGuest, Free: DefaultFree, Pro: DefaultPro},
 		Repo:     f.db, Price: config.Price{In: .1, Out: .5}, Secret: "s", Now: f.now, Facts: sources(t).Find, At: sources(t).At,
 		Logf: func(s string, a ...any) { f.mu.Lock(); f.log = append(f.log, fmt.Sprintf(s, a...)); f.mu.Unlock() },
 	})
@@ -327,5 +369,29 @@ func (f *fixture) build(t *testing.T, usd float64) *Chat {
 		t.Fatal(err)
 	}
 
+	c.Use(f.registered(c.Model()))
+
 	return c
+}
+
+// heard is GoFr's log.
+type heard struct{ f *fixture }
+
+func (h heard) Log(a ...any)   { h.f.write(a...) }
+func (h heard) Debug(a ...any) { h.f.write(a...) }
+func (h heard) Error(a ...any) { h.f.write(a...) }
+func (f *fixture) write(a ...any) {
+	b, _ := json.Marshal(a)
+	f.mu.Lock()
+	f.log = append(f.log, "gofr "+string(b))
+	f.mu.Unlock()
+}
+
+// registered is what app.AddLLM does with a model.
+func (f *fixture) registered(m *Model) ai.LLM {
+	m.UseLogger(heard{f})
+	m.UseConfig(nil)
+	m.Connect()
+
+	return ai.NewLLM(m, ai.Deps{Logger: heard{f}})
 }

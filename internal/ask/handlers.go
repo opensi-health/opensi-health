@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"strconv"
 	"strings"
@@ -23,8 +24,8 @@ const (
 	StatePath = "/ask/state"
 	SendPath  = "/ask/send"
 
-	// Cookie is set in a browser that had its free question. It holds nothing
-	// else.
+	// Cookie is set in a browser that had a question without an account. It
+	// holds how many, and nothing else.
 	Cookie = "opensi_asked"
 )
 
@@ -34,6 +35,7 @@ const (
 	whyAway    = "away"
 	whySignIn  = "signin"
 	whyFree    = "free_used"
+	whyShared  = "shared_used"
 	whyNetwork = "network"
 	whyDay     = "day"
 	whyBusy    = "busy"
@@ -42,11 +44,12 @@ const (
 	whyEmpty   = "empty"
 	whyOrigin  = "other_site"
 	whyFailed  = "no_answer"
+	whyTopic   = "topic"
 )
 
 // Whys are the reasons with their words for Admin, in its order.
 var Whys = []struct{ Key, Name string }{
-	{whySignIn, "Asked to sign in"}, {whyDay, "Had " + strconv.Itoa(PerDay) + " that day"}, {whyNetwork, "Too many from one network"}, {whyFree, "Free share used up"},
+	{whySignIn, "Asked to sign in"}, {whyDay, "Had all of the day"}, {whyNetwork, "Too many from one network"}, {whyFree, "Share without an account used up"}, {whyShared, "Share of Free accounts used up"}, {whyTopic, "About something else"},
 	{whyAway, "Chat was away"}, {whyFailed, "No answer came"}, {whyBusy, "Too many at once"}, {whyTwice, "One was still running"}, {whyLong, "Too long"}, {whyEmpty, "Empty"}, {whyOrigin, "From another site"},
 }
 
@@ -54,15 +57,17 @@ var Whys = []struct{ Key, Name string }{
 var says = map[string]string{
 	whyAway:    "The chat is away right now. It will be back later.",
 	whySignIn:  "Sign in to keep asking. It’s free, and this conversation stays here.",
-	whyFree:    "The free questions of today are used up.",
+	whyFree:    "The questions without an account are used up for today.",
+	whyShared:  "The free questions of today are used up. They start again at midnight UTC.",
 	whyNetwork: "Your network had its free questions for today.",
-	whyDay:     "Those were your " + strconv.Itoa(PerDay) + " questions for today. You can ask again after midnight UTC.",
+	whyDay:     "You’ve used today’s %d questions. They start again at midnight UTC.",
 	whyBusy:    "Many people are asking right now. Try again in a moment.",
 	whyTwice:   "One question at a time. Try again in a moment.",
 	whyLong:    "That’s too long. Keep it under " + strconv.Itoa(MaxQuestion) + " characters.",
 	whyEmpty:   "Type a question first.",
 	whyOrigin:  "This question didn’t come from our page.",
 	whyFailed:  "No answer came this time. It didn’t count as a question.",
+	whyTopic:   offTopic,
 }
 
 // Sessions finds who is signed in. *account.Handlers implements it.
@@ -77,6 +82,8 @@ type Handler struct {
 	// Watch: an address alone goes to the box that watches a website.
 	Watch   bool
 	BaseURL string
+	// ProPage is where Pro is bought, "" where it is not on sale.
+	ProPage string
 }
 
 // Register adds them.
@@ -106,7 +113,11 @@ type reply struct {
 	In   bool `json:"in"`
 	// Next is what a further question needs: "ask", "signin" or "day".
 	Next string `json:"next,omitempty"`
-	Left int    `json:"left,omitempty"`
+	// Left of Of is what an account still has on this day. Of is 0 without one.
+	Left int `json:"left"`
+	Of   int `json:"of,omitempty"`
+	// Pro is what a Free account that has none left can do about it.
+	Pro *Link `json:"pro,omitempty"`
 
 	Q     string    `json:"q,omitempty"`
 	A     string    `json:"a,omitempty"`
@@ -144,41 +155,77 @@ func (h *Handler) state(ctx *gofr.Context) (any, error) {
 		return answer(ctx, http.StatusOK, r)
 	}
 
-	s := h.who(ctx)
-	r.In = s != nil
-	r.Next, r.Left = h.next(ctx, s, httpx.From(ctx).Cookie(Cookie) != "")
-
-	if r.Next != "ask" {
-		r.Say = says[r.Next]
-	}
+	h.next(ctx, h.who(ctx), had(httpx.From(ctx)), &r)
 
 	return answer(ctx, http.StatusOK, r)
 }
 
-// next is what a further question needs.
-func (h *Handler) next(ctx context.Context, s *account.Session, asked bool) (string, int) {
-	if s == nil {
-		if asked {
-			return whySignIn, 0
+// whoIs is what somebody counts as.
+func whoIs(s *account.Session) Who {
+	switch {
+	case s == nil:
+		return Guest
+	case account.ParsePlan(string(s.Plan)) == account.Free:
+		return Free
+	}
+
+	return Pro
+}
+
+// had is how many questions this browser had without an account.
+func had(ex *httpx.Exchange) int {
+	v := ex.Cookie(Cookie)
+	if v == "" {
+		return 0
+	}
+
+	if n, err := strconv.Atoi(v); err == nil && n > 0 {
+		return n
+	}
+
+	return 1
+}
+
+// next puts into r what a further question needs, and what is left.
+func (h *Handler) next(ctx context.Context, s *account.Session, asked int, r *reply) {
+	w := whoIs(s)
+	r.In, r.Next = s != nil, "ask"
+
+	if w == Guest {
+		if r.Left = max(0, h.Chat.PerDay(w)-asked); r.Left == 0 {
+			r.Next, r.Say = whySignIn, says[whySignIn]
 		}
 
-		return "ask", 1
+		return
 	}
 
 	n, err := h.Chat.Repo.ChatTurns(ctx, s.UserID, h.Chat.Now())
 	if err != nil {
-		return "ask", 0
+		return // nothing is said of a number we don't know
 	}
 
-	if n >= PerDay {
-		return whyDay, 0
+	r.Of = h.Chat.PerDay(w)
+	if r.Left = max(0, r.Of-n); r.Left == 0 {
+		h.noneLeft(w, whyDay, r)
+	}
+}
+
+// noneLeft says that a day's questions are used up, when they start again, and
+// what has more.
+func (h *Handler) noneLeft(w Who, why string, r *reply) {
+	r.Next, r.Say = whyDay, says[why]
+	if why == whyDay {
+		r.Say = fmt.Sprintf(says[whyDay], h.Chat.PerDay(w))
 	}
 
-	return "ask", PerDay - n
+	if n := h.Chat.PerDay(Pro); w != Pro && h.ProPage != "" && n > h.Chat.PerDay(w) {
+		r.Pro = &Link{Text: fmt.Sprintf("Pro has %d a day", n), Href: h.ProPage}
+	}
 }
 
 var codes = map[string]int{
 	whyAway: http.StatusServiceUnavailable, whyFailed: http.StatusServiceUnavailable, whyBusy: http.StatusServiceUnavailable,
+	whyTopic: http.StatusUnprocessableEntity, whyShared: http.StatusTooManyRequests,
 	whySignIn: http.StatusUnauthorized, whyFree: http.StatusUnauthorized, whyNetwork: http.StatusUnauthorized,
 	whyDay: http.StatusTooManyRequests, whyTwice: http.StatusTooManyRequests, whyOrigin: http.StatusForbidden,
 	whyLong: http.StatusRequestEntityTooLarge, whyEmpty: http.StatusBadRequest,
@@ -187,14 +234,19 @@ var codes = map[string]int{
 func (h *Handler) turnDown(ctx *gofr.Context, s *account.Session, why string) (any, error) {
 	h.Chat.refuse(why)
 
-	next := "ask"
-	if why == whySignIn || why == whyFree || why == whyNetwork {
-		next = whySignIn
-	} else if why == whyDay {
-		next = whyDay
+	r := reply{Open: why != whyAway && h.Chat.Open()}
+	h.next(ctx, s, had(httpx.From(ctx)), &r)
+
+	switch r.Why = why; why {
+	case whySignIn, whyFree, whyNetwork:
+		r.Next, r.Say = whySignIn, says[why]
+	case whyDay, whyShared:
+		h.noneLeft(whoIs(s), why, &r)
+	default:
+		r.Say = says[why]
 	}
 
-	return answer(ctx, codes[why], reply{Open: why != whyAway && h.Chat.Open(), In: s != nil, Next: next, Why: why, Say: says[why]})
+	return answer(ctx, codes[why], r)
 }
 
 // send answers one question.
@@ -215,7 +267,11 @@ func (h *Handler) send(ctx *gofr.Context) (any, error) {
 		}
 
 		if h.Watch {
-			return answer(ctx, http.StatusOK, reply{OK: true, Open: c.Open(), Watch: true})
+			r := reply{OK: true, Open: c.Open(), Watch: true}
+			h.next(ctx, h.who(ctx), had(ex), &r)
+			r.Say = ""
+
+			return answer(ctx, http.StatusOK, r)
 		}
 	}
 
@@ -233,11 +289,15 @@ func (h *Handler) send(ctx *gofr.Context) (any, error) {
 	}
 
 	s := h.who(ctx)
+	if elsewhere(q) {
+		return h.turnDown(ctx, s, whyTopic)
+	}
+
 	who := "net " + httpx.Network(ex.IP)
 
 	if s != nil {
 		who = "user " + strconv.FormatUint(s.UserID, 10)
-	} else if ex.Cookie(Cookie) != "" {
+	} else if had(ex) >= c.PerDay(Guest) {
 		return h.turnDown(ctx, nil, whySignIn)
 	}
 
@@ -263,38 +323,38 @@ func (h *Handler) send(ctx *gofr.Context) (any, error) {
 		_ = json.Unmarshal([]byte(past), &sent)
 	}
 
-	a, why := c.Answer(ctx, q, c.ours(sent), s == nil)
+	a, why := c.Answer(ctx, q, c.ours(sent), whoIs(s))
 	if why != "" {
-		giveBack()
+		// What was about something else cost us a call: a few are forgiven.
+		if why != whyTopic || c.forgiven.Allow(who) {
+			giveBack()
+		}
 
 		return h.turnDown(ctx, s, why)
 	}
 
 	if s == nil {
 		ex.SetCookie(&http.Cookie{
-			Name: Cookie, Value: "1", Path: path, HttpOnly: true, Secure: strings.HasPrefix(h.BaseURL, "https://"),
+			Name: Cookie, Value: strconv.Itoa(had(ex) + 1), Path: path, HttpOnly: true, Secure: strings.HasPrefix(h.BaseURL, "https://"),
 			SameSite: http.SameSiteLaxMode, MaxAge: CookieDays * 24 * 60 * 60,
 		})
 	}
 
-	r := reply{OK: true, Open: c.Open(), In: s != nil, Q: q, A: a.Text, Links: a.Links, Now: a.Now, Mark: c.mark(q, a.Text, c.Now().Unix())}
-	r.Next, r.Left = h.next(ctx, s, true)
-
-	if r.Next != "ask" {
-		r.Say = says[r.Next]
-	}
+	r := reply{OK: true, Open: c.Open(), Q: q, A: a.Text, Links: a.Links, Now: a.Now, Mark: c.mark(q, a.Text, c.Now().Unix())}
+	h.next(ctx, s, had(ex)+1, &r)
 
 	return answer(ctx, http.StatusOK, r)
 }
 
 // status answers an address of a listed service with our reading of it.
 func (h *Handler) status(ctx *gofr.Context, typed string, f Facts) (any, error) {
-	c, s := h.Chat, h.who(ctx)
+	c := h.Chat
 	q := wash(typed)
 	a := check(Reply{}, f)
 
-	r := reply{OK: true, Open: c.Open(), In: s != nil, Q: q, A: a.Text, Links: a.Links, Now: a.Now, Mark: c.mark(q, a.Text, c.Now().Unix())}
-	r.Next, r.Left = h.next(ctx, s, httpx.From(ctx).Cookie(Cookie) != "")
+	r := reply{OK: true, Open: c.Open(), Q: q, A: a.Text, Links: a.Links, Now: a.Now, Mark: c.mark(q, a.Text, c.Now().Unix())}
+	h.next(ctx, h.who(ctx), had(httpx.From(ctx)), &r)
+	r.Say = ""
 
 	return answer(ctx, http.StatusOK, r)
 }
@@ -302,12 +362,16 @@ func (h *Handler) status(ctx *gofr.Context, typed string, f Facts) (any, error) 
 // take uses up one of the questions somebody has. giveBack undoes it, for a
 // question that got no answer.
 func (h *Handler) take(ctx context.Context, s *account.Session, ip string) (giveBack func(), why string, err error) {
-	c := h.Chat
+	c, w := h.Chat, whoIs(s)
+
+	if why = c.roomFor(w, c.Now()); why != "" {
+		return nil, why, nil
+	}
 
 	if s != nil {
 		day := c.Now()
 
-		_, ok, err := c.Repo.TakeChatTurn(ctx, s.UserID, day, PerDay)
+		_, ok, err := c.Repo.TakeChatTurn(ctx, s.UserID, day, c.PerDay(w))
 		if err != nil {
 			return nil, "", err
 		}
@@ -321,10 +385,6 @@ func (h *Handler) take(ctx context.Context, s *account.Session, ip string) (give
 				c.Logf("the chat: a question could not be given back: %v", err)
 			}
 		}, "", nil
-	}
-
-	if !c.freeRoom(c.Now()) {
-		return nil, whyFree, nil
 	}
 
 	network, site := httpx.Network(ip), httpx.Site(ip)
@@ -344,7 +404,7 @@ func (h *Handler) take(ctx context.Context, s *account.Session, ip string) (give
 
 // Answer finds the facts, asks the model and checks what it says. why is ""
 // when there is an answer.
-func (c *Chat) Answer(ctx context.Context, q string, past []Past, free bool) (Answer, string) {
+func (c *Chat) Answer(ctx context.Context, q string, past []Past, w Who) (Answer, string) {
 	before := make([]string, 0, len(past))
 	for _, p := range past {
 		before = append(before, p.Q)
@@ -352,15 +412,13 @@ func (c *Chat) Answer(ctx context.Context, q string, past []Past, free bool) (An
 
 	f := c.Facts(q, before)
 
-	r, ref, err := c.pay(ctx, store.ChatHold{Free: free}, rules, prompt(f, past, q, c.Now()), maxTokens)
-
-	var full errNoRoom
+	r, ref, err := c.pay(ctx, store.ChatHold{Free: w == Guest, Pro: w == Pro}, rules+topicRule, prompt(f, past, q, c.Now()), maxTokens)
 
 	switch {
-	case errors.As(err, &full):
-		// The free part can be used up while the day's is not.
-		if c.Open() && full.free {
-			return Answer{}, whyFree
+	case errors.Is(err, errNoRoom):
+		// A part of the day's budget can be used up while the rest is not.
+		if why := c.roomFor(w, c.Now()); why != "" && c.Open() {
+			return Answer{}, why
 		}
 
 		return Answer{}, whyAway
@@ -372,6 +430,8 @@ func (c *Chat) Answer(ctx context.Context, q string, past []Past, free bool) (An
 		return Answer{}, whyFailed
 	case ref != nil:
 		return Answer{}, whyAway
+	case isOffTopic(r.Text):
+		return Answer{}, whyTopic
 	}
 
 	return check(r, f), ""
@@ -397,5 +457,5 @@ func (c *Chat) View() View {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 
-	return View{On: true, Open: c.proven && c.roomLeft(now), Away: c.last, At: c.lastAt, Look: c.look, Spent: !c.roomLeft(now), Model: c.gate.model, DailyUSD: float64(c.budget) / nano}
+	return View{On: true, Open: c.proven && c.roomLeft(now), Away: c.last, At: c.lastAt, Look: c.look, Spent: !c.roomLeft(now), Model: c.model.ModelName(), DailyUSD: float64(c.budget.Day) / nano}
 }

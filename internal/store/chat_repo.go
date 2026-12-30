@@ -19,36 +19,52 @@ type ChatHold struct {
 	Day    time.Time
 	Amount int64
 	Free   bool // asked without an account
+	Pro    bool // asked on a paid plan or its trial
 	// Look is a call of our own that asks whether the gateway answers.
 	Look bool
 }
 
 // ChatDay is one day of the chat.
 type ChatDay struct {
-	Day                               string
-	Spent, FreeSpent                  int64
+	Day string
+	// SharedSpent is the part of Spent that visitors without an account and Free
+	// accounts asked for, FreeSpent that of the first alone.
+	Spent, FreeSpent, SharedSpent     int64
 	Asked, FreeAsked, Answered, Looks int
 }
 
-// HoldChat reserves h.Amount if the day's spend stays within budget and, for a
-// free question, the free part within freeBudget.
-func (s *Store) HoldChat(ctx context.Context, h ChatHold, budget, freeBudget int64) (bool, error) {
+// ChatBudget is what a day may cost, in billionths of a dollar: all of it, what
+// visitors without an account can use of it, and those and Free accounts
+// together.
+type ChatBudget struct{ Day, Free, Shared int64 }
+
+// shared is what of n counts against the part that Pro has no use of. A look of
+// our own is nobody's.
+func (h ChatHold) shared(n int64) int64 {
+	if h.Pro || h.Look {
+		return 0
+	}
+
+	return n
+}
+
+// HoldChat reserves h.Amount if the day's spend and each part of it that h counts
+// against stay within b.
+func (s *Store) HoldChat(ctx context.Context, h ChatHold, b ChatBudget) (bool, error) {
 	day := h.Day.UTC().Format(dayLayout)
 
 	if _, err := s.DB.ExecContext(ctx, `INSERT IGNORE INTO chat_days (day) VALUES (?)`, day); err != nil {
 		return false, err
 	}
 
-	free := int64(0)
+	free, shared := int64(0), h.shared(h.Amount)
 	if h.Free {
 		free = h.Amount
-	} else {
-		freeBudget = budget // no limit of its own
 	}
 
-	res, err := s.DB.ExecContext(ctx, `UPDATE chat_days SET spent = spent + ?, free_spent = free_spent + ?
-		WHERE day = ? AND spent + ? <= ? AND (? = 0 OR free_spent + ? <= ?)`,
-		h.Amount, free, day, h.Amount, budget, free, free, freeBudget)
+	res, err := s.DB.ExecContext(ctx, `UPDATE chat_days SET spent = spent + ?, free_spent = free_spent + ?, shared_spent = shared_spent + ?
+		WHERE day = ? AND spent + ? <= ? AND (? = 0 OR free_spent + ? <= ?) AND (? = 0 OR shared_spent + ? <= ?)`,
+		h.Amount, free, shared, day, h.Amount, b.Day, free, free, b.Free, shared, shared, b.Shared)
 	if err != nil {
 		return false, err
 	}
@@ -76,18 +92,18 @@ func (s *Store) SettleChat(ctx context.Context, h ChatHold, cost int64, answered
 		asked, got, looks = 0, 0, 1
 	}
 
-	_, err := s.DB.ExecContext(ctx, `UPDATE chat_days SET spent = GREATEST(0, spent - ?), free_spent = GREATEST(0, free_spent - ?),
+	_, err := s.DB.ExecContext(ctx, `UPDATE chat_days SET spent = GREATEST(0, spent - ?), free_spent = GREATEST(0, free_spent - ?), shared_spent = GREATEST(0, shared_spent - ?),
 		asked = asked + ?, free_asked = free_asked + ?, answered = answered + ?, looks = looks + ? WHERE day = ?`,
-		over, freeOver, asked, freeAsked, got, looks, h.Day.UTC().Format(dayLayout))
+		over, freeOver, h.shared(over), asked, freeAsked, got, looks, h.Day.UTC().Format(dayLayout))
 
 	return err
 }
 
 // ChatSpent is what a day has cost so far, with what is held.
-func (s *Store) ChatSpent(ctx context.Context, day time.Time) (spent, free int64, err error) {
-	err = s.DB.QueryRowContext(ctx, `SELECT COALESCE(SUM(spent), 0), COALESCE(SUM(free_spent), 0) FROM chat_days WHERE day = ?`, day.UTC().Format(dayLayout)).Scan(&spent, &free)
+func (s *Store) ChatSpent(ctx context.Context, day time.Time) (b ChatBudget, err error) {
+	err = s.DB.QueryRowContext(ctx, `SELECT COALESCE(SUM(spent), 0), COALESCE(SUM(free_spent), 0), COALESCE(SUM(shared_spent), 0) FROM chat_days WHERE day = ?`, day.UTC().Format(dayLayout)).Scan(&b.Day, &b.Free, &b.Shared)
 
-	return spent, free, err
+	return b, err
 }
 
 // TakeChatTurn counts one question of an account, if it has asked fewer than
@@ -148,7 +164,7 @@ func (s *Store) AddChatRefusals(ctx context.Context, day time.Time, byWhy map[st
 func (s *Store) ChatDays(ctx context.Context, from time.Time) (days []ChatDay, refused map[string]map[string]int, err error) {
 	since := from.UTC().Format(dayLayout)
 
-	rows, err := s.DB.QueryContext(ctx, `SELECT DATE_FORMAT(day, '%Y-%m-%d'), spent, free_spent, asked, free_asked, answered, looks
+	rows, err := s.DB.QueryContext(ctx, `SELECT DATE_FORMAT(day, '%Y-%m-%d'), spent, free_spent, shared_spent, asked, free_asked, answered, looks
 		FROM chat_days WHERE day >= ? ORDER BY day DESC`, since)
 	if err != nil {
 		return nil, nil, err
@@ -157,7 +173,7 @@ func (s *Store) ChatDays(ctx context.Context, from time.Time) (days []ChatDay, r
 
 	for rows.Next() {
 		var d ChatDay
-		if err = rows.Scan(&d.Day, &d.Spent, &d.FreeSpent, &d.Asked, &d.FreeAsked, &d.Answered, &d.Looks); err != nil {
+		if err = rows.Scan(&d.Day, &d.Spent, &d.FreeSpent, &d.SharedSpent, &d.Asked, &d.FreeAsked, &d.Answered, &d.Looks); err != nil {
 			return nil, nil, err
 		}
 

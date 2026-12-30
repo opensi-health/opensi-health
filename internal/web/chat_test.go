@@ -107,3 +107,51 @@ func TestAC4TheBoxComesAndGoesWithTheChat(t *testing.T) {
 		t.Error("an open page got a box that no script of it knows")
 	}
 }
+
+// AC2: the prices name the questions of a day only while there is a chat.
+func TestAC2ThePricesNameTheQuestionsWhileThereIsAChat(t *testing.T) {
+	w, _ := site(t)
+	w.Plans = append(w.Plans, Plan{Name: "Pro", Price: "$9", CTA: "Start", Href: "/signin", Features: []string{"Alerts for every service"}})
+	pricing := func() string { w.cache = map[string]cached{}; return do(t, w.static_("pricing"), in{}).body }
+
+	before := pricing()
+	if strings.Contains(before, "Ask our AI") {
+		t.Fatal("the prices speak of a chat that is switched off")
+	}
+
+	offered := false
+	w.ChatRules = &ChatRules{Free: 10, Pro: 100, Offered: func() bool { return offered }}
+
+	if pricing() != before {
+		t.Error("the prices changed for a chat that never answered")
+	}
+
+	offered = true
+	on := pricing()
+
+	for _, want := range []string{"Ask our AI 10 questions a day", "Ask our AI 100 questions a day"} {
+		if !strings.Contains(on, want) {
+			t.Errorf("no %q", want)
+		}
+	}
+
+	// The plans themselves are as before.
+	if offered = false; pricing() != before {
+		t.Error("the lines stayed")
+	}
+}
+
+// A home that was open as the chat was switched on has neither the script nor
+// the styles of the box, and asks for itself without a word of it.
+func TestAHomeFromBeforeTheChatGetsNoBox(t *testing.T) {
+	w, _ := site(t)
+	w.Chat = func() bool { return true }
+
+	if body := do(t, w.home, in{header: map[string]string{"HX-Request": "true"}}).body; strings.Contains(body, `id="ask"`) {
+		t.Error("it got a box that nothing works")
+	}
+
+	if body := do(t, w.home, in{query: map[string]string{"ask": "1"}, header: map[string]string{"HX-Request": "true"}}).body; !strings.Contains(body, `id="ask"`) {
+		t.Error("one with the box lost it")
+	}
+}

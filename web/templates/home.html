@@ -9,7 +9,7 @@
 <h1 class="hero-title">{{tie $d.Headline}}</h1>
 <p class="what">{{$d.What}}{{with $d.Tell}}<span> {{.}}</span>{{end}}</p>
 </div>
-<div class="home-ask">{{if .Chat}}{{template "ask-box" dict "Next" "/#ask" "Home" true "OwnApp" .OwnApp}}{{if .OwnApp}}{{template "watch-box" .}}{{end}}{{end}}</div>
+<div class="home-ask">{{if .Chat}}{{template "ask-box" dict "Next" "/#ask" "Home" true "OwnApp" .OwnApp "In" .Viewer.SignedIn}}{{if .OwnApp}}{{template "watch-box" .}}{{end}}{{end}}</div>
 {{template "now-line" $d.Now}}
 {{template "now-fine" $d.Fine}}
 {{template "look-sample" .S.Sample}}

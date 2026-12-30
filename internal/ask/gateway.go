@@ -1,12 +1,10 @@
 package ask
 
 import (
-	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
 	"net"
 	"net/http"
 	"net/url"
@@ -14,17 +12,25 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"gofr.dev/pkg/gofr/ai"
+	"gofr.dev/pkg/gofr/ai/llm"
+	"gofr.dev/pkg/gofr/datasource"
 )
 
-// The gateway: ZopDev's AI gateway, which takes a request in the format of
-// Anthropic's Messages API at /v1/messages and an inference key as a bearer
-// token. One request, no tools, no retry: each try costs money, and the budget
-// holds one.
+// The gateway: ZopDev's AI gateway, called through GoFr's own AI client
+// (gofr.dev/pkg/gofr/ai/llm) at the path in OpenAI's format. cmd/opensi
+// registers it with app.AddLLM, and a call is ctx.LLM().Chat, so GoFr counts,
+// times and traces it. One question is one answer: GoFr tries again only where
+// nothing was taken (a 429, or no connection), and neither is paid for.
 
 const (
 	// DefaultURL and DefaultModel are used where the settings name none.
 	DefaultURL   = "https://api.zop.dev/ai-gateway"
 	DefaultModel = "claude-haiku-5-5"
+
+	// LLMName is the name the model is registered under.
+	LLMName = "chat"
 
 	// maxTokens is the most an answer can have, the model's own thinking
 	// included. An answer takes about 150.
@@ -33,19 +39,15 @@ const (
 	lookTokens = 256
 	// callTime is how long one call may take.
 	callTime = 25 * time.Second
-	maxReply = 256 << 10
 )
 
 // Turn is one message of a conversation.
-type Turn struct {
-	Role    string `json:"role"`
-	Content string `json:"content"`
-}
+type Turn struct{ Role, Content string }
 
 // Reply is what the model said and what it used.
 type Reply struct {
 	Text      string
-	Stop      string // stop_reason
+	Stop      string // "max_tokens" for an answer that was cut off
 	Model     string // the model that answered, as the gateway names it
 	In, Out   int
 	HasTokens bool
@@ -62,20 +64,25 @@ type refusal struct {
 	// Ours is a request the gateway says it can't take: one question may be
 	// the cause, so the next look comes soon.
 	Ours bool
+	// Once is one call that got lost. The next may well arrive, so it takes
+	// two in a row for the chat to go away.
+	Once bool
 	// Charged says that the call may have been paid for all the same.
 	Charged bool
-	After   time.Duration // Retry-After, 0 for none
 }
 
 func (r *refusal) Error() string { return r.Say }
 
-type gateway struct {
-	url, key, model string
-	client          *http.Client
+// Model is GoFr's client of the gateway, with what it leaves open: where the key
+// comes from, what a refusal means here, and what the health page says.
+type Model struct {
+	*llm.Client
+	key  string
+	open func() bool
 }
 
-// newGateway checks the address: https, or this machine for a test.
-func newGateway(raw, key, model string, client *http.Client) (*gateway, error) {
+// newModel checks the address: https, or this machine for a test.
+func newModel(raw, key, model string) (*Model, error) {
 	if raw = strings.TrimRight(strings.TrimSpace(raw), "/"); raw == "" {
 		raw = DefaultURL
 	}
@@ -94,149 +101,130 @@ func newGateway(raw, key, model string, client *http.Client) (*gateway, error) {
 		return nil, errors.New("AI_GATEWAY_URL has to start with https://")
 	}
 
-	if client == nil {
-		client = &http.Client{}
-	}
-
-	// The key goes to this address and nowhere a redirect leads.
-	c := *client
-	c.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
-
-	return &gateway{url: raw + "/v1/messages", key: strings.TrimSpace(key), model: model, client: &c}, nil
+	// One more than the questions at once: a look at the gateway needs a place too.
+	return &Model{Client: &llm.Client{Provider: "zopdev", Model: model, BaseURL: raw, MaxConcurrentRequests: atOnce + 1}, key: strings.TrimSpace(key)}, nil
 }
 
-type wireRequest struct {
-	Model     string `json:"model"`
-	MaxTokens int    `json:"max_tokens"`
-	System    string `json:"system,omitempty"`
-	Messages  []Turn `json:"messages"`
-	Output    struct {
-		Effort string `json:"effort"`
-	} `json:"output_config"`
+// onlyKey is a configuration with nothing in it but the key.
+type onlyKey string
+
+func (k onlyKey) Get(name string) string { return k.GetOrDefault(name, "") }
+
+func (k onlyKey) GetOrDefault(name, otherwise string) string {
+	if name == "LLM_API_KEY" {
+		return string(k)
+	}
+
+	return otherwise
 }
 
-type wireReply struct {
-	Type    string `json:"type"`
-	Model   string `json:"model"`
-	Content []struct {
-		Type string `json:"type"`
-		Text string `json:"text"`
-	} `json:"content"`
-	Stop  string `json:"stop_reason"`
-	Usage *struct {
-		In         int `json:"input_tokens"`
-		Out        int `json:"output_tokens"`
-		CacheMade  int `json:"cache_creation_input_tokens"`
-		CacheTaken int `json:"cache_read_input_tokens"`
-	} `json:"usage"`
+// UseConfig gives GoFr's client the key of AI_GATEWAY_KEY. By itself it reads
+// LLM_API_KEY or a provider's own, which may be meant for something else.
+func (m *Model) UseConfig(any) { m.Client.UseConfig(onlyKey(m.key)) }
+
+// HealthCheck asks nobody. GoFr's own calls the gateway each time somebody opens
+// the health page, and a gateway that is away would make the whole site look
+// unwell, though only the chat is missing then. Tick asks it.
+func (m *Model) HealthCheck(context.Context) datasource.Health {
+	says := "away"
+	if m.open != nil && m.open() {
+		says = "answers"
+	}
+
+	return datasource.Health{Status: datasource.StatusUp, Details: map[string]any{"model": m.ModelName(), "chat": says}}
 }
 
-func (g *gateway) call(ctx context.Context, system string, turns []Turn, most int) (Reply, *refusal) {
-	ctx, cancel := context.WithTimeout(ctx, callTime)
-	defer cancel()
-
-	in := wireRequest{Model: g.model, MaxTokens: most, System: system, Messages: turns}
-	in.Output.Effort = "low"
-
-	body, err := json.Marshal(in)
+// Chat makes the call. An error leaves here as a refusal: GoFr's own text holds
+// what the gateway wrote, which may repeat the question, and GoFr writes an
+// error into the trace.
+func (m *Model) Chat(ctx context.Context, messages []ai.Message, opts ...ai.Option) (*ai.Response, error) {
+	r, err := m.Client.Chat(ctx, messages, opts...)
 	if err != nil {
-		return Reply{}, &refusal{Say: "the request could not be written", Ours: true}
+		return r, refusalOf(err)
 	}
-
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, g.url, bytes.NewReader(body))
-	if err != nil {
-		return Reply{}, &refusal{Say: "the request could not be made", Hard: true}
-	}
-
-	req.Header.Set("Content-Type", "application/json")
-	req.Header.Set("Accept", "application/json")
-	req.Header.Set("Authorization", "Bearer "+g.key)
-	req.Header.Set("anthropic-version", "2023-06-01")
-
-	res, err := g.client.Do(req)
-	if err != nil {
-		var op *net.OpError
-		// Not connected: nothing was sent and nothing is paid.
-		if errors.As(err, &op) && op.Op == "dial" {
-			return Reply{}, &refusal{Say: "it could not be reached"}
-		}
-
-		if errors.Is(err, context.DeadlineExceeded) || errors.Is(err, context.Canceled) {
-			return Reply{}, &refusal{Say: "it did not answer in time", Charged: true}
-		}
-
-		return Reply{}, &refusal{Say: "the connection failed", Charged: true}
-	}
-	defer res.Body.Close()
-
-	data, err := io.ReadAll(io.LimitReader(res.Body, maxReply))
-	if res.StatusCode != http.StatusOK {
-		return Reply{}, refused(res, data)
-	}
-
-	if err != nil {
-		return Reply{}, &refusal{Say: "its answer broke off", Charged: true}
-	}
-
-	return readReply(data)
-}
-
-func readReply(data []byte) (Reply, *refusal) {
-	var w wireReply
-	if err := json.Unmarshal(data, &w); err != nil {
-		return Reply{}, &refusal{Say: "200 with something that is no answer", Hard: true, Charged: true}
-	}
-
-	// Some gateways say no with a 200.
-	if w.Type == "error" || w.Content == nil && w.Usage == nil {
-		return Reply{}, &refusal{Say: strings.TrimSpace("200 with " + orNoAnswer(errorName(data))), Hard: true}
-	}
-
-	r := Reply{Stop: w.Stop, Model: w.Model}
-
-	if u := w.Usage; u != nil && u.In >= 0 && u.Out >= 0 && u.In+u.Out > 0 {
-		r.HasTokens = true
-		// What was written to a cache costs a quarter more than what was only read.
-		r.In, r.Out = u.In+max(0, u.CacheTaken)+max(0, u.CacheMade)*5/4+btoi(u.CacheMade > 0), u.Out
-	}
-
-	var b strings.Builder
-
-	// By type, not by place: an answer can begin with the model's thinking.
-	for _, c := range w.Content {
-		if c.Type == "text" {
-			b.WriteString(c.Text)
-		}
-	}
-
-	r.Text = strings.TrimSpace(b.String())
 
 	return r, nil
 }
 
-func btoi(b bool) int {
-	if b {
-		return 1
+// call asks model once, through GoFr's l.
+func call(ctx context.Context, l ai.LLM, system string, turns []Turn, most int) (Reply, *refusal) {
+	ctx, cancel := context.WithTimeout(ctx, callTime)
+	defer cancel()
+
+	messages := make([]ai.Message, 0, len(turns)+1)
+	if system != "" {
+		messages = append(messages, ai.Message{Role: ai.RoleSystem, Content: system})
 	}
 
-	return 0
+	for _, t := range turns {
+		messages = append(messages, ai.Message{Role: t.Role, Content: t.Content})
+	}
+
+	res, err := l.Chat(ctx, messages, ai.WithMaxTokens(most))
+
+	var ref *refusal
+
+	switch {
+	case errors.As(err, &ref):
+		return Reply{}, ref
+	case err != nil:
+		return Reply{}, &refusal{Say: "it is not set up", Hard: true}
+	case res == nil || res.Content == "" && res.Usage == (ai.Usage{}):
+		return Reply{}, &refusal{Say: "200 with no answer in it", Hard: true}
+	}
+
+	u := res.Usage
+	r := Reply{Text: strings.TrimSpace(res.Content), Model: res.Model, In: u.PromptTokens, Out: max(u.CompletionTokens, u.TotalTokens-u.PromptTokens)}
+	r.HasTokens = r.In >= 0 && r.Out >= 0 && r.In+r.Out > 0
+
+	// GoFr does not pass on why an answer ended. One as long as it may be was
+	// cut off.
+	if r.Out >= most {
+		r.Stop = "max_tokens"
+	}
+
+	return r, nil
 }
 
-func orNoAnswer(name string) string {
-	if name == "" {
-		return "no answer in it"
+// gofrStatus finds the status in the text of GoFr's error, the one place it is
+// in. TestAC4EveryRefusalHidesTheChat fails should a later GoFr word it anew.
+var gofrStatus = regexp.MustCompile(`(?s)unexpected status code: status (\d{3}): ?(.*)`)
+
+func refusalOf(err error) *refusal {
+	var (
+		op   *net.OpError
+		wait net.Error
+	)
+
+	if m := gofrStatus.FindStringSubmatch(err.Error()); m != nil {
+		code, _ := strconv.Atoi(m[1])
+
+		return refused(code, []byte(m[2]))
 	}
 
-	return name
+	switch says := err.Error(); {
+	case errors.As(err, &op) && op.Op == "dial": // nothing was sent, and nothing is paid
+		return &refusal{Say: "it could not be reached"}
+	case errors.Is(err, context.DeadlineExceeded), errors.Is(err, context.Canceled), errors.As(err, &wait) && wait.Timeout():
+		return &refusal{Say: "it did not answer in time", Charged: true, Once: true}
+	case strings.Contains(says, "failed to decode response"):
+		return &refusal{Say: "200 with something that is no answer", Hard: true, Charged: true}
+	case strings.Contains(says, "provider returned an error"): // some gateways say no with a 200
+		return &refusal{Say: "200 with an error in it", Hard: true}
+	case strings.Contains(says, "client not connected"):
+		return &refusal{Say: "it is not set up", Hard: true}
+	}
+
+	return &refusal{Say: "the connection failed", Charged: true, Once: true}
 }
 
 // refused says what a status means here. The gateway's documentation gives no
 // status for a budget that is used up or a credit that is gone, so every one
 // is safe: the chat goes away, and a later look says whether it is back.
-func refused(res *http.Response, data []byte) *refusal {
-	r := &refusal{Say: strings.TrimSpace(strconv.Itoa(res.StatusCode) + " " + errorName(data))}
+func refused(code int, data []byte) *refusal {
+	r := &refusal{Say: strings.TrimSpace(strconv.Itoa(code) + " " + errorName(data))}
 
-	switch code := res.StatusCode; {
+	switch {
 	case code == http.StatusBadRequest || code == http.StatusRequestEntityTooLarge || code == http.StatusUnprocessableEntity:
 		r.Ours = true
 	case code == http.StatusRequestTimeout || code == http.StatusConflict || code == http.StatusTooEarly || code == http.StatusTooManyRequests:
@@ -245,10 +233,6 @@ func refused(res *http.Response, data []byte) *refusal {
 		r.Charged = true
 	default:
 		r.Hard = true
-	}
-
-	if s, err := strconv.Atoi(strings.TrimSpace(res.Header.Get("Retry-After"))); err == nil && s > 0 {
-		r.After = min(time.Duration(s)*time.Second, 6*time.Hour)
 	}
 
 	return r

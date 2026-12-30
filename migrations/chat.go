@@ -9,7 +9,8 @@ const chatKey = 20270102090001
 // chat_days: what the chat cost on a UTC day, in billionths of a dollar, and
 // how many questions there were. spent holds the most every call under way can
 // cost, and is put right once the call's own usage is known. free_spent is the
-// part of it that visitors without an account asked for.
+// part of it that visitors without an account asked for, shared_spent that of
+// those and of Free accounts together.
 //
 // chat_refusals: how many questions were turned down, by reason.
 //
@@ -22,6 +23,7 @@ var chatTables = []string{
 		day        DATE   NOT NULL,
 		spent      BIGINT NOT NULL DEFAULT 0,
 		free_spent BIGINT NOT NULL DEFAULT 0,
+		shared_spent BIGINT NOT NULL DEFAULT 0,
 		asked      INT    NOT NULL DEFAULT 0,
 		free_asked INT    NOT NULL DEFAULT 0,
 		answered   INT    NOT NULL DEFAULT 0,

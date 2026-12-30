@@ -474,10 +474,15 @@ func (w *Web) home(ctx *gofr.Context) (any, error) {
 	// A page that is open keeps the box it has, whatever became of the chat
 	// since: its refresh says which one that is, and nobody loses what they were
 	// typing or reading.
+	// One that was opened before there was a chat at all says nothing of it, and
+	// has neither the script nor the styles of the box.
 	if ex := httpx.From(ctx); w.Chat != nil && ex.Header.Get("HX-Request") != "" {
-		if has := ex.Query.Get("ask"); has == "1" || has == "0" {
-			key, chat = "home, open with ask="+has, has == "1"
+		has := "0"
+		if ex.Query.Get("ask") == "1" {
+			has = "1"
 		}
+
+		key, chat = "home, open with ask="+has, has == "1"
 	}
 
 	return w.public(ctx, key, func() (string, *Page, error) {
