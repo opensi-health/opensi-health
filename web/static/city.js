@@ -764,7 +764,7 @@ window.openSICity = function (box, stage) {
      far ones first, in the colours the shaders have. */
   var AMB = { 1: '237,168,51', 2: '219,51,46', 3: '219,51,46' };
   function paint() {
-    var g = flat, k = cv.width / W, ink = INK[day];
+    var g = flat, k = cv.width / W;
     g.setTransform(k, 0, 0, k, 0, 0); g.clearRect(0, 0, W, H);
     function side(p, fill, line) {
       g.beginPath(); p.forEach(function (q, i) { g[i ? 'lineTo' : 'moveTo'](q[0], q[1]); }); g.closePath();
@@ -794,12 +794,12 @@ window.openSICity = function (box, stage) {
         var ww = Math.max(0.8, Math.abs(p[1][0] - p[0][0]) / nx * 0.55), hh = Math.max(0.9, Math.abs(p[3][1] - p[0][1]) / ny * 0.5);
         g.fillStyle = 'rgba(214,238,223,.55)'; warm.forEach(function (q) { g.fillRect(q[0] - ww / 2, q[1] - hh / 2, ww, hh); });
       });
-      if (s === over) { g.lineWidth = 1.5; [east, south, top].forEach(function (p) { side(p, '', ink.on); }); }
+      if (s === over) { g.lineWidth = 1.5; [east, south, top].forEach(function (p) { side(p, '', '#f1f8f5'); }); }
     }
     /* The sponsor's, with soft light round it. */
     function hoard(s) {
       var q = spread(s), w = q[2];
-      g.fillStyle = ink.post; g.fillRect(q[0] + w * 0.22, q[1] + w, 2, w * 0.24); g.fillRect(q[0] + w * 0.75, q[1] + w, 2, w * 0.24);
+      g.fillStyle = day ? 'rgba(67,107,84,.6)' : 'rgba(158,191,168,.5)'; g.fillRect(q[0] + w * 0.22, q[1] + w, 2, w * 0.24); g.fillRect(q[0] + w * 0.75, q[1] + w, 2, w * 0.24);
       g.save(); g.shadowColor = day ? 'rgba(20,23,26,.25)' : 'rgba(215,220,228,.55)'; g.shadowBlur = w * 0.35; g.fillStyle = '#fff'; g.beginPath(); g.roundRect(q[0], q[1], w, w, w * 0.22); g.fill(); g.restore();
       g.save(); g.beginPath(); g.roundRect(q[0], q[1], w, w, w * 0.22); g.clip(); logo(s, q); g.restore();
     }
@@ -822,6 +822,8 @@ window.openSICity = function (box, stage) {
       var p = at(s.x, top(s), s.z), q = at(s.x, top(s) + 6, s.z), w = Math.max(5, (p[1] - q[1]) * 0.09), l;
       if (s.lit || s.mine) { l = g.createLinearGradient(0, p[1], 0, q[1]); l.addColorStop(0, 'rgba(' + c + ',.35)'); l.addColorStop(1, 'rgba(' + c + ',0)'); g.fillStyle = l; g.fillRect(p[0] - w / 2, q[1], w, p[1] - q[1]); }
     });
+    /* The signs last: nothing stands before one. */
+    city.signs.concat(city.paid).forEach(function (s) { if (s.here) (s.sponsor ? hoard : board)(s); });
     box.setAttribute('data-on', '');
     label();
     if (over) point();
