@@ -119,7 +119,7 @@ func (h *Handlers) ownOverview(ctx context.Context, s *Session, sec appPage, dat
 		return
 	}
 
-	list, err := h.d.My.List(ctx, s.TeamID, string(s.Plan))
+	list, err := h.ownList(ctx, s, data)
 	note(err)
 
 	data["Own"] = ownNowOf(list)

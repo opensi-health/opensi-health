@@ -12,6 +12,7 @@
 {{end}}</div>
 {{if or .Slack .Discord}}<p class="fine">{{if .Slack}}At work, Slack may ask an admin to approve the app first. If you would rather not wait, use email. {{end}}{{if .Discord}}In Discord you need the “Manage Webhooks” permission.{{end}}</p>{{end}}
 </fieldset>
+{{with .Example}}{{template "guide-example" .}}{{end}}
 </form>
 
 {{else if eq .Step "paste"}}

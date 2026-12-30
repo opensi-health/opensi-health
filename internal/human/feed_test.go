@@ -62,7 +62,7 @@ func TestScanBatchesPacesAndDiscardsPartialResults(t *testing.T) {
 
 func TestProviderBackpressure(t *testing.T) {
 	now := time.Now().UTC().Truncate(time.Second)
-	if retryDelay(now, 429, "20") != time.Hour || retryDelay(now, 503, "7200") != 2*time.Hour || retryDelay(now, 403, "") != 24*time.Hour || retryDelay(now, 429, now.Add(3*time.Hour).Format(http.TimeFormat)) != 3*time.Hour {
+	if retryDelay(now, 429, "20") != time.Hour || retryDelay(now, 503, "7200") != 2*time.Hour || retryDelay(now, 403, "") != 24*time.Hour || retryDelay(now, 405, "60") != 24*time.Hour || retryDelay(now, 429, now.Add(3*time.Hour).Format(http.TimeFormat)) != 3*time.Hour {
 		t.Fatal("cooldown too short")
 	}
 	if backoff(3, 0) < 16*time.Minute || backoff(0, 24*time.Hour) < 24*time.Hour {

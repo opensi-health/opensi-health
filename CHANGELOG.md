@@ -5,6 +5,37 @@ first. A new section here, merged to `main`, is a release: CI tags it
 `vX.Y.Z` and pushes the image to `ghcr.io/opensi-health/opensi-health` as
 `:vX.Y.Z` and `:latest`.
 
+## v0.1.52 (2026-12-31)
+
+### Added
+
+- "Get started": a small card in the corner of the signed-in pages, on a phone
+  one line above the menu. It has the next step only: a first alert, a real
+  test of it, your own app, your AI app or code. It leads to the page where
+  that is done, moves on by itself, can be made small or closed, and is gone
+  once everything is set up. Until then `/start` opens it again.
+- A new account's overview shows popular services as they are right now, each
+  with where that comes from and with "Alert me", and what an alert looks like,
+  from a service's own last problem.
+- The page that sets up alerts without an account shows the same example.
+- The API keys page says what works today without a key.
+
+### Changed
+
+- The privacy page names one more cookie, `opensi_guide`. It is set only when
+  you close "Get started" or make it small, and says nothing about you.
+- On a phone the copy button stands under a command, not over the end of it.
+- The city on the home page keeps to the page: every logo and label stands
+  inside its right margin, and the buildings past it fade out softly.
+- `/human` says when the hospital's website doesn't let us read its times, and
+  then waits a day before it asks again.
+
+### Fixed
+
+- Since v0.1.48, alerts about a change are kept through a restart.
+- Since v0.1.48, an incident's page no longer gives an older time as the
+  last time we read the official status page, after a restart of ours.
+
 ## v0.1.51 (2026-12-30)
 
 ### Added

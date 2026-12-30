@@ -37,6 +37,9 @@ type KeptFacts struct {
 	// an agent opened.
 	ClaimCookie string
 	ClaimTTL    time.Duration
+	// GuideCookie remembers, for GuideTTL, that the guide was closed or made small.
+	GuideCookie string
+	GuideTTL    time.Duration
 	// LongestLimit is the longest window of the limiters this package keys
 	// by address: sign-in links (MagicLinkTTL), passwords (pwWindow), refused actions in the audit
 	// log (auditFloodWindow), newsletter sign-ups (newsletterLimitWindow),
@@ -68,5 +71,6 @@ func Kept() KeptFacts {
 		ConnectCookie: stateCookie, ConnectTTL: stateTTL, ClaimCookie: claimCookie, ClaimTTL: claimTTL, LinkTTL: MagicLinkTTL, LongestLimit: longest,
 		HalfCookie: halfCookie, WatchCookie: watchCookie, WatchTTL: watchTTL, AppTTL: refreshLife,
 		KnownCookie: knownCookie, KnownTTL: knownTTL, ProvedCookie: provedCookie, ProvedTTL: provedTTL,
+		GuideCookie: guideCookie, GuideTTL: guideTTL,
 	}
 }

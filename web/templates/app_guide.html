@@ -1,0 +1,62 @@
+{{/* "Get started" (internal/account/guide.go): the card in the corner of the
+     signed-in pages, the popular services on the overview of somebody who has
+     just begun, and the example of an alert, which the page that sets up
+     alerts without an account shows too. */}}
+
+{{/* The next step only. On a phone it is one line above the menu until it is
+     pressed. Without scripts its buttons are forms and it shows one step. */}}
+{{define "guide-card"}}{{$ := .}}{{with .Guide}}{{if .Step}}{{$g := .}}
+<aside class="gw{{if and .Empty .Example}} beside{{end}}{{if .Small}} small{{end}}{{if .Open}} open{{end}}" id="guide" aria-label="Get started" data-csrf="{{$.CSRF}}">
+<div class="gw-top">
+<form method="post" action="/app/start/close" class="gw-turn"><input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="at" value="{{.At}}"><input type="hidden" name="do" value="open">
+<button class="gw-bar" type="submit" aria-expanded="false" aria-controls="gw-card"><span class="gw-n">{{.Done}}/{{len .Steps}}</span><span class="gw-w"><b>Get started</b><small>{{range .Steps}}{{if .On}}{{template "guide-name" .Key}}{{end}}{{end}}</small></span>{{icon "down"}}</button></form>
+<b class="gw-h">Get started</b><span class="gw-of">{{.Done}} of {{len .Steps}}<span class="sr"> done</span></span>
+<form method="post" action="/app/start/close" class="gw-less"><input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="at" value="{{.At}}"><input type="hidden" name="do" value="small"><button class="ib" type="submit" aria-label="Make Get started small">{{icon "down"}}</button></form>
+<form method="post" action="/app/start/close" class="gw-x"><input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="at" value="{{.At}}"><input type="hidden" name="step" value="{{.Step}}"><button class="ib" type="submit" aria-label="Close Get started">{{icon "x"}}</button></form>
+</div>
+<div class="gw-card" id="gw-card">
+<div class="gw-dots" aria-hidden="true">{{range .Steps}}<i class="{{if .Done}}done{{else if .On}}on{{end}}" data-key="{{.Key}}"></i>{{end}}</div>
+{{range .Todo}}<section class="gw-step" data-step="{{.Key}}"{{if not .On}} hidden{{end}}>
+<h2>{{template "guide-name" .Key}}</h2>
+{{if eq .Key "services"}}<p>{{if eq $g.At "/app"}}Press Alert me beside a service your app uses.{{else}}Pick the services your app uses.{{end}} You hear from us when one has a problem.</p>
+<div class="gw-acts">{{if eq $g.At "/app"}}<a class="bt bt-s" href="/app/alerts#add-alert">See all {{$g.Total}} services</a>{{else}}<a class="bt bt-p" href="{{if eq $g.At "/app/alerts"}}#add-alert{{else}}/app#popular{{end}}">Pick services</a>{{end}}
+{{else if and (eq .Key "place") $g.Paused}}<p>Email to <span class="ph-no-capture brk">{{$g.Email}}</span> is paused, so no test can go there.</p>
+<div class="gw-acts"><a class="bt bt-p" href="/app/channels">Resume it on Channels</a>{{if $g.Slack}}<a class="bt bt-s" href="/connect/slack">Add Slack</a>{{end}}
+{{else if eq .Key "place"}}<p>We send a real one to <span class="ph-no-capture brk">{{$g.Email}}</span>, so you know it works.{{with $g.EmailNote}} {{.}}{{end}}</p>{{with $g.Tried}}<p class="gw-why">The last one did not arrive: {{.}}</p>{{end}}
+<div class="gw-acts">{{if $g.CanTest}}<form method="post" action="/app/start/test"><input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="at" value="{{$g.At}}"><button class="bt bt-p" type="submit">Send a test</button></form>{{end}}{{if $g.Slack}}<a class="bt bt-s" href="/connect/slack">Add Slack</a>{{else}}<a class="bt bt-s" href="/app/channels#add-channel">Add a chat</a>{{end}}
+{{else if eq .Key "app"}}<p>Give us the address of your website or API. You hear from us when it stops answering.</p>
+<div class="gw-acts"><a class="bt bt-p" href="/app/services#add-service">Add its address</a>
+{{else}}<p>Ask Claude, ChatGPT or Cursor what is down, or read it from your code. Both work now, with no key.</p>
+<div class="gw-acts"><a class="bt bt-p" href="/ai">Connect an AI app</a><a class="bt bt-s" href="/app/keys#no-key">Use the API</a>
+{{end}}</div></section>
+{{end}}
+{{if gt (len .Todo) 1}}<button class="gw-later" type="button" data-script hidden>Show another step</button>{{end}}
+</div>
+</aside>
+{{end}}{{end}}{{end}}
+
+{{define "guide-name"}}{{if eq . "services"}}Get your first alert{{else if eq . "place"}}See an alert arrive{{else if eq . "app"}}Watch your own app{{else}}Ask from your AI app or code{{end}}{{end}}
+
+{{/* Popular services as they are now, for who has few alerts. guide.js turns
+     one on in place, so that several can be pressed one after another. */}}
+{{define "guide-popular"}}{{$ := .}}{{with .Guide}}{{if .Popular}}
+<div class="gp{{if .Example}} two{{end}}">
+<section class="pane" id="popular" aria-labelledby="popular-title">
+<div class="pane-h"><h2 id="popular-title">Popular services</h2><a href="/app/alerts#add-alert" class="more-l">All {{.Total}} {{icon "next"}}</a></div>
+<ul class="gp-list">
+{{range .Popular}}<li data-slug="{{.Slug}}"><span class="svc">{{$logo := logo .Slug}}{{if $logo}}<img class="mark logo" src="{{$logo}}" width="36" height="36" alt="">{{else if .Mark}}<span class="mark {{floor .Category}}" aria-hidden="true">{{.Mark}}</span>{{end}}<b>{{.Name}}</b></span>
+<span class="gp-now">{{with .Status}}<span class="pill pill-{{.Slug}}">{{dot .Slug}}<span>{{.Label}}</span></span>{{else}}<span class="sub">Not read</span>{{end}}{{with .From}}<small>{{.}}</small>{{end}}</span>
+<span class="gp-last">{{with .Last}}<small>Last problem</small> {{.}}{{end}}</span>
+<span class="gp-do">{{if .Paused}}<a class="bt bt-s" href="/app/alerts" aria-label="Alert paused for {{.Name}}: see your alerts">Alert paused</a>{{else if .Watched}}<span class="gp-on">{{icon "check"}}Alert on</span>{{else}}<form method="post" action="/app/start/services" data-alert><input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="service" value="{{.Slug}}"><button class="bt bt-s" type="submit" aria-label="Alert me about {{.Name}}">Alert me</button></form>{{end}}</span></li>
+{{end}}</ul>
+</section>
+{{with .Example}}{{template "guide-example" .}}{{end}}
+</div>
+{{end}}{{end}}{{end}}
+
+{{/* An alert as it arrives, from the last problem of a service. guide.js puts
+     another service's in its place. */}}
+{{define "guide-example"}}<figure class="gx" id="gx" data-slug="{{.Slug}}" aria-live="polite"><figcaption>What an alert looks like</figcaption>
+<div class="gx-card"><span class="gx-app"><img src="{{asset "favicon.svg"}}" width="20" height="20" alt=""><b>OpenSI Health</b><small data-gx="label"{{if not .Label}} hidden{{end}}>{{.Label}}</small></span>
+<p class="gx-t"><i class="gx-dot {{.Level}}" data-gx="dot"></i><span data-gx="title">{{.Title}}</span></p><p data-gx="text">{{.Text}}</p><p class="gx-from" data-gx="from"{{if not .From}} hidden{{end}}>{{.From}}</p></div>
+<ol class="gx-line" data-gx="line"{{if not .Line}} hidden{{end}}>{{range .Line}}<li><b>{{.At}}</b><span>{{.What}}</span></li>{{end}}</ol></figure>{{end}}

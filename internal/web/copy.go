@@ -1046,6 +1046,10 @@ type VisitorFacts struct {
 	KnownDays     int
 	ProvedCookie  string
 	ProvedMinutes int
+	// GuideCookie remembers, for GuideDays, that "Get started" was closed or
+	// made small.
+	GuideCookie string
+	GuideDays   int
 	// AppDays is how long an app that is not used stays connected.
 	AppDays int
 	// RawDays is RETENTION_DAYS: how long single probe results are kept.

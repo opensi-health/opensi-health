@@ -44,9 +44,11 @@ func (s *Store) HumanFeed(ctx context.Context) (raw []byte, failures, minutes in
 	return
 }
 
-func (s *Store) FinishHumanScan(ctx context.Context, raw []byte, delay time.Duration) error {
-	_, err := s.DB.ExecContext(ctx, `UPDATE human_feed SET snapshot=COALESCE(?,snapshot),
- failures=IF(?,LEAST(10,failures+1),0),next_at=UTC_TIMESTAMP(3)+INTERVAL ? SECOND WHERE id=1`, raw, raw == nil, int64(delay/time.Second)+1)
+// FinishHumanScan keeps what the page shows from now on. After a try that failed
+// that is the reading before it.
+func (s *Store) FinishHumanScan(ctx context.Context, raw []byte, failed bool, delay time.Duration) error {
+	_, err := s.DB.ExecContext(ctx, `UPDATE human_feed SET snapshot=?,
+ failures=IF(?,LEAST(10,failures+1),0),next_at=UTC_TIMESTAMP(3)+INTERVAL ? SECOND WHERE id=1`, raw, failed, int64(delay/time.Second)+1)
 	return err
 }
 

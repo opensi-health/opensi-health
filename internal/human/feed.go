@@ -85,6 +85,8 @@ type snapshot struct {
 	Listed, Checked time.Time
 	Doctors         []doctor
 	Slots           []slot
+	// Refused says that the last try was turned away; see refusal.
+	Refused bool `json:",omitzero"`
 }
 
 // Decode the public page's streamed JSON strings without evaluating JavaScript.
@@ -141,14 +143,23 @@ type source struct {
 	about string
 	last  time.Time
 	pause time.Duration
+	// refused says that the provider doesn't let us read; see refusal.
+	refused bool
+}
+
+// refusal reports whether a status says that we may not read, and not that
+// something is wrong for now. A plain GET of a public page that is answered with
+// "method not allowed" is turned away too. We don't look for a way round it.
+func refusal(status int) bool {
+	return status == http.StatusUnauthorized || status == http.StatusForbidden || status == http.StatusMethodNotAllowed
 }
 
 func retryDelay(now time.Time, status int, retry string) time.Duration {
 	var d time.Duration
-	switch status {
-	case 429:
+	switch {
+	case status == http.StatusTooManyRequests:
 		d = time.Hour
-	case 401, 403:
+	case refusal(status):
 		d = 24 * time.Hour
 	}
 	if sec, err := strconv.ParseUint(retry, 10, 32); err == nil {
@@ -189,6 +200,7 @@ func (s *source) get(ctx context.Context, address string) ([]byte, error) {
 	defer res.Body.Close()
 	if res.StatusCode != http.StatusOK {
 		s.pause = retryDelay(time.Now(), res.StatusCode, res.Header.Get("Retry-After"))
+		s.refused = refusal(res.StatusCode)
 		return nil, fmt.Errorf("appointment provider HTTP %d", res.StatusCode)
 	}
 	const limit = 4 << 20

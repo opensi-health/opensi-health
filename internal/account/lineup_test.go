@@ -1,11 +1,9 @@
 package account
 
 import (
-	"net/url"
 	"strings"
 	"testing"
 
-	"github.com/opensi-health/opensi-health/internal/catalog"
 	"github.com/opensi-health/opensi-health/internal/status"
 	"github.com/opensi-health/opensi-health/internal/store"
 )
@@ -54,29 +52,4 @@ func section2(page, title string) string {
 	body, _, _ := strings.Cut(rest, "</section>")
 
 	return body
-}
-
-// Each finished step of the setup counts, whichever comes first.
-func TestSetupCountsEveryStepDone(t *testing.T) {
-	r := newListRig(t, 3, Pro)
-
-	if page := r.view("/app"); !strings.Contains(page, "0 of 3 done") {
-		t.Error("nothing set up: want 0 of 3 done")
-	}
-
-	// The check comes first here.
-	if _, err := r.req(r.h.ProbeAdd, exchange(r.cookie, url.Values{"csrf": {r.s.CSRF}, "name": {"p"}, "kind": {catalog.KindHTTP},
-		"base_url": {"https://api.example.com/health"}, "key": {"k"}}), ""); err != nil {
-		t.Fatal(err)
-	}
-
-	if page := r.view("/app"); !strings.Contains(page, "1 of 3 done") {
-		t.Error("one check: want 1 of 3 done")
-	}
-
-	r.watch(1)
-
-	if page := r.view("/app"); !strings.Contains(page, "2 of 3 done") {
-		t.Error("a check and an alert: want 2 of 3 done")
-	}
 }

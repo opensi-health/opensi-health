@@ -181,6 +181,19 @@ func TestTheWayToAnAlert(t *testing.T) {
 	r.want(map[string]int64{"visit": 2, "service": 1, "alerts.1": 2, "alerts.2": 1, "alerts.3": 1, "alerts.4": 1, "alerts.5": 1})
 }
 
+// "Get started" leads to the same steps: its short address is the page of
+// alerts, and its "Alert me" saves one.
+func TestTheGuidesAlertsCount(t *testing.T) {
+	r := newRig(t)
+	r.here(ann, "")
+	r.ask(ann, "GET", "/start", "")
+	r.want(map[string]int64{"visit": 1, "alerts.1": 1, "alerts.2": 1, "alerts.3": 1})
+
+	r.here(ben, "")
+	r.ask(ben, "POST", "/app/start/services", "/app?msg=guide_services")
+	r.want(map[string]int64{"visit": 2, "alerts.1": 2, "alerts.2": 2, "alerts.3": 2, "alerts.4": 2 - 1, "alerts.5": 1})
+}
+
 func TestTheOtherWays(t *testing.T) {
 	r := newRig(t)
 	r.here(ann, "")

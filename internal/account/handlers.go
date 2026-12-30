@@ -13,6 +13,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"gofr.dev/pkg/gofr"
@@ -227,6 +228,8 @@ type Deps struct {
 	// from the official status page or from our own calls: what an alert is
 	// about. ok is false when nothing gives one.
 	Shown func(serviceID uint32) (st status.Status, ok bool)
+	// ShownFrom says in a few words where that status comes from.
+	ShownFrom func(serviceID uint32) string
 	// Unwatched reports whether a service is one we have no source of a
 	// status for. An address left for it waits for the day we watch it.
 	Unwatched func(slug string) bool
@@ -236,6 +239,11 @@ type Deps struct {
 	DriftScored func() bool
 	// SLA fills the SLA section for teams whose plan includes it.
 	SLA func(ctx context.Context, s *Session) []SLARow
+
+	// LastProblem is the newest problem of a service, for an example of an
+	// alert: nil where we have none to show. since: from then on we have read
+	// it and seen none. Nil: no example is shown.
+	LastProblem func(serviceID uint32) (p *Problem, since time.Time)
 
 	// Track, when set, is told about product events (sign-in, an alert rule
 	// created, a checkout started). distinctID is "" for a visitor who is not
@@ -419,6 +427,10 @@ func sendable(from string) bool {
 // Handlers are the GoFr handlers of the signed-in app, sign-in, billing
 // webhooks and the newsletter.
 type Handlers struct {
+	// guided holds the accounts whose "Get started" has nothing left, by team
+	// and person: for them nothing is read for it again.
+	guided sync.Map
+
 	Auth       *Auth
 	Billing    *Billing
 	Keys       *APIKeys
@@ -599,6 +611,7 @@ func (h *Handlers) Register(app *gofr.App) {
 	app.POST("/signout", h.Signout)
 
 	h.registerConnect(app)
+	h.registerGuide(app)
 
 	app.GET("/app", h.Dashboard)
 	h.registerServices(app)
@@ -1500,6 +1513,8 @@ var notices = map[string]string{
 	"channel_back":         "Channel put back. Alerts go there again.",
 	"alert_resent":         "Sent. Look in your channel.",
 	"alert_daily":          "It will be in your next daily email.",
+	"mail_tested":          "Sent. Look in your inbox, and in spam if it is not there.",
+	"guide_services":       "Alert on. You hear from us when something changes.",
 	"channel_tested":       "Sent. Look in your channel.",
 	"key_made":             "That key was already made, and it is not shown again. If you did not copy it, revoke it and create another.",
 	"key_revoked":          "API key revoked.",
@@ -1603,6 +1618,7 @@ type channelView struct {
 	LastError string
 	Left      bool // to someone who left the team: nothing is sent
 	Paused    bool
+	Delivered bool // something has arrived there, at any time
 }
 
 // leftTeam is why an alert is not sent to a former member's address.
@@ -1794,7 +1810,12 @@ func (h *Handlers) dashboard(ctx *gofr.Context, s *Session, extra map[string]any
 	lim := LimitsFor(s.Plan)
 	names, services := h.serviceNames()
 
-	sec := h.sectionOf(httpx.From(ctx).Path)
+	at := httpx.From(ctx).Path
+	if from, ok := extra["At"].(string); ok {
+		at = from // a form of the card in the corner, which is on every page
+	}
+
+	sec := h.sectionOf(at)
 	used := h.Keys.Usage(s.TeamID)
 
 	data := map[string]any{
@@ -1847,8 +1868,12 @@ func (h *Handlers) dashboard(ctx *gofr.Context, s *Session, extra map[string]any
 		}
 	}
 
+	var rules []store.AlertRule
+
 	if h.d.Alerts != nil {
-		rules, err := h.d.Alerts.Rules(ctx, s.TeamID)
+		var err error
+
+		rules, err = h.d.Alerts.Rules(ctx, s.TeamID)
 		note(err)
 
 		chans, err := h.d.Alerts.Channels(ctx, s.TeamID)
@@ -1958,6 +1983,7 @@ func (h *Handlers) dashboard(ctx *gofr.Context, s *Session, extra map[string]any
 		views := make([]channelView, 0, len(chans))
 		for _, c := range chans {
 			v := lastDelivery(s, c)
+			v.Delivered = c.Delivered
 			v.ID, v.Kind, v.Name, v.Called, v.Target = c.ID, c.Kind, ChannelLabel(c.Kind, c.Target), c.Name, c.Target
 			views = append(views, v)
 		}
@@ -2135,6 +2161,7 @@ func (h *Handlers) dashboard(ctx *gofr.Context, s *Session, extra map[string]any
 	h.activity(ctx, s, data, note)
 	h.servicesData(ctx, s, sec, data, note)
 	h.ownOverview(ctx, s, sec, data, note)
+	h.guide(ctx, s, sec, data, rules, note)
 
 	// The weekly email: its switch, and the one offer of it.
 	if h.caps.Live(FeatureWeeklyEmail) && (sec.Key == "overview" || sec.Key == "alerts" || sec.Key == "settings") {

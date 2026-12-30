@@ -52,8 +52,9 @@
 
 {{/* ---------------------------------------------------------------- overview */}}
 {{if eq .Section "overview"}}
-{{$alerts := false}}{{if .Alerts}}{{$alerts = true}}{{end}}{{$slack := false}}{{range .Channels}}{{if ne .Kind "email"}}{{$slack = true}}{{end}}{{end}}{{$checks := false}}{{if .Probes}}{{$checks = true}}{{end}}{{$down := 0}}{{$own := false}}{{with .Own}}{{$down = .Down}}{{if .Count}}{{$checks = true}}{{$own = true}}{{end}}{{end}}
-<div class="ph"><div><h1>Overview</h1><p>How the services you depend on are doing right now.</p></div>
+{{$alerts := false}}{{if .Alerts}}{{$alerts = true}}{{end}}{{$checks := false}}{{if .Probes}}{{$checks = true}}{{end}}{{$down := 0}}{{$own := false}}{{with .Own}}{{$down = .Down}}{{if .Count}}{{$checks = true}}{{$own = true}}{{end}}{{end}}
+{{$new := false}}{{with .Guide}}{{$new = and .Empty .Popular}}{{end}}
+<div class="ph"><div><h1>Overview</h1><p>{{if $new}}How popular services are doing right now. Turn on alerts for the ones your app uses.{{else}}How the services you depend on are doing right now.{{end}}</p></div>
 {{if and .HasAlerts .Alerts}}<div class="acts"><a class="bt bt-p" href="/app/alerts#add-alert">{{icon "plus"}}Add alert</a></div>{{end}}</div>
 
 {{/* What needs a look comes first: a payment that failed, the team's own
@@ -80,18 +81,6 @@
 </div>
 {{end}}
 
-{{if not (and $alerts $slack $checks)}}{{$next := "alert"}}{{if $alerts}}{{$next = "slack"}}{{if $slack}}{{$next = "check"}}{{end}}{{end}}
-<section class="pane" id="setup" aria-labelledby="setup-title">
-<div class="pane-h"><h2 id="setup-title">Get set up</h2><span class="sub">{{if and $alerts $slack}}2{{else if and $checks (or $alerts $slack)}}2{{else if or $alerts $slack $checks}}1{{else}}0{{end}} of 3 done</span></div>
-<div class="steps">
-<div class="step{{if $alerts}} done{{end}}"><span class="n">{{if $alerts}}{{icon "check"}}{{else}}1{{end}}</span><span class="t"><b>Add your first alert</b><small>Pick the services your app calls.</small></span>{{if not $alerts}}<a class="bt bt-g" href="/guides/first-alert" aria-label="How it works: set up your first alert">How it works</a><a class="bt bt-p" href="/app/alerts#add-alert">Add alert</a>{{end}}</div>
-<div class="step{{if $slack}} done{{end}}"><span class="n">{{if $slack}}{{icon "check"}}{{else}}2{{end}}</span><span class="t"><b>Send alerts to Slack, Discord, Google Chat or a webhook</b><small>Your email is added with your first alert.</small></span>{{if not $slack}}<a class="bt {{if eq $next "slack"}}bt-p{{else}}bt-s{{end}}" href="/app/channels#add-channel">Add channel</a>{{end}}</div>
-{{if .Own}}<div class="step{{if $checks}} done{{end}}"><span class="n">{{if $checks}}{{icon "check"}}{{else}}3{{end}}</span><span class="t"><b>Watch your own website or API</b><small>We open it on a schedule and tell you when it stops answering. Only {{if .ShowTeam}}your team sees{{else}}you see{{end}} it.</small></span>{{if not $checks}}<a class="bt {{if eq $next "check"}}bt-p{{else}}bt-s{{end}}" href="/app/services#add-service">Add service</a>{{end}}</div>
-{{else}}<div class="step{{if $checks}} done{{end}}"><span class="n">{{if $checks}}{{icon "check"}}{{else}}3{{end}}</span><span class="t"><b>Check your own calls</b><small>A short script in your CI reports your calls beside the official status. Your key stays with you.</small></span>{{if not $checks}}{{if .HasProbes}}<a class="bt {{if eq $next "check"}}bt-p{{else}}bt-s{{end}}" href="/app/checks#add-check">Add check</a>{{else}}<a class="bt bt-s" href="/app/billing">See Pro</a>{{end}}{{end}}</div>{{end}}
-</div>
-</section>
-{{end}}
-
 {{if .Probes}}<section class="pane" id="own-checks" aria-labelledby="own-title">
 <div class="pane-h"><h2 id="own-title">Your own calls</h2><a href="/app/checks" class="more-l">Manage checks {{icon "next"}}</a></div>
 <div class="tw"><table class="t st li"><thead><tr><th scope="col">Check</th><th scope="col">Your calls</th><th scope="col">Official status</th><th scope="col">Last result</th></tr></thead><tbody>
@@ -116,7 +105,8 @@
 </tbody></table></div>{{else}}<div class="pane-b"><p class="sub">No reports yet. A service appears here once it has a day of measurements.</p></div>{{end}}
 </section>
 {{end}}
-{{template "weekly-offer" .}}
+{{template "guide-popular" .}}
+{{if not $new}}{{template "weekly-offer" .}}{{end}}
 {{end}}
 
 {{/* ------------------------------------------------------------------ alerts */}}
@@ -298,7 +288,11 @@
 {{if not .HasKeys}}
 <div class="ph"><div><h1>API keys</h1><p>Read status, incidents and speed from your own code.</p></div></div>
 {{if .Keys}}<section class="pane" id="kept-keys"><div class="pane-h"><h2>Your keys</h2></div><p class="pane-b sub">{{if .LiveKeys}}We keep these, but they don’t work on the {{.PlanName}} plan. You can still revoke one.{{else}}All of these keys are revoked.{{end}}</p>{{template "key-table" .}}</section>
-{{end}}<section class="pane lock" id="keys">
+{{end}}<section class="pane" id="no-key" aria-labelledby="no-key-title"><div class="pane-h"><h2 id="no-key-title">Works today, with no key</h2><a href="/docs/api" class="more-l">All free addresses {{icon "next"}}</a></div>
+<div class="pane-b"><p class="sub">Paste this in a terminal. It answers with how every service is now.</p>
+<div class="codebox line"><pre tabindex="0">curl -s {{.BaseURL}}/api/v1/status</pre><button class="bt" type="button" data-copy="curl -s {{.BaseURL}}/api/v1/status" data-script hidden>Copy</button></div>
+<p class="sub">Or ask from Claude, ChatGPT, Cursor or another AI app: <a href="/ai">connect yours</a>.</p></div></section>
+<section class="pane lock" id="keys">
 <div class="l"><span class="badge">Pro</span><h3>Use OpenSI data in your own tools</h3>
 <ul><li>Status, incidents and latency for every service we measure.</li><li>Create and revoke keys any time.</li></ul>
 {{template "pro-acts" dict "D" . "Feature" "api"}}<a class="help" href="/guides/api-key" aria-label="How it works: use the API with a key">How it works</a></div>
@@ -441,6 +435,7 @@
 {{end}}
 
 {{if eq .Section "none"}}{{end}}
+{{template "guide-card" .}}
 {{end}}
 
 {{/* The weekly email, offered once: it is gone after either answer. */}}

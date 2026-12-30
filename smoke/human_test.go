@@ -207,6 +207,9 @@ func TestHumanPage(t *testing.T) {
 	p.goTo("/human")
 	p.pick("times that suit", "#find-when", "")
 	p.click("Get alerts for Dr. Iyer", `[data-follow="three"]`)
+	// The link jumps within the page. That is waited for, or clickThrough can
+	// take its arrival for the answer to its own click.
+	p.until("at the alerts", `location.hash === "#alerts"`)
 	p.until("the form names her", `document.querySelector("#watch-doctor").value === "three" && document.querySelector("#watch-when").value === "any"`)
 
 	const save, stop = `button[value="watch"]`, `button[value="stop"]`
@@ -390,6 +393,7 @@ func TestHumanAdmins(t *testing.T) {
 	}
 
 	p.click("Get alerts for Dr. Iyer", `[data-follow="three"]`)
+	p.until("at the alerts", `location.hash === "#alerts"`)
 	p.clickThrough("Save email alert", `button[value="watch"]`)
 	p.until("she is followed", `document.querySelector('button[value="stop"]')`)
 	p.shot("human, an admin follows a doctor")

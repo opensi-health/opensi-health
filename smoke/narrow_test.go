@@ -75,10 +75,10 @@ func TestNarrowLongWords(t *testing.T) {
 	p.signIn(addr)
 
 	// --- Free, the weekly email offered ---
-	p.goTo("/app")
+	p.goTo("/app/alerts")
 
 	if !p.has("#weekly-offer") || !strings.Contains(p.text("#weekly-offer"), addr) {
-		fatalf(t, "/app: the weekly email is not offered to %s", addr)
+		fatalf(t, "/app/alerts: the weekly email is not offered to %s", addr)
 	}
 
 	fits("offered, no alerts", phones, "/app", "/app/alerts", "/app/channels", "/app/checks", "/app/keys", "/app/billing", "/app/settings", "/app/settings?tab=team")

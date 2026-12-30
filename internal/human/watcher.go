@@ -133,9 +133,14 @@ func (h *Handler) tick(ctx context.Context) error {
 	fresh, err := src.scan(limited, now, old)
 	stop()
 	if err != nil {
+		// The page says why, also after a restart.
+		old.Refused = src.refused
 		h.view.Store(&view{old, true, minutes, true})
-		delay := backoff(failures, src.pause)
-		if save := h.db.FinishHumanScan(ctx, nil, delay); save != nil {
+		raw, bad := json.Marshal(old)
+		if bad != nil {
+			return bad
+		}
+		if save := h.db.FinishHumanScan(ctx, raw, true, backoff(failures, src.pause)); save != nil {
 			return save
 		}
 		return feedError{err}
@@ -144,7 +149,7 @@ func (h *Handler) tick(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	if err = h.db.FinishHumanScan(ctx, raw, spacing); err != nil {
+	if err = h.db.FinishHumanScan(ctx, raw, false, spacing); err != nil {
 		return err
 	}
 	h.view.Store(&view{fresh, false, minutes, true})

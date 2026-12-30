@@ -48,10 +48,10 @@ func TestITHuman(t *testing.T) {
 	if winners.Load() != 1 {
 		t.Fatal("polling replicas", winners.Load())
 	}
-	if err = s.FinishHumanScan(ctx, []byte("{}"), time.Minute); err != nil {
+	if err = s.FinishHumanScan(ctx, []byte("{}"), false, time.Minute); err != nil {
 		t.Fatal(err)
 	}
-	if err = s.FinishHumanScan(ctx, nil, time.Hour); err != nil {
+	if err = s.FinishHumanScan(ctx, []byte("{}"), true, time.Hour); err != nil {
 		t.Fatal(err)
 	}
 	raw, n, _, err := s.HumanFeed(ctx)
@@ -310,7 +310,7 @@ func TestITHumanPace(t *testing.T) {
 	pace(0)
 	ago(3600, -1)
 	reads("off", false)
-	if err = s.FinishHumanScan(ctx, nil, time.Hour); err != nil {
+	if err = s.FinishHumanScan(ctx, []byte("{}"), true, time.Hour); err != nil {
 		t.Fatal(err)
 	}
 	// A new server on the same database.

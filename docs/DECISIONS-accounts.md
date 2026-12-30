@@ -929,3 +929,15 @@ the home page (`/sponsor`, `/admin/sponsors`, tables `sponsor_*`).
 | Dodo takes a refund for 30 days after a payment. After that the page says to pay it back another way and to record it | The days count from the payment, and somebody who waits pays before their sign goes up |
 | An order's page has no sign-in: whoever has its link sees it. It is not indexed, sends no referrer and is left out of the logs | One payment is no reason for an account |
 | Subscribers without ads do not see it | They pay for that |
+
+## Get started
+
+| Decision | Why |
+| --- | --- |
+| The guide (`internal/account/guide.go`) is a card in the corner of the signed-in pages, not a page of its own | A person learns the product by seeing it. A step leads to the page where that thing is always done |
+| The overview of an account with nothing in it shows the popular services as they are, each with "Alert me", until three have an alert, the plan is full, every step is done, or the card is closed with something set up | An empty page explains nothing, and one press there is a first alert |
+| What is done is read from the account: an alert exists, a place other than email exists or a test to the email went out, a website is watched, an app is connected | A step done on another page, by a teammate or by an AI app counts too, and nothing has to be stored |
+| The card is open where its step is done and on the overview, small on every other page, and one line on a small screen. Closed or made small is kept in a cookie, `opensi_guide`, for a year | It has to stay out of the way, and it is a matter of one browser |
+| "Alert me" changes its row in place (`guide.js`); without scripts it loads the page | Several can be pressed one after another |
+| The example of an alert is the last real problem of the service that was picked (`web.LastProblem`). One we came late to has no times, and a service with none says since when we have seen none | An invented outage of a real company would be untrue |
+| The steps are counted by the server (`guide_shown` on the overview only, `guide_step_started`, `guide_closed`, `test_alert_sent`). What was done keeps the event it has on other pages, with `from: guide`. An event holds the step and the kind of place, never a name or an address | A card on every page must not count every page |

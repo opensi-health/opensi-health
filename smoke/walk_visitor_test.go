@@ -66,7 +66,9 @@ func walkVPages(t *testing.T) []walkVPage {
 		"/waitlist?feature=plan_pro", "/waitlist?feature=plan_team", "/waitlist?feature=alerts&service="+s.slug, "/status/"+s.slug+"/owner",
 		// The hubs, the refund policy and the addresses people type for a
 		// part of the account: the sitemap need not list them.
-		"/status", "/outages", "/uptime", "/latency", "/errors", "/alternatives", "/compare", "/refund", "/alerts", "/account")
+		"/status", "/outages", "/uptime", "/latency", "/errors", "/alternatives", "/compare", "/refund", "/alerts", "/account",
+		// Alerts set up without an account, and the example shown there.
+		"/start", "/alerts/example?service="+s.slug)
 
 	// The page of an agent's claim link, where no agent has an account and
 	// none can open one.
@@ -285,6 +287,15 @@ func TestWalkVisitorPages(t *testing.T) {
 				status := p.goTo(pg.path)
 				if status != pg.status {
 					failf(t, "%s at %s: HTTP %d, want %d", pg.path, v.tag(), status, pg.status)
+				}
+
+				// What the script asks for is JSON, with nothing to look at.
+				if strings.HasPrefix(pg.path, "/alerts/example") {
+					if !strings.Contains(p.body(), `"title"`) {
+						failf(t, "%s at %s: no alert in %q", pg.path, v.tag(), p.body())
+					}
+
+					continue
 				}
 
 				if p.h1() == "" && !strings.HasPrefix(pg.path, "/embed/") {

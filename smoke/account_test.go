@@ -419,7 +419,8 @@ func TestFreePlanDashboard(t *testing.T) {
 			failf(t, "%s on Free: does not say %q", gate.path, gate.want)
 		}
 
-		if p.has(`main form:not([action$="/delete"]):not([action="/signout"])`) {
+		// The "Get started" card's own forms are on every plan.
+		if p.has(`main form:not([action$="/delete"]):not([action="/signout"]):not([action="/app/start/close"]):not([action="/app/start/test"])`) {
 			failf(t, "%s on Free: shows a form the plan cannot use", gate.path)
 		}
 	}
@@ -977,6 +978,10 @@ func TestFormsNeedTheirToken(t *testing.T) {
 		"/app/settings/alert-email": {"email": {invitee}},
 		"/app/settings/delete":      {},
 		"/signout":                  {},
+		"/app/start/services":       {"service": {s.slug}},
+		"/app/start/test":           {"at": {"/app"}},
+		"/app/start/began":          {"step": {"services"}},
+		"/app/start/close":          {"at": {"/app"}, "step": {"services"}},
 	}
 
 	// The list above holds every form on the dashboard's pages.
@@ -1007,6 +1012,16 @@ func TestFormsNeedTheirToken(t *testing.T) {
 			}
 
 			r := p.post(path, f)
+
+			// The script's own call is answered in JSON, with no page.
+			if path == "/app/start/began" {
+				if r.Status != 403 {
+					failf(t, "POST %s with %s: HTTP %d, want 403", path, what, r.Status)
+				}
+
+				continue
+			}
+
 			if r.Status != 403 || r.Title != "That form has expired" || !strings.Contains(r.Alert, "That form has expired") {
 				failf(t, "POST %s with %s: HTTP %d, heading %q, alert %q; want the 403 \"That form has expired\" page", path, what, r.Status, r.Title, r.Alert)
 			}
@@ -1017,6 +1032,11 @@ func TestFormsNeedTheirToken(t *testing.T) {
 
 	// Nothing happened: still signed in, nothing created.
 	p.see("/app after the refused POSTs", p.goTo("/app"), 200, "Overview")
+
+	// The card is neither closed nor made small.
+	if !p.has(`#guide:not(.small) .gw-step`) {
+		failf(t, "/app after the refused POSTs: the Get started card is gone or small")
+	}
 
 	created := 0
 	for page, section := range map[string]string{"/app/alerts": "#alerts", "/app/channels": "#channels", "/app/keys": "#keys", "/app/checks": "#kept-checks"} {

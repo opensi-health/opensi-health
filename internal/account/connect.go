@@ -312,6 +312,17 @@ func (h *Handlers) setupPage(ctx *gofr.Context, refs []ServiceRef, serious bool,
 	data["Free"], data["Places"], data["Services"] = LimitsFor(Free).MaxAlertServices, h.places(), refs
 	data["Slack"], data["Discord"] = h.approval(ChannelSlack) != nil, h.approval(ChannelDiscord) != nil
 
+	if data["Step"] == "setup" {
+		slug := ""
+		if len(refs) > 0 {
+			slug = refs[0].Slug
+		}
+
+		if e := h.exampleFor(slug, nil); e != nil {
+			data["Example"] = e
+		}
+	}
+
 	// That one complaint is done with once a service is ticked (site.js).
 	data["PickOne"] = errors.Is(failure, errPickOne)
 
