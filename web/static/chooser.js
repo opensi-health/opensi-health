@@ -4,13 +4,16 @@
  * paste. "Another AI app" lists them all. Without a script the links still open
  * the apps, or lead to their pages under /ai.
  *
+ * Where the page shows all the apps itself (data-stay), they stay where they
+ * are, the line comes under them, and the window only holds a line to paste.
+ *
  * The apps are the links the server wrote (chooserApps in home.go). A press
  * says so with "opensi:asked", and static/watch.js looks for what came of it.
  */
 (function () {
   'use strict';
 
-  var box = document.getElementById('chooser'), row = document.querySelector('[data-ai]'), after = document.querySelector('[data-after]');
+  var box = document.getElementById('chooser'), row = document.querySelector('[data-ai]'), after = document.querySelector('.ai-after');
   if (!box || !box.showModal || !row || !after) return;
   var one = function (q) { return box.querySelector(q); };
 
@@ -27,7 +30,8 @@
     Array.prototype.forEach.call(box.querySelectorAll('[data-step]'), function (s) { s.hidden = s.getAttribute('data-step') !== step; });
     one('[data-step="' + step + '"] h2').focus();
   }
-  function line(on) { row.hidden = on; after.hidden = !on; }
+  var stay = row.hasAttribute('data-stay'), touch = matchMedia('(max-width: 759px) and (pointer: coarse)');
+  function line(on) { row.hidden = on && !stay; after.hidden = !on; }
 
   function press(a, e) {
     var d = a.dataset, said = ask();
@@ -59,7 +63,8 @@
     if (t.hasAttribute('data-chooser')) { e.preventDefault(); show('pick'); }
     else if (t.hasAttribute('data-other')) { line(false); show('pick'); }
     else if (t.hasAttribute('data-copy-go')) copy(t.getAttribute('data-text')).then(function () { t.textContent = 'Copied'; }, function () { getSelection().selectAllChildren(one('[data-code]')); });
-    else press(one('[data-app="' + t.dataset.app + '"]'), e);
+    else if (t.dataset.desk && touch.matches) { e.preventDefault(); location.href = t.dataset.desk; }
+    else press(stay ? t : one('[data-app="' + t.dataset.app + '"]'), e);
   });
   box.addEventListener('keydown', function (e) { if (e.key === 'Enter' && e.target.matches('[data-copy-go]:not([href])')) e.target.click(); });
   box.addEventListener('click', function (e) { if (e.target === box || e.target.closest('[data-close]')) box.close(); });

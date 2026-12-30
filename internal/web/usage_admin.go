@@ -150,6 +150,14 @@ func (w *Web) adminUsage(ctx *gofr.Context) (any, error) {
 	data := map[string]any{"Days": days, "Ranges": usageDays}
 	p.D = data
 
+	if w.ChatView != nil {
+		if chat, err := w.ChatView(ctx); err == nil {
+			data["Chat"] = chat
+		} else {
+			ctx.Logger.Errorf("admin: the chat: %v", err)
+		}
+	}
+
 	u, err := w.Usage(ctx, days)
 	if err != nil {
 		ctx.Logger.Errorf("admin: usage: %v", err)

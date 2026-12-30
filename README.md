@@ -682,6 +682,10 @@ Everything is in `configs/.env.example`. The ones that matter first:
 | `SITES_MAX` | how many public pages are kept at most, 1000 when empty |
 | `SITES_PRIVATE` | `on` lets a team add websites and endpoints of its own, which only that team sees, on the page and from an AI app (`/watch`, `/ai`, and a sign-in at `/mcp`, which needs `SESSION_SECRET`). Off by default |
 | `AGENT_SIGNUP` | `on` lets an agent open an account by itself at `/mcp` when nobody is there to sign in (the tool `create_account`). Off by default. It needs `SITES_PRIVATE=on`, `SESSION_SECRET` and `ENCRYPTION_KEY`. Its limits count by the visitor's address, so see on `/admin/config` first that the server reads your own |
+| `AI_CHAT` | `on` puts the visitor chat, a box for a question, on the home page and in Error help. An AI picks the answer from our pages and readings, and can pick the wrong one; it writes nothing a visitor reads. Questions go to Anthropic through ZopDev’s AI gateway and are not stored. Off by default. It needs `AI_GATEWAY_KEY` and sign-in, and shows itself only while the gateway answers and the day's budget lasts. Only questions about services, errors and this site are answered. Its limits count by the visitor's address, so see on `/admin/config` first that the server reads your own |
+| `AI_GATEWAY_KEY`, `AI_GATEWAY_URL` | the inference key and the address of an AI gateway that takes `POST /chat/completions` in OpenAI's format. The address is ZopDev's when empty |
+| `AI_CHAT_MODEL`, `AI_CHAT_DAILY_USD` | the model, `claude-haiku-5-5` when empty, which needs a price in `configs/cost.yaml`; and the most a UTC day of the chat can cost, 1 when empty. The checks of the providers have a budget of their own |
+| `AI_CHAT_GUEST_QUESTIONS`, `AI_CHAT_FREE_QUESTIONS`, `AI_CHAT_PRO_QUESTIONS` | how many questions a browser has before the sign-in, 1 when empty, and how many a Free account and one on Pro have each UTC day, 10 and 100. The last fifth of the day's budget is for Pro |
 | `ROLE`, `REGION`, `MAIN_URL`, `INGEST_SECRET` | extra probe regions |
 | `*_API_KEY` | provider keys; every one is optional |
 

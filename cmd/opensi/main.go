@@ -31,6 +31,7 @@ import (
 	"github.com/opensi-health/opensi-health/internal/account"
 	"github.com/opensi-health/opensi-health/internal/analytics"
 	"github.com/opensi-health/opensi-health/internal/api"
+	"github.com/opensi-health/opensi-health/internal/ask"
 	"github.com/opensi-health/opensi-health/internal/busy"
 	"github.com/opensi-health/opensi-health/internal/catalog"
 	"github.com/opensi-health/opensi-health/internal/config"
@@ -283,7 +284,7 @@ func chain(s settings, policy func(embed bool) string, port string, ingest, asse
 		formsLeadTo(s.forms, account.SetupPath, "/connect"), formsLeadTo(s.portal, account.BillingPath), headAsGet(port),
 		analytics.Proxy(analyticsPath, ingest, assets), httpx.Middleware(httpx.Options{
 			IPHeader: s.ipHeader, IPHops: s.ipHops, Errorf: errorf, RawBody: []string{"/webhooks/", "/internal/ingest", mcp.Path, account.ReportPath, account.RegisterPath},
-			SmallForms: []string{account.SetupPath + "/"}, Uploads: []string{account.SponsorOrderPath}, UploadsOpen: uploads,
+			SmallForms: []string{account.SetupPath + "/", ask.SendPath}, Uploads: []string{account.SponsorOrderPath}, UploadsOpen: uploads,
 			Unread: []string{account.SponsorPath},
 		})}
 }
@@ -525,6 +526,9 @@ func serve() {
 	visitor := visitorFacts(s.retention, caps.Google, caps.GitHub, len(s.forms) > 0)
 	visitor.LogDays = account.AuditRetention(app.Config.Get("AUDIT_RETENTION_DAYS"), app.Logger())
 
+	// The visitor chat: nil unless AI_CHAT is on.
+	talk := newChat(app.Config.Get, holder.Get().Cost, caps.Live(account.FeatureSignin), st, now, app.Logger().Infof)
+
 	health := vitals.New(now())
 	watch := &busy.Watch{Logf: app.Logger().Warnf}
 
@@ -567,6 +571,9 @@ func serve() {
 		appointments := human.Register(app, acct.h, st, acct.disp, site, s.baseURL, standIn, audience == "admins")
 		app.AddCronJob("* * * * *", "human-appointments", whenBooted(&booted, appointments.Tick))
 	}
+	if talk != nil {
+		site.ChatView = talk.view
+	}
 	site.Register(app)
 
 	api.New(api.Deps{
@@ -583,7 +590,21 @@ func serve() {
 	}).Register(app)
 
 	// The MCP server for coding agents reads the same snapshot as the pages.
-	mcp.New(mcp.Deps{Engine: eng, Now: now, BaseURL: s.baseURL, Version: version, Account: acct.h, Errorf: log.Errorf}).Register(app)
+	tools := mcp.New(mcp.Deps{Engine: eng, Now: now, BaseURL: s.baseURL, Version: version, Account: acct.h, Errorf: log.Errorf})
+	tools.Register(app)
+
+	if talk.on() {
+		site.Chat = talk.Open
+		site.ChatRules = &web.ChatRules{Cookie: ask.Cookie, CookieDays: ask.CookieDays, Hours: int(ask.KeptFor.Hours()), Free: talk.PerDay(ask.Free), Pro: talk.PerDay(ask.Pro), Offered: talk.Offered}
+
+		pro := ""
+		if caps.Live(account.FeaturePlanPro) {
+			pro = "/pricing"
+		}
+
+		talk.register(app, &ask.Handler{Sessions: acct.h, BaseURL: s.baseURL, Watch: site.PrivateChecks != nil, ProPage: pro}, chatFacts(tools, site, s.baseURL, now),
+			func(f gofr.CronFunc) gofr.CronFunc { return whenBooted(&booted, f) })
+	}
 
 	site.RegisterNotFound(app)
 
@@ -877,6 +898,10 @@ func serve() {
 
 		if err := st.PruneUsage(ctx, t); err != nil {
 			ctx.Logger.Errorf("prune the counts of what is used: %v", err)
+		}
+
+		if err := st.PruneChat(ctx, t); err != nil {
+			ctx.Logger.Errorf("prune the counts of the chat: %v", err)
 		}
 
 		// Alerts without an account that stopped long ago.

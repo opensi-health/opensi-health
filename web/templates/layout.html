@@ -68,6 +68,8 @@
 <script src="{{asset "watch.js"}}" defer></script>
 {{end}}{{if .Outage3D}}<link rel="stylesheet" href="{{asset "outage3d.css"}}">
 <script src="{{asset "outage3d.js"}}" defer></script>
+{{end}}{{if and .Look .Chat}}<link rel="stylesheet" href="{{asset "ask.css"}}">
+<script src="{{asset "ask.js"}}" defer></script>
 {{end}}{{if and .Guided .Look}}{{template "guide-files"}}
 {{end}}{{if .Consent}}<script src="{{asset "consent.js"}}"></script>
 {{end}}{{if .PostHogKey}}<script src="{{asset "pulse.js"}}" defer data-posthog-key="{{.PostHogKey}}" data-posthog-host="{{.PostHogHost}}" data-posthog-assets="{{.PostHogAssets}}"{{with .PostHogUI}} data-posthog-ui="{{.}}"{{end}}{{if .Viewer.SignedIn}} data-posthog-id="{{.Viewer.ID}}"{{end}}></script>{{end}}

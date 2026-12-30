@@ -274,6 +274,13 @@ type Deps struct {
 	SitesPublic, SitesPrivate bool
 	// Appointments: the page at /human is on (HUMAN_APPOINTMENTS).
 	Appointments bool
+	// Chat reports whether the visitor chat can answer now (package ask), and
+	// ChatView is what Admin shows of it. Nil: the chat is switched off.
+	Chat     func() bool
+	ChatView func(ctx context.Context) (ChatAdmin, error)
+	// ChatRules is what the privacy page says of it, from the constants that
+	// hold it. Nil: there is no chat, open or away.
+	ChatRules *ChatRules
 	// Root ends when the program does. Work that goes on after an answer
 	// runs under it.
 	Root context.Context //nolint:containedctx // handed over once, at the start
@@ -417,7 +424,7 @@ func New(d Deps) (*Web, error) {
 
 	fm["asset"], fm["logo"] = w.assetURL, w.logo
 
-	shared := []string{"layout.html", "partials.html", "impact_parts.html", "look_layout.html", "look_parts.html", "look_tower.html", "logo.html", "app_profile.html", "services_parts.html", "app_password_parts.html", "app_mail_preview.html", "app_guide.html"}
+	shared := []string{"layout.html", "partials.html", "impact_parts.html", "look_layout.html", "look_parts.html", "look_tower.html", "logo.html", "app_profile.html", "services_parts.html", "app_password_parts.html", "app_mail_preview.html", "app_guide.html", "ask_box.html"}
 
 	set := template.New("pages").Funcs(fm)
 	defined := map[string]string{} // template -> the file that defines it
@@ -545,6 +552,10 @@ type Page struct {
 
 	// Appointments: people can follow a doctor here (/human).
 	Appointments bool
+
+	// Chat puts the box of the visitor chat into the page: see askPages.
+	Chat      bool
+	ChatRules *ChatRules
 
 	// Outage3D loads the 3D view's script and styles, City the picture and the
 	// chooser of the home page.
@@ -740,6 +751,7 @@ func (w *Web) page(title, desc, canonical string) *Page {
 		owned: w.Owned, sponsors: w.Sponsors, HasUsage: w.Usage != nil, HasStorage: w.Storage != nil,
 		PostHogKey: w.PostHogKey, PostHogHost: w.PostHogHost, PostHogAssets: w.PostHogAssets, PostHogUI: w.postHogUI,
 		Track: w.SitesOn(), Sites: w.SitesOn(), Appointments: w.Appointments,
+		Chat: w.ChatOpen(), ChatRules: w.ChatRules,
 	}
 
 	worst := status.Operational
@@ -874,6 +886,10 @@ func (w *Web) html(name string, p *Page) ([]byte, error) {
 	}
 
 	p.describe()
+
+	if !askPages[name] {
+		p.Chat = false
+	}
 
 	entry := "layout"
 

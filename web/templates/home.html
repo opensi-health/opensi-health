@@ -9,11 +9,11 @@
 <h1 class="hero-title">{{tie $d.Headline}}</h1>
 <p class="what">{{$d.What}}{{with $d.Tell}}<span> {{.}}</span>{{end}}</p>
 </div>
-<div class="home-ask">{{/* The place for a question box. Empty, it takes no room; filled, it is the first thing to do here and the box to watch an app is the second. */}}</div>
+<div class="home-ask">{{if .Chat}}{{template "ask-box" dict "Next" "/#ask" "Home" true "OwnApp" .OwnApp "In" .Viewer.SignedIn}}{{if .OwnApp}}{{template "watch-box" .}}{{end}}{{end}}</div>
 {{template "now-line" $d.Now}}
 {{template "now-fine" $d.Fine}}
 {{template "look-sample" .S.Sample}}
-{{if .OwnApp}}{{template "watch-box" .}}{{else}}{{template "ai-row" dict "Lead" "Add to" "Apps" $d.Apps}}{{end}}
+{{if .Chat}}{{else if .OwnApp}}{{template "watch-box" .}}{{else}}{{template "ai-row" dict "Lead" "Add to" "Apps" $d.Apps}}{{end}}
 </div>
 {{/* The picture of the same answer. It needs a script and a graphics card,
      comes after the words, and says nothing they don't. Its one link is
@@ -27,11 +27,12 @@
 
 {{with $d.Week}}{{template "home-week" dict "W" . "Now" $.Now}}{{end}}
 {{template "home-services" $d}}
-{{template "what-we-do" .}}
+{{template "what-we-do" .}}{{if .Chat}}
+{{template "home-ai" $d}}{{end}}
 </div>
 
 {{template "look-ad" .}}
-{{template "ai-chooser" $d}}
+{{template "ai-chooser" dict "Sentence" $d.Sentence "Apps" $d.Apps "Chat" .Chat}}
 {{end}}
 
 {{/* What is wrong now, in one line. */}}
@@ -43,8 +44,10 @@
 {{/* The one thing to do here: name your own project. The answer, the one
      question and the thanks take the place of the box (static/watch.js); with
      no script the form goes to the page that does the same. It keeps what was
-     typed across the live refresh. */}}
-{{define "watch-box"}}<section id="watch" hx-preserve="true" class="watch" aria-label="Watch your own app" data-state="/watch/state">
+     typed across the live refresh. With the question box on the page that one
+     takes the address too (static/ask.js), and this form shows without a script
+     only. */}}
+{{define "watch-box"}}<section id="watch" hx-preserve="true" class="watch{{if .Chat}} by-ask{{end}}" aria-label="Watch your own app" data-state="/watch/state">
 <div data-at="ask">
 <form action="/watch" method="post" class="watch-form">
 <label for="watch-url" class="sr">Your app’s address</label>
@@ -52,7 +55,7 @@
 <button type="submit" class="btn">Watch</button>
 </form>
 <p id="watch-note" role="status"></p>
-{{template "ai-row" dict "Lead" "or use" "Apps" .D.Apps}}
+{{if not .Chat}}{{template "ai-row" dict "Lead" "or use" "Apps" .D.Apps}}{{end}}
 </div>
 <div data-at="tell" hidden>
 <p class="answer" role="status" tabindex="-1"><span data-glyph="up">{{template "answer-up"}}</span><span data-glyph="down" hidden>{{template "answer-down"}}</span><span data-answer></span></p>
@@ -75,6 +78,15 @@
 {{/* The AI apps, one press each. After it, one quiet line stands here. */}}
 {{define "ai-row"}}<div class="ai-row" data-ai><p>{{.Lead}}</p>{{range .Apps}}{{if .Front}}<a href="{{.Link}}" class="ai" data-app="{{.Name}}"{{if .Web}} target="_blank" rel="noopener"{{end}}>{{with logo .Name}}<img class="app-mark" src="{{.}}" width="26" height="26" alt="" decoding="async">{{end}}{{.Name}}</a>{{end}}{{end}}<a href="/ai" class="ai more-ai" data-chooser aria-label="Another AI app" data-tip="Another AI app">{{kicon "more"}}</a></div>
 <p class="ai-after" data-after hidden role="status"><span data-after-text></span> <a data-go rel="noopener">Open again</a> <button type="button" data-other>Other apps</button></p>{{end}}
+
+{{/* All the apps in a section of their own, where the first screen has the
+     question box. A press does what one in the list of the window does
+     (static/chooser.js); on a phone an app of the computer leads to its page. */}}
+{{define "home-ai"}}<section id="home-ai" hx-preserve="true" class="wrap home-ai" aria-labelledby="home-ai-title">
+<div class="sec-head"><div class="home-ai-head"><h2 id="home-ai-title" class="sec-title">Ask from your AI app</h2><p>Add OpenSI to the app you use, and ask it what is down.</p></div><a href="/ai" class="go">More apps →</a></div>
+<div class="ai-tiles" data-ai data-stay>{{range .Apps}}<a href="{{or .Link .Page}}" data-app="{{.Name}}" data-after="{{.After}}" data-do="{{.Do}}" data-line="{{.Line}}"{{if .Web}} target="_blank" rel="noopener"{{end}}{{if .Desk}} data-desk="{{.Page}}"{{end}}>{{template "app-mark" .}}<b>{{.Name}}</b></a>{{end}}</div>
+<p class="ai-after" data-after hidden role="status"><span data-after-text></span> <a data-go rel="noopener">Open again</a></p>
+</section>{{end}}
 
 {{/* What we do, in three points. Each picture is true: a service's status as
      read now, the app as the city draws it, and an alert in the words we send
@@ -103,9 +115,9 @@
      (static/chooser.js). */}}
 {{define "ai-chooser"}}<dialog id="chooser" class="chooser" aria-label="Use your AI" data-ask="{{.Sentence}}">
 <div class="ch-top"><button type="button" class="btn3 ch-x" data-close>Close</button></div>
-<section data-step="pick"><h2 tabindex="-1">Which AI do you use?</h2>
+{{if not .Chat}}<section data-step="pick"><h2 tabindex="-1">Which AI do you use?</h2>
 <div class="ch-apps">{{range .Apps}}<a href="{{or .Link .Page}}" data-app="{{.Name}}" data-after="{{.After}}" data-do="{{.Do}}" data-line="{{.Line}}"{{if .Web}} target="_blank" rel="noopener"{{end}}{{if .Desk}} data-desk{{end}}>{{template "app-mark" .}}{{.Name}}</a>{{end}}<a href="/ai"><i class="app-mark" aria-hidden="true">+</i>More apps</a></div>
-<p class="small on-desk">Cursor, VS Code, Claude Code and Codex are on your computer. Open this page there.</p></section>
+<p class="small on-desk">Cursor, VS Code, Claude Code and Codex are on your computer. Open this page there.</p></section>{{end}}
 <section data-step="do" hidden><h2 tabindex="-1" data-title>Add us to your app</h2>
 <p data-do-text></p><code data-code></code><a class="btn big" data-copy-go data-done="Copied" role="button">Copy</a></section>
 </dialog>{{end}}

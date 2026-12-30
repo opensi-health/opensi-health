@@ -277,7 +277,8 @@ func (h *harness) serverEnv(dir, db string, httpPort, metricsPort int, extra map
 	out := make([]string, 0, len(env))
 
 	for k, v := range env {
-		own := k == "SESSION_SECRET" || k == "ENCRYPTION_KEY" || k == "DB_PASSWORD" || k == "INGEST_SECRET" || k == "MAIN_URL"
+		own := k == "SESSION_SECRET" || k == "ENCRYPTION_KEY" || k == "DB_PASSWORD" || k == "INGEST_SECRET" || k == "MAIN_URL" ||
+			k == "AI_GATEWAY_KEY" && strings.HasPrefix(env["AI_GATEWAY_URL"], "http://127.0.0.1:")
 		if !own && v != "" && (keyLike.MatchString(k) || regexp.MustCompile(`^(AWS|AZURE|POSTHOG|STRIPE|RAZORPAY|BLUESKY|GOOGLE|RESEND)_`).MatchString(k)) {
 			h.t.Fatalf("%s would reach the process with a value", k)
 		}

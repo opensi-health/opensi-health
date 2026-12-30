@@ -5,6 +5,25 @@ first. A new section here, merged to `main`, is a release: CI tags it
 `vX.Y.Z` and pushes the image to `ghcr.io/opensi-health/opensi-health` as
 `:vX.Y.Z` and `:latest`.
 
+## v0.1.56 (2026-12-31)
+
+### Added
+
+- Where `AI_CHAT` is on: one box on the home page for a question, an error or
+  the address of your site, and one in Error help. An AI picks the answer from
+  our own sentences and readings, and can pick the wrong one. It answers about
+  services, errors and this site only. The first question needs no account, a
+  Free account has 10 a day and Pro 100. Questions go to Anthropic through
+  ZopDev's AI gateway, and we don't store them: see /privacy.
+- With it, the AI apps that can use OpenSI have a row at the end of home.
+- For who runs an instance: `AI_CHAT`, off by default, with a budget for each
+  day (`AI_CHAT_DAILY_USD`).
+
+### Changed
+
+- Home on a phone: less empty space under the city where no host is named, and
+  the pause button beside its link.
+
 ## v0.1.55 (2026-12-31)
 
 ### Added

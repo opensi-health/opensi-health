@@ -18,7 +18,9 @@
   function at(name) {
     Array.prototype.forEach.call(box.querySelectorAll('[data-at]'), function (d) { d.hidden = d.getAttribute('data-at') !== name; });
   }
-  function busy(on) { form.classList.toggle('busy', on); button.disabled = on; button.textContent = on ? 'Checking' : 'Watch'; }
+  /* For the question box, where that one took the address (static/ask.js). */
+  function heard(d) { document.dispatchEvent(new CustomEvent('opensi:watch', { detail: d })); }
+  function busy(on) { heard({ busy: on, name: app }); form.classList.toggle('busy', on); button.disabled = on; button.textContent = on ? 'Checking' : 'Watch'; }
   function say(el, name, rest) {
     el.textContent = ''; var b = document.createElement('b'); b.textContent = name; el.appendChild(b); el.appendChild(document.createTextNode(rest));
   }
@@ -40,7 +42,7 @@
       var a = all[0];
       if (a.go) { location.href = a.go; return; }
       busy(false);
-      if (a.error) { note.textContent = a.error; city(''); input.focus(); return; }
+      if (a.error) { note.textContent = a.error; heard({ error: a.error }); city(''); input.focus(); return; }
       if (!a.name) throw 0;
       app = a.name;
       one('[data-glyph="up"]').hidden = !a.up; one('[data-glyph="down"]').hidden = a.up;
@@ -66,7 +68,7 @@
       at('done'); one('[data-at="done"] .answer').focus({ preventScroll: true }); wait();
     }).catch(function () { b.disabled = false; mail.submit(); });
   });
-  one('[data-again]').addEventListener('click', function () { at('ask'); city(''); input.focus(); input.select(); });
+  one('[data-again]').addEventListener('click', function () { at('ask'); city(''); input.focus(); input.select(); heard({ again: true }); });
 
   /* The link opened in another tab, or an AI app that was just connected, adds
      the project from there. The page sees it by itself: only what is newer

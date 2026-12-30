@@ -70,6 +70,7 @@ func All() map[int64]migration.Migrate {
 		freeProPlacesKey:      run(freeProPlaces...),
 		otherCategoryKey:      run(otherCategory...),
 		usageKey:              run(usageTables...),
+		chatKey:               run(chatTables...),
 	}
 }
 
