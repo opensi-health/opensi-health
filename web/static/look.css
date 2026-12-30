@@ -1012,6 +1012,7 @@ main:has(> #live > :is(.first, .svc-first)) { padding-top: 0; }
   .ai-row p { flex: 0 0 100%; } .ai-row .ai:not(.more-ai) { flex: 1 1 0; min-width: 0; } .ai[data-app="Cursor"] { display: none; }
   .first:has([data-at="tell"]:not([hidden]), [data-at="done"]:not([hidden])) :is(.what, .now) { display: none; }
   .first > .city { flex: 1 0 320px; height: auto; margin: 0 calc(-1 * var(--side)); } .first .city:not([data-host]) .city-note { display: none; }
+  .first > .city[data-host]:not([data-off]) { margin-bottom: 48px; } .first .city-note { left: var(--side); right: var(--side); bottom: -44px; }
   .first:has(> .city[data-off]) { min-height: 0; padding-bottom: 32px; }
 }
 @media (max-width: 759px) and (max-height: 720px) { .first { padding-top: 20px; } .first-text { gap: 20px; } .first-text .now.fine { margin-top: calc(var(--space-1) - 20px); } .first > .city { flex-basis: 320px; } }
@@ -1341,7 +1342,7 @@ main .night.pad:not(.first):not(.svc-first) { --host: var(--surface-1); --ground
   .wall-stage:not([data-in-view]) *, .wall-stage:not([data-in-view]) *::before, .wall-stage:not([data-in-view]) *::after, [data-still] .wall-stage *, [data-still] .wall-stage *::before, [data-still] .wall-stage *::after { animation-play-state: paused !important; }
 }
 
-/* The close: what to do, and the source */
+/* the source, under what to do */
 @media (max-width: 759px) {
   .home { gap: 80px; }
   .home-services .find { flex: 1 1 100%; }
@@ -1358,7 +1359,6 @@ main .night.pad:not(.first):not(.svc-first) { --host: var(--surface-1); --ground
 @keyframes drop { from { opacity: 0; transform: translateY(-16px) scale(.98); } to { opacity: 1; transform: none; } }
 @keyframes draw { from { clip-path: inset(0 100% 0 0); } to { clip-path: inset(0 0 0 0); } }
 @keyframes grow-y { from { transform: scale(1, 0); } to { transform: scale(1, 1); } }
-@keyframes flow { to { stroke-dashoffset: -16; } }
 
 /* Pages: service status and incidents */
 /* The city's greens for these pages' data: deep for now and for what is

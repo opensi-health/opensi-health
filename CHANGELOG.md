@@ -22,8 +22,8 @@ first. A new section here, merged to `main`, is a release: CI tags it
 - Home is shorter and calmer. The week in three figures and seven bars comes
   first, then the services, then what you can do here as three pictures side by
   side that can be read at once. The turning ring, the drawing of the sources,
-  the two incident lists and the closing block are gone: the incidents page,
-  "How we measure" and the header have the same.
+  the two incident lists and the closing block are gone. The incidents page
+  lists every incident, and "How we measure" says where a status comes from.
 
 ## v0.1.54 (2026-12-31)
 
