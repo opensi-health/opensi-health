@@ -537,7 +537,7 @@ func serve() {
 		HostedBy: app.Config.Get("HOSTED_BY"), MailVia: mailVia(caps),
 		Busy:         watch.Last,
 		IngestSecret: s.ingestSecret, Simulated: s.simulate, Reports: reports, Interest: interest, Visitor: visitor,
-		Usage: usedBy(st, ours, now), Did: used.Did,
+		Usage: usedBy(st, ours, now), Did: used.Did, Storage: storageOf(app.Config.Get),
 		Caps: caps, PrivateChecks: mine.load(), Launch: acct.launch, CompareMinDays: web.RankMinDays,
 		Sites: tracked, SitesPublic: s.sitesPublic, SitesPrivate: s.sitesPrivate, Root: root,
 		PostHogKey: tracker.Key, PostHogHost: tracker.Host, PostHogAssets: tracker.AssetHost(), PostHogProxy: analyticsPath, Track: tracker.Capture,

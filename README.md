@@ -758,6 +758,14 @@ new build: names with commas between them (`LOGOS_OFF=openai,openai-codex`),
 or `all`. Those show two letters again, and the picture itself is no longer
 served. See [`docs/LOGOS.md`](docs/LOGOS.md).
 
+### Storage
+
+Set `S3_BUCKET_NAME`, `S3_REGION`, `S3_ACCESS_KEY_ID` and
+`S3_SECRET_ACCESS_KEY` to give admins `/admin/storage`: a button that writes a
+small test file to the bucket, reads it back and deletes it, and says which
+step failed. The key needs `s3:PutObject`, `s3:GetObject` and
+`s3:DeleteObject`. Nothing else uses the bucket yet.
+
 ### Analytics
 
 Set `AHREFS_KEY` to an Ahrefs Web Analytics site key to load its script on

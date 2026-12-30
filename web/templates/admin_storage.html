@@ -1,0 +1,18 @@
+{{define "content"}}
+{{$d := .D}}
+<div class="ph"><div><span class="over">Admin</span><h1>Storage</h1><p>The bucket attached to this server. The check writes a small test file, reads it back and deletes it. It touches nothing else in the bucket.</p></div>
+{{if $d.Ready}}<div class="acts"><form method="post" action="/admin/storage" class="inline"><input type="hidden" name="csrf" value="{{.Viewer.CSRF}}"><button type="submit" class="bt bt-p">{{if $d.Steps}}Check again{{else}}Check the bucket{{end}}</button></form></div>{{end}}</div>
+{{if $d.Missing}}<p class="err" role="alert">Not set: {{join $d.Missing ", "}}. The bucket can’t be used without {{if eq (len $d.Missing) 1}}it{{else}}them{{end}}.</p>{{end}}
+{{if $d.Wrong}}<p class="err" role="alert">The value can’t be right: {{join $d.Wrong ", "}}.</p>{{end}}
+{{if $d.Busy}}<p class="err" role="alert">A check is running already. Try again in a few seconds.</p>{{end}}
+
+{{if $d.Steps}}<section class="pane ops" id="result"><div class="pane-h"><h2>{{if $d.OK}}The bucket works{{else}}The bucket doesn’t work{{end}}</h2><span class="sub">{{$d.At}}</span></div>
+{{range $d.Steps}}<div class="op"><div class="t"><b>{{.Name}}</b><p>{{if .Err}}{{.Err}}{{else}}{{.Took}}{{end}}</p></div>{{if .Err}}<span class="pill pill-major-outage">{{dot "major-outage"}}Failed</span>{{else}}<span class="pill pill-ok">{{dot "ok"}}Worked</span>{{end}}</div>
+{{end}}{{with $d.Left}}<div class="pane-f"><span class="help">The test file may still be in the bucket: {{.}}</span></div>{{end}}
+</section>{{end}}
+
+<section class="pane" id="bucket"><div class="pane-h"><h2>This bucket</h2></div><dl class="dl near">
+<dt>Name</dt><dd>{{or $d.Bucket "not set"}}</dd>
+<dt>Region</dt><dd>{{or $d.Region "not set"}}</dd>
+</dl></section>
+{{end}}

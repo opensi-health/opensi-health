@@ -5,6 +5,15 @@ first. A new section here, merged to `main`, is a release: CI tags it
 `vX.Y.Z` and pushes the image to `ghcr.io/opensi-health/opensi-health` as
 `:vX.Y.Z` and `:latest`.
 
+## v0.1.55 (2026-12-31)
+
+### Added
+
+- Admin: with a storage bucket attached (`S3_BUCKET_NAME`, `S3_REGION`,
+  `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY`), `/admin/storage` checks it. It
+  writes a small test file, reads it back, deletes it and says which step
+  failed. Without a bucket nothing changes.
+
 ## v0.1.54 (2026-12-31)
 
 More of Piyush Singh's design is on the public pages.
