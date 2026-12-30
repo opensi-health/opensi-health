@@ -92,10 +92,10 @@ const signsFile = "city-signs.webp"
 
 // hostOf is the listed service of the company that hosts this instance
 // (HOSTED_BY), or nil. Its tower keeps its place in the city whatever happens,
-// and the city says why it is there.
+// and the city says why it is there. A service outside AI has no building.
 func (w *Web) hostOf() *catalog.Service {
 	s := w.Config.Get().Catalog.Resolve(strings.ToLower(strings.TrimSpace(w.HostedBy)))
-	if s == nil || !w.logos[s.Slug] {
+	if s == nil || s.Category == catalog.CatOther || !w.logos[s.Slug] {
 		return nil
 	}
 

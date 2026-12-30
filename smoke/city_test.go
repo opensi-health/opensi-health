@@ -99,6 +99,9 @@ func TestTheCityHasAFixedNumberOfLogos(t *testing.T) {
 		says("all is well", `[]`, 0, "openai", "anthropic")
 		says("one that isn't well known is down", `["groq"]`, 0, "groq", "openai", "anthropic")
 		says("more are down than there are places", `["groq", "elevenlabs", "replicate", "cohere", "together", "runway", "pinecone", "fireworks", "stability", "deepseek", "cursor", "openai"]`, 1, []string{"groq", "elevenlabs", "replicate", "cohere"}[:min(4, seats-2)]...)
+		// The worst has a place though the others have one of their own.
+		says("all is well again", `[]`, 0, "openai", "anthropic")
+		says("the well-known ones are down and another is worse", `["groq", "openai", "anthropic", "gemini-api"]`, 1, "groq", "openai", "anthropic")
 		// One gives its place back to a service that has another by then.
 		says("three are down", `["groq", "elevenlabs", "replicate"]`, 0, "groq", "elevenlabs", "replicate")
 		says("another takes the first one's place", `["elevenlabs", "replicate", "gemini-api"]`, 0, "elevenlabs", "replicate", "gemini-api")

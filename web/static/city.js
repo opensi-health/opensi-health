@@ -219,7 +219,10 @@ window.openSICity = function (box, stage) {
     var home = city.seats, n = home.length, paid = places(n, l), out = [], i;
     if (n > 8 && desk && paid.length) desk.forEach(function (d) { home[d[0]].h = d[1]; });
     if (n !== tower) { held = {}; tower = n; }
-    var bad = city.all.filter(function (s) { return s.need > 0 && s.logo; }).sort(function (a, b) { return a.need - b.need; }).slice(0, n - paid.length);
+    var bad = city.all.filter(function (s) { return s.need > 0 && s.logo; }).sort(function (a, b) { return a.need - b.need; });
+    /* A host that is well has one of the places, so there is one fewer. */
+    var room = n - paid.length, at = home.findIndex(keeps);
+    bad = bad.slice(0, open(at) && bad.slice(0, room).indexOf(home[at]) < 0 ? room - 1 : room);
     function open(i) { return i >= 0 && i < n && !out[i] && !paid.some(function (q) { return q.at === i; }); }
     function free(s) { return out.indexOf(s) < 0; }
     bad.forEach(function (s) { if (open(held[s.s])) out[held[s.s]] = s; });
