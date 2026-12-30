@@ -227,9 +227,13 @@ func TestUXHomeLayout(t *testing.T) {
 		// No tile's words reach outside their tile, and no tile outside the
 		// margins of the heading over the list. Which services stand there differs with
 		// the hour, so every tile of a phone gets a long name and long words.
+		// Where the list moves, it is the frame that keeps to the margins and
+		// cuts what is outside it.
 		if got := p.str(`(function(){ var h = document.querySelector(".home-services .sec-head").getBoundingClientRect(), out = [];
 			var tiles = [...document.querySelectorAll(".wall-of li")].filter(e => e.offsetParent);
 			if (!tiles.length) return "no tile is shown";
+			var frame = document.querySelector("#watched [data-drift]"), f = frame && frame.getBoundingClientRect();
+			if (f && (getComputedStyle(frame).overflowX !== "hidden" || f.left < h.left - 1 || f.right > h.right + 1)) return "the frame of the moving rows";
 			tiles.forEach(function (li, i) {
 				var name = li.querySelector("b"), state = li.querySelector("small");
 				if (document.documentElement.clientWidth < 760) {
@@ -240,7 +244,7 @@ func TestUXHomeLayout(t *testing.T) {
 				}
 				var box = li.getBoundingClientRect(), g = document.createRange();
 				[name, state].filter(Boolean).forEach(function (e) { g.selectNodeContents(e); var r = g.getBoundingClientRect();
-					if (r.left < box.left - 1 || r.right > box.right + 1 || r.left < h.left - 1 || r.right > h.right + 1) out.push(e.textContent); });
+					if (r.left < box.left - 1 || r.right > box.right + 1 || !f && (r.left < h.left - 1 || r.right > h.right + 1)) out.push(e.textContent); });
 			});
 			return out.join(", "); })()`); got != "" {
 			failf(t, "/ at %d: these words leave their tile or the page's margins: %s", w, got)

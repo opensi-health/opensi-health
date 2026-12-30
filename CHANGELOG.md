@@ -32,6 +32,8 @@ More of Piyush Singh's design is on the public pages.
 - "That page isn’t here" has all its parts on one middle line.
 - Home: the link to the open incidents no longer lies over part of the line
   under it.
+- Home: "Services affected" counts every service of an incident that hit
+  several.
 - "Get started" opens on Billing without JavaScript too.
 
 ## v0.1.53 (2026-12-30)

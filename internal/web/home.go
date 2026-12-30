@@ -539,7 +539,7 @@ func (w *Web) homeOf(p *Page) *Page {
 		"Headline": heroHeadline, "What": whatWeSay(p.OwnApp()), "Tell": tellOf(p.OwnApp(), p.Can(account.FeatureAlerts)), "Channels": p.AlertChannels(), "Sentence": p.aiSentence(), "Now": line, "Board": board,
 		"All": all, "City": w.cityOf(s, p.Now), "Signs": w.signsURL(), "Apps": chooserApps(w.BaseURL+"/mcp", p.MyServices),
 		"Shown": shownTile(board.Watched), "Alert": alertShown(s, p.Now), "More": moreOf(p.S),
-		"Week": weekOf(listed, FirstRead(s), p.Now), "Latest": latestOf(listed),
+		"Week": weekOf(listed, incidentRows(s), FirstRead(s), p.Now), "Latest": latestOf(listed),
 	}
 
 	return p
@@ -590,44 +590,41 @@ const homeRankMax = 5
 // counted start, as the monthly report counts it. One not begun, one the
 // provider opened before we saw it, and a long-running regional event count
 // in nothing. It is nil until we have read for a whole week.
-func weekOf(rows []listRow, first, now time.Time) *homeWeek {
+//
+// The services are counted from each, the incidents of every service: a row of
+// the list has one name, and an incident of two services is one of both.
+func weekOf(rows []listRow, each []incidentRow, first, now time.Time) *homeWeek {
 	week := now.Add(-weekDays * 24 * time.Hour)
 	if first.IsZero() || first.After(week) {
 		return nil
 	}
 
-	w, hit, top := homeWeek{Days: make([]weekDay, weekDays)}, map[string]int{}, 0
+	w, top := homeWeek{Days: make([]weekDay, weekDays)}, 0
+	counts := func(inc *incident.Incident) bool {
+		at := inc.CountStart()
 
-	var order []listRow // the first row of each service hit
+		return !at.After(now) && !at.Before(week) && !apartStart(inc)
+	}
 
 	for i := range w.Days {
 		w.Days[i].End = week.Add(time.Duration(i+1) * 24 * time.Hour)
 	}
 
 	for _, r := range rows {
-		at := r.I.CountStart()
-		if at.After(now) || at.Before(week) || r.I.Detail.LongRunning || r.I.Detail.AlreadyOpen {
+		if !counts(r.I) {
 			continue
 		}
 
 		w.Incidents++
 
-		if hit[r.Name] == 0 {
-			order = append(order, r)
-		}
-
-		hit[r.Name]++
-
 		if r.I.Severity == status.Major { // at its worst: one that eased was still a major outage
 			w.Major++
 		}
 
-		d := &w.Days[min(int(at.Sub(week)/(24*time.Hour)), weekDays-1)]
+		d := &w.Days[min(int(r.I.CountStart().Sub(week)/(24*time.Hour)), weekDays-1)]
 		d.N++
 		top = max(top, d.N)
 	}
-
-	w.Hit = len(hit)
 
 	for i, d := range w.Days {
 		if top > 0 {
@@ -635,11 +632,42 @@ func weekOf(rows []listRow, first, now time.Time) *homeWeek {
 		}
 	}
 
-	// Most first; among equals, the one hit most lately, as the list is newest first.
-	slices.SortStableFunc(order, func(a, b listRow) int { return hit[b.Name] - hit[a.Name] })
+	var (
+		order []incidentRow // the first row of each service hit
+		hit   = map[string]int{}
+		seen  = map[[2]string]bool{}
+	)
+
+	for _, r := range each {
+		// Another product of the provider is no service of ours.
+		if !counts(r.I) || r.I.Detail.Other != "" {
+			continue
+		}
+
+		// Kept twice, it is still one incident of the provider's.
+		if v := r.I.Detail.Vendor; v != nil && r.I.FromOfficial() {
+			key := [2]string{r.I.Service, v.Key}
+			if seen[key] {
+				continue
+			}
+
+			seen[key] = true
+		}
+
+		if hit[r.I.Service] == 0 {
+			order = append(order, r)
+		}
+
+		hit[r.I.Service]++
+	}
+
+	w.Hit = len(order)
+
+	// Most first; among equals, the one hit most lately, as they are newest first.
+	slices.SortStableFunc(order, func(a, b incidentRow) int { return hit[b.I.Service] - hit[a.I.Service] })
 
 	for _, r := range order[:min(len(order), homeRankMax)] {
-		n, most := hit[r.Name], hit[order[0].Name]
+		n, most := hit[r.I.Service], hit[order[0].I.Service]
 		w.Rank = append(w.Rank, weekRank{Name: r.Name, Slug: r.I.Service, D: r.D, N: n, Share: (n*100 + most/2) / most})
 	}
 

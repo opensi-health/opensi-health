@@ -70,7 +70,7 @@ func TestNamedAliasPage(t *testing.T) {
 	for _, at := range []struct {
 		path, in string
 		always   bool
-	}{{"/tools", "#live", true}, {"/", "#watched", false}} {
+	}{{"/tools", "#live", true}, {"/", "#watched li:not([aria-hidden])", false}} {
 		p.see(at.path, p.goTo(at.path), 200, "")
 
 		if n := p.num(`document.querySelectorAll('` + at.in + ` a[data-service="chatgpt"], ` + at.in + ` a[href="/status/chatgpt"]').length`); n != 0 {
@@ -85,8 +85,13 @@ func TestNamedAliasPage(t *testing.T) {
 		}
 
 		if !at.always {
-			if all := p.num(`document.querySelectorAll('#watched a[data-service]').length`); all != 12 {
+			if all := p.num(`document.querySelectorAll('#watched li:not([aria-hidden]) a[data-service]').length`); all != 12 {
 				fatalf(t, "/: the list has %v services, want the twelve most watched", all)
+			}
+
+			// The copies that close the moving rows are for the eye alone.
+			if n := p.num(`[...document.querySelectorAll('#watched [aria-hidden] a')].filter(a => a.tabIndex !== -1).length`); n != 0 {
+				failf(t, "/: %v copies of the moving rows are in the tab order", n)
 			}
 
 			t.Logf("/: openai is %v times on the list", n)

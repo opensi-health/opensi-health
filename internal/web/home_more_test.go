@@ -19,6 +19,47 @@ func weekRow(name string, at time.Time, level status.Status) listRow {
 	return r
 }
 
+// eachOf is the incidents of rows that merge none.
+func eachOf(rows []listRow) []incidentRow {
+	out := make([]incidentRow, 0, len(rows))
+	for _, r := range rows {
+		out = append(out, r.incidentRow)
+	}
+
+	return out
+}
+
+// An incident of a provider over two services is one incident of the week and
+// one of each service. Kept twice for a service it is one of it, and one of
+// another product of the provider is no service's.
+func TestAnIncidentOfTwoServicesCountsForBoth(t *testing.T) {
+	t.Parallel()
+
+	now := time.Date(2026, 12, 30, 12, 0, 0, 0, time.UTC)
+	at := func(name, key string) listRow {
+		r := weekRow(name, now.Add(-time.Hour), status.Major)
+		r.I.Detail.Source = incident.SourceOfficial
+		r.I.Detail.Vendor = &incident.Vendor{Key: key}
+
+		return r
+	}
+
+	other := at("Claude", "3")
+	other.Name, other.I.Detail.Other = "Other Anthropic product", "Console"
+
+	each := eachOf([]listRow{at("Claude", "1"), at("Claude Code", "1"), at("Claude", "1"), at("Claude Code", "2"), other})
+	w := weekOf([]listRow{at("Claude", "1"), at("Claude Code", "2"), other}, each, now.Add(-9*24*time.Hour), now)
+
+	var got []string
+	for _, r := range w.Rank {
+		got = append(got, fmt.Sprint(r.Name, " ", r.N))
+	}
+
+	if w.Incidents != 3 || w.Hit != 2 || w.More != 0 || strings.Join(got, ", ") != "Claude Code 2, Claude 1" {
+		t.Errorf("the week is %d incidents, %d services, %v and %d more", w.Incidents, w.Hit, got, w.More)
+	}
+}
+
 // The home page has the week's figures and its seven bars, and none of them
 // while we have read for less than a week.
 func TestTheHomePageHasTheWeek(t *testing.T) {
@@ -27,7 +68,7 @@ func TestTheHomePageHasTheWeek(t *testing.T) {
 	w, _ := site(t)
 	p := w.homeOf(w.page("", "", "/"))
 
-	for _, week := range []*homeWeek{nil, weekOf(nil, w.Now().Add(-8*24*time.Hour), w.Now())} {
+	for _, week := range []*homeWeek{nil, weekOf(nil, nil, w.Now().Add(-8*24*time.Hour), w.Now())} {
 		p.D.(map[string]any)["Week"] = week
 
 		body, err := w.html("home", p)
@@ -49,7 +90,7 @@ func TestTheHomePageShowsTheNewestIncidents(t *testing.T) {
 	w, _ := site(t)
 	p := w.homeOf(w.page("", "", "/"))
 	d := p.D.(map[string]any)
-	d["Week"] = weekOf(nil, w.Now().Add(-8*24*time.Hour), w.Now())
+	d["Week"] = weekOf(nil, nil, w.Now().Add(-8*24*time.Hour), w.Now())
 
 	latest := latestOf(w.listRows(w.Engine.Snapshot().Public(), listFilter{}, w.Now()))
 	if len(latest.Rows) == 0 {
@@ -126,7 +167,8 @@ func TestTheWeekRanksItsServices(t *testing.T) {
 		rows = append(rows, weekRow(name, now.Add(-2*day), status.Degraded))
 	}
 
-	w := weekOf(append(rows, weekRow("Before", now.Add(-8*day), status.Major)), now.Add(-9*day), now)
+	rows = append(rows, weekRow("Before", now.Add(-8*day), status.Major))
+	w := weekOf(rows, eachOf(rows), now.Add(-9*day), now)
 
 	var got []string
 	for _, r := range w.Rank {
@@ -154,11 +196,12 @@ func TestThisWeekCounts(t *testing.T) {
 	long, already, eased := weekRow("Long", now.Add(-day), status.Major), weekRow("Already", now.Add(-day), status.Major), weekRow("B", now.Add(-4*day), status.Major)
 	long.I.Detail.LongRunning, already.I.Detail.AlreadyOpen, eased.I.Current = true, true, status.Degraded
 
-	w := weekOf([]listRow{
+	rows := []listRow{
 		weekRow("A", now, status.Major), weekRow("A", now.Add(-2*day), status.Degraded), weekRow("A", now.Add(-3*day), status.Partial),
 		eased, weekRow("B", now.Add(-2*day), status.Degraded), weekRow("C", week, status.Degraded),
 		weekRow("Before", week.Add(-time.Nanosecond), status.Major), weekRow("Later", now.Add(time.Hour), status.Major), long, already,
-	}, week, now)
+	}
+	w := weekOf(rows, eachOf(rows), week, now)
 
 	if w.Incidents != 6 || w.Major != 2 || w.Hit != 3 {
 		t.Errorf("the week is %+v", w)
@@ -182,15 +225,15 @@ func TestTheWeekNeedsAWeekOfReadings(t *testing.T) {
 
 	now := time.Date(2026, 12, 25, 12, 0, 0, 0, time.UTC)
 
-	if w := weekOf(nil, now.Add(-7*24*time.Hour+time.Second), now); w != nil {
+	if w := weekOf(nil, nil, now.Add(-7*24*time.Hour+time.Second), now); w != nil {
 		t.Errorf("six days and some make %+v", w)
 	}
 
-	if w := weekOf(nil, time.Time{}, now); w != nil {
+	if w := weekOf(nil, nil, time.Time{}, now); w != nil {
 		t.Errorf("no reading makes %+v", w)
 	}
 
-	if w := weekOf(nil, now.Add(-8*24*time.Hour), now); w == nil || len(w.Days) != 7 || w.Incidents != 0 {
+	if w := weekOf(nil, nil, now.Add(-8*24*time.Hour), now); w == nil || len(w.Days) != 7 || w.Incidents != 0 {
 		t.Errorf("a quiet week is %+v", w)
 	}
 }
