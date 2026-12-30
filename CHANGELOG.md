@@ -17,6 +17,14 @@ first. A new section here, merged to `main`, is a release: CI tags it
   logo in the city, if it is a service we list, and the note under the city says
   that it hosts the site.
 
+### Changed
+
+- Home is shorter and calmer. The services come first, then the week in three
+  figures and seven bars, then what you can do here as three pictures side by
+  side that can be read at once. The turning ring, the drawing of the sources,
+  the two incident lists and the closing block are gone: the incidents page,
+  "How we measure" and the header have the same.
+
 ## v0.1.54 (2026-12-31)
 
 More of Piyush Singh's design is on the public pages.

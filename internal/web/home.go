@@ -12,7 +12,6 @@ import (
 	"gofr.dev/pkg/gofr/http/response"
 
 	"github.com/opensi-health/opensi-health/internal/account"
-	"github.com/opensi-health/opensi-health/internal/catalog"
 	"github.com/opensi-health/opensi-health/internal/engine"
 	"github.com/opensi-health/opensi-health/internal/incident"
 	"github.com/opensi-health/opensi-health/internal/status"
@@ -539,7 +538,7 @@ func (w *Web) homeOf(p *Page) *Page {
 		"Headline": heroHeadline, "What": whatWeSay(p.OwnApp()), "Tell": tellOf(p.OwnApp(), p.Can(account.FeatureAlerts)), "Channels": p.AlertChannels(), "Sentence": p.aiSentence(), "Now": line, "Board": board,
 		"All": all, "City": w.cityOf(s, p.Now), "Signs": w.signsURL(), "Host": w.hostOf(), "Apps": chooserApps(w.BaseURL+"/mcp", p.MyServices),
 		"Shown": shownTile(board.Watched), "Alert": alertShown(s, p.Now), "More": moreOf(p.S),
-		"Week": weekOf(listed, incidentRows(s), FirstRead(s), p.Now), "Latest": latestOf(listed),
+		"Week": weekOf(listed, incidentRows(s), FirstRead(s), p.Now),
 	}
 
 	return p
@@ -564,26 +563,13 @@ func (d weekDay) Y() int { return 100 - d.Share }
 // weekDays is how many days "This week" is of.
 const weekDays = 7
 
-// weekRank is a service of the ranking: its incidents this week and their
-// share of the largest, in percent, for its meter.
-type weekRank struct {
-	Name, Slug string
-	D          *catalog.Service
-	N, Share   int
-}
-
 // homeWeek is "This week": the incidents of the last seven days, how many of
 // them were a major outage, how many services they hit, the incidents of each
-// day, and the services with the most of them, with how many more were hit.
+// day.
 type homeWeek struct {
 	Incidents, Major, Hit int
 	Days                  []weekDay
-	Rank                  []weekRank
-	More                  int
 }
-
-// homeRankMax is how many services the ranking of the week shows.
-const homeRankMax = 5
 
 // weekOf counts the week from the rows of the incidents list, so a vendor's
 // incident over several services counts as the list shows it, each from its
@@ -632,77 +618,16 @@ func weekOf(rows []listRow, each []incidentRow, first, now time.Time) *homeWeek 
 		}
 	}
 
-	var (
-		order []incidentRow // the first row of each service hit
-		hit   = map[string]int{}
-		seen  = map[[2]string]bool{}
-	)
+	hit := map[string]bool{}
 
 	for _, r := range each {
 		// Another product of the provider is no service of ours.
-		if !counts(r.I) || r.I.Detail.Other != "" {
-			continue
+		if counts(r.I) && r.I.Detail.Other == "" {
+			hit[r.I.Service] = true
 		}
-
-		// Kept twice, it is still one incident of the provider's.
-		if v := r.I.Detail.Vendor; v != nil && r.I.FromOfficial() {
-			key := [2]string{r.I.Service, v.Key}
-			if seen[key] {
-				continue
-			}
-
-			seen[key] = true
-		}
-
-		if hit[r.I.Service] == 0 {
-			order = append(order, r)
-		}
-
-		hit[r.I.Service]++
 	}
 
-	w.Hit = len(order)
-
-	// Most first; among equals, the one hit most lately, as they are newest first.
-	slices.SortStableFunc(order, func(a, b incidentRow) int { return hit[b.I.Service] - hit[a.I.Service] })
-
-	for _, r := range order[:min(len(order), homeRankMax)] {
-		n, most := hit[r.I.Service], hit[order[0].I.Service]
-		w.Rank = append(w.Rank, weekRank{Name: r.Name, Slug: r.I.Service, D: r.D, N: n, Share: (n*100 + most/2) / most})
-	}
-
-	w.More = len(order) - len(w.Rank)
+	w.Hit = len(hit)
 
 	return &w
-}
-
-// homeRecentMax is how many of the newest incidents the home page lists.
-const homeRecentMax = 5
-
-// homeLatest is the newest incidents and how many more the incidents page lists.
-type homeLatest struct {
-	Rows []listRow
-	More int
-}
-
-// latestOf is the newest incidents of the list, in its order: newest first.
-// One whose start we didn't see, as it was open before we first read the
-// service or runs for weeks in a region, has no "3 h ago" to say: it is one of
-// the more, which the incidents page tells of.
-func latestOf(rows []listRow) homeLatest {
-	out := homeLatest{Rows: make([]listRow, 0, homeRecentMax)}
-
-	for _, r := range rows {
-		if len(out.Rows) == homeRecentMax {
-			break
-		}
-
-		if !apartStart(r.I) {
-			out.Rows = append(out.Rows, r)
-		}
-	}
-
-	out.More = len(rows) - len(out.Rows)
-
-	return out
 }

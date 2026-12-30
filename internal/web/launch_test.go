@@ -72,7 +72,7 @@ func TestTheFirstScreenSaysWhatTheSiteDoes(t *testing.T) {
 
 	// The order of the page.
 	at := -1
-	for _, part := range []string{`class="hero-title"`, `class="what"`, `id="now"`, `id="watch"`, `id="city"`, `id="what"`, `href="/methodology"`, `id="watched"`, `id="provider-search"`} {
+	for _, part := range []string{`class="hero-title"`, `class="what"`, `id="now"`, `id="watch"`, `id="city"`, `id="watched"`, `id="provider-search"`, `id="what"`, `href="/methodology"`} {
 		i := strings.Index(body[strings.Index(body, "<main"):], part)
 		if i <= at {
 			t.Errorf("%s is at %d, want it after what stands before it (%d)", part, i, at)

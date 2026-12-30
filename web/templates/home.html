@@ -25,10 +25,9 @@
 {{end}}{{if $sp.Open}}<a class="city-ask" href="/sponsor">Your logo here?</a>
 {{end}}</section>
 
-{{with $d.Week}}{{template "home-week" dict "W" . "L" $d.Latest "Now" $.Now}}{{end}}
-{{template "what-we-do" .}}
 {{template "home-services" $d}}
-{{template "home-close" .}}
+{{with $d.Week}}{{template "home-week" dict "W" . "Now" $.Now}}{{end}}
+{{template "what-we-do" .}}
 </div>
 
 {{template "look-ad" .}}
@@ -82,33 +81,16 @@
      for an incident on the site. */}}
 {{define "what-we-do"}}{{$d := .D}}<section id="what" class="wrap what-we-do" aria-labelledby="what-title">
 <h2 id="what-title" class="sec-title">{{kicon "bell"}}Know when something breaks</h2>
-<div class="story cycle" data-reveal>
-<div class="ring"><div class="wheel" aria-hidden="true"><svg class="wheel-ring" viewBox="0 0 100 100"><circle class="track" cx="50" cy="50" r="46" pathLength="100"/><circle class="run" cx="50" cy="50" r="46" pathLength="100"/></svg><span class="orbit"><i></i></span><span class="node n1">{{kicon "search"}}</span>{{if or .OwnApp .Track}}<span class="node n2">{{kicon "pulse"}}</span>{{end}}{{if .Can "alerts"}}<span class="node n3">{{kicon "bell"}}</span>{{end}}
-<div class="stage">
-<div class="demo demo-ask" aria-hidden="true"><p class="demo-field">{{kicon "search"}}<span class="typed">Is {{with $d.Shown}}{{.Name}}{{else}}ChatGPT{{end}} down?</span></p>{{with $d.Shown}}<p class="demo-answer">{{template "mark" dict "D" .V.Def "Size" ""}}<span><b>{{.Name}}</b><span class="st {{sk .Status}}">{{glyph .Status}}{{.Detail}}</span></span></p>{{end}}<p class="demo-sources"><span>{{kicon "globe"}}Status page</span><span>{{kicon "pulse"}}Our checks</span><span>{{kicon "flag"}}Reports</span></p></div>
-{{if or .OwnApp .Track}}<div class="demo demo-own" aria-hidden="true"><span class="demo-tag">Example</span><p class="demo-host"><span class="host"><i class="live-dot"></i>yourapp.com</span><span class="demo-say"><span class="say-up">{{template "answer-up"}}Up</span><span class="say-down">{{template "answer-down"}}Down</span></span></p><p class="demo-ticks"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i class="bad"></i><i></i><i></i><i></i><i></i></p><p class="demo-axis"><span>24 hours ago</span><span>now</span></p><p class="demo-stats"><span><b>99.7%</b> up</span><span><b>288</b> checks</span><span><b>1</b> failed</span></p></div>{{end}}
-{{if .Can "alerts"}}<div class="demo demo-mail" aria-hidden="true"><span class="demo-tag">Example</span><div class="notes">{{with $d.Alert}}<div class="slot"><div class="mail"><p class="demo-from"><b>OpenSI Health</b><span>now</span></p><div class="shot-alert {{sk .Status}}"><b>{{.Name}}: {{.State}}</b><p>{{.Name}} {{.Has}}.{{with .Title}} {{.}}.{{end}}</p></div></div></div>{{end}}<div class="slot"><div class="note note-down"><p class="demo-from"><b>OpenSI Health</b><span>now</span></p><p class="note-body">{{template "answer-down"}}yourapp.com is down</p></div></div><div class="slot"><div class="note note-up"><p class="demo-from"><b>OpenSI Health</b><span>now</span></p><p class="note-body">{{template "answer-up"}}yourapp.com is back up</p></div></div></div></div>{{end}}
-</div></div>{{template "pause"}}</div>
-<ol class="steps">
-<li class="step-1"><span class="num">1</span><div class="proof-text"><h3>Is it them or you?</h3><p><a href="/down-or-me">Paste your error message →</a></p></div></li>
-{{if or .OwnApp .Track}}<li class="step-2"><span class="num">2</span><div class="proof-text">{{if .OwnApp}}<h3>Watch your own app</h3><p>We check it every 5 minutes.</p>{{else}}<h3>A page for your own app</h3>{{end}}{{if .Track}}<p><a href="/add">Give it a public page and a badge</a></p>{{end}}</div></li>{{end}}
-{{if .Can "alerts"}}<li class="step-3"><span class="num">3</span><div class="proof-text"><h3>Alerts where you work</h3><p>{{$d.Channels}}</p><p><a href="/alerts">Set up alerts →</a></p></div></li>{{end}}
-</ol>
-</div>
-{{template "how-flow" .}}
+<ul class="story" data-reveal>
+<li><div class="demo" aria-hidden="true"><p class="demo-field">{{kicon "search"}}<span class="typed">Is {{with $d.Shown}}{{.Name}}{{else}}ChatGPT{{end}} down?</span></p>{{with $d.Shown}}<p class="demo-answer">{{template "mark" dict "D" .V.Def "Size" ""}}<span><b>{{.Name}}</b><span class="st {{sk .Status}}">{{glyph .Status}}{{.Detail}}</span></span></p>{{end}}<p class="demo-sources"><span>{{kicon "globe"}}Status page</span><span>{{kicon "pulse"}}Our checks</span><span>{{kicon "flag"}}Reports</span></p></div>
+<div class="proof-text"><h3>Is it them or you?</h3><p><a href="/down-or-me">Paste your error message →</a></p></div></li>
+{{if or .OwnApp .Track}}<li><div class="demo" aria-hidden="true"><span class="demo-tag">Example</span><p class="demo-host"><span class="host">yourapp.com</span><span class="demo-say">{{template "answer-up"}}Up</span></p><p class="demo-ticks"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i class="bad"></i><i></i><i></i><i></i><i></i></p><p class="demo-axis"><span>24 hours ago</span><span>now</span></p><p class="demo-stats"><span><b>99.7%</b> up</span><span><b>288</b> checks</span><span><b>1</b> failed</span></p></div>
+<div class="proof-text">{{if .OwnApp}}<h3>Watch your own app</h3><p>We check it every 5 minutes.</p>{{else}}<h3>A page for your own app</h3>{{end}}{{if .Track}}<p><a href="/add">Give it a public page and a badge</a></p>{{end}}</div></li>{{end}}
+{{if .Can "alerts"}}<li><div class="demo" aria-hidden="true"><span class="demo-tag">Example</span><div class="notes">{{with $d.Alert}}<div class="slot"><div class="mail"><p class="demo-from"><b>OpenSI Health</b><span>now</span></p><div class="shot-alert {{sk .Status}}"><b>{{.Name}}: {{.State}}</b><p>{{.Name}} {{.Has}}.{{with .Title}} {{.}}.{{end}}</p></div></div></div>{{end}}<div class="slot"><div class="note"><p class="demo-from"><b>OpenSI Health</b><span>now</span></p><p class="note-body">{{template "answer-down"}}yourapp.com is down</p></div></div><div class="slot"><div class="note"><p class="demo-from"><b>OpenSI Health</b><span>now</span></p><p class="note-body">{{template "answer-up"}}yourapp.com is back up</p></div></div></div></div>
+<div class="proof-text"><h3>Alerts where you work</h3><p>{{$d.Channels}}</p><p><a href="/alerts">Set up alerts →</a></p></div></li>{{end}}
+</ul>
+<div class="basis"><p>Each company’s own page shows only that company. {{$d.Basis}} <a href="/methodology">How we measure</a></p><p>We’re independent, not affiliated with any provider.</p></div>
 </section>{{end}}
-
-{{/* Where the answers come from and where they go, drawn: three sources
-     into one place, and out to you. The dots on the lines move while the
-     diagram is in view; the words under it are the basis, said once. */}}
-{{define "how-flow"}}{{$d := .D}}<div class="flow" data-reveal>{{template "pause"}}
-<ul class="flow-in" aria-label="Where it comes from"><li>{{kicon "globe"}}Official status pages</li><li>{{kicon "pulse"}}Our own checks</li><li>{{kicon "flag"}}User reports</li></ul>
-<svg class="flow-lines" viewBox="0 0 100 120" preserveAspectRatio="none" aria-hidden="true"><path d="M0 20C50 20 50 60 100 60"/><path d="M0 60H100"/><path d="M0 100C50 100 50 60 100 60"/></svg>
-<p class="flow-hub"><span class="hub-mark" aria-hidden="true"><i></i><i></i><i></i><i></i></span><b>OpenSI Health</b></p>
-<svg class="flow-lines" viewBox="0 0 100 120" preserveAspectRatio="none" aria-hidden="true"><path d="M0 60C50 60 50 20 100 20"/><path d="M0 60H100"/><path d="M0 60C50 60 50 100 100 100"/></svg>
-<ul class="flow-out" aria-label="Where it goes"><li>{{kicon "grid"}}A page per service</li>{{if .Can "alerts"}}<li>{{kicon "mail"}}An alert to you</li>{{else}}<li>{{kicon "bell"}}This page, live</li>{{end}}<li>{{kicon "layers"}}An API</li></ul>
-<div class="basis flow-note"><p>Each company’s own page shows only that company. {{$d.Basis}} <a href="/methodology">How we measure</a></p><p>We’re independent, not affiliated with any provider.</p></div>
-</div>{{end}}
 
 {{/* What stops everything that moves by itself on the page. look.js puts it
      to work; without it nothing moves and it isn't shown. */}}
@@ -158,15 +140,4 @@
 <figcaption class="sec-meta">Incidents a day, for the last 7 days up to {{clock $.Now}}. Other big services aren’t counted here.</figcaption>
 </figure>
 </div>
-<div class="week-lists">
-{{with $w.Rank}}<div class="module week-rank" data-reveal><h3>{{kicon "list"}}Most incidents</h3><ol>{{range .}}<li><a href="/status/{{.Slug}}"><span class="rank-line">{{with .D}}{{template "mark" dict "D" . "Size" ""}}{{end}}<b>{{.Name}}</b><span class="num">{{.N}}</span></span><svg viewBox="0 0 100 4" preserveAspectRatio="none" aria-hidden="true"><rect width="100" height="4" rx="2" class="track"/><rect width="{{.Share}}" height="4" rx="2"/></svg></a></li>{{end}}</ol>{{if $w.More}}<a href="/incidents" class="more-row">{{$w.More}} more services{{kicon "chevron"}}</a>{{end}}</div>{{end}}
-{{with .L.Rows}}<div id="latest" class="module week-latest"><h3>{{kicon "alert"}}Latest incidents</h3><ul>{{range .}}<li><a href="/incidents/{{.I.ID}}">{{if .D}}{{template "mark" dict "D" .D "Size" ""}}{{else}}{{glyph .I.Level}}{{end}}<b>{{or .Name .I.ServiceName}}</b><span class="st {{sk .I.Level}}">{{glyph .I.Level}}<span class="sr">{{.I.LevelWord}}</span></span><span class="when">{{if .I.Open}}{{if .I.Recovering}}recovering{{else}}open{{end}}, {{end}}{{ago .I.CountStart $.Now}}</span></a></li>{{end}}</ul>{{if $.L.More}}<a href="/incidents" class="more-row">{{num $.L.More}} more incidents{{kicon "chevron"}}</a>{{end}}</div>{{end}}
-</div>
-</section>{{end}}
-
-{{/* The close: one thing to do, and the source. */}}
-{{define "home-close"}}<section class="wrap home-close" aria-labelledby="close-title">
-<h2 id="close-title" class="sec-title">Hear about it when it breaks</h2>
-<p>{{if .Can "alerts"}}Pick the services you use, and we tell you when one has a problem. {{.D.Channels}}{{else}}Every service your app depends on, on one page.{{end}}</p>
-<div class="acts"><a class="btn2 big" href="{{.Repo}}" rel="noopener">View source</a>{{if .Can "alerts"}}<a class="btn2 big" href="/alerts">Set up alerts</a>{{else}}<a class="btn2 big" href="/tools">See every service</a>{{end}}</div>
 </section>{{end}}
