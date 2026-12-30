@@ -709,7 +709,9 @@ goes to `CONTACT_EMAIL`. Nothing is sent from that page while it is empty.
 
 Set `HOSTED_BY` to the company that hosts the instance (for example
 "ZopCloud"). The privacy page then names it, beside the email service when
-mail is sent (Resend).
+mail is sent (Resend). If it is a service in the catalog that has a logo (not one
+of the other big services), by its slug or an alias, its tower also keeps a place in the city on the home page, and
+the note under the city says that it hosts the site.
 
 A host that stops an instance after a spell with no traffic (scale to zero)
 also stops its checks, and its next visitor waits for a start. `KEEP_WARM=5m`
@@ -757,6 +759,15 @@ Services show their makers' logos. Set `LOGOS_OFF` to take one down without a
 new build: names with commas between them (`LOGOS_OFF=openai,openai-codex`),
 or `all`. Those show two letters again, and the picture itself is no longer
 served. See [`docs/LOGOS.md`](docs/LOGOS.md).
+
+### Storage
+
+Set `S3_BUCKET_NAME`, `S3_REGION`, `S3_ACCESS_KEY_ID` and
+`S3_SECRET_ACCESS_KEY` to give admins `/admin/storage`: a button that writes a
+small test file to the bucket, reads it back and deletes it, and says which
+step failed. The key needs `s3:PutObject`, `s3:GetObject` and
+`s3:DeleteObject`. Nothing else uses the bucket yet.
+A bucket that keeps old versions keeps one of each test file.
 
 ### Analytics
 

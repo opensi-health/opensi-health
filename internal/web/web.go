@@ -29,6 +29,7 @@ import (
 
 	"github.com/opensi-health/opensi-health/internal/account"
 	"github.com/opensi-health/opensi-health/internal/busy"
+	"github.com/opensi-health/opensi-health/internal/catalog"
 	"github.com/opensi-health/opensi-health/internal/config"
 	"github.com/opensi-health/opensi-health/internal/engine"
 	"github.com/opensi-health/opensi-health/internal/httpx"
@@ -259,6 +260,9 @@ type Deps struct {
 	// usage).
 	Usage func(ctx context.Context, days int) (store.Usage, error)
 	Did   func(ctx context.Context, event string)
+	// Storage is the bucket that /admin/storage checks; nil: there is no such
+	// page.
+	Storage *Storage
 	// Visitor is what the privacy page states about cookies and retention,
 	// filled by the program from the constants that enforce it.
 	Visitor VisitorFacts
@@ -284,6 +288,8 @@ type Web struct {
 	Deps
 
 	hosts atomic.Pointer[pageHosts]
+
+	storageBusy sync.Mutex // one check of the bucket at a time
 
 	// sets names every page. They all share one set of templates: a set for
 	// each page held its own copy of every shared part, which was most of the
@@ -565,6 +571,8 @@ type Page struct {
 
 	// HasUsage: there is a page of what people use.
 	HasUsage bool
+	// HasStorage: there is a page that checks the storage bucket.
+	HasStorage bool
 
 	described bool // the WebPage structured data has been added
 	caps      Capabilities
@@ -729,7 +737,7 @@ func (w *Web) page(title, desc, canonical string) *Page {
 		GoogleTagID: w.googleTagID(),
 		Consent:     w.setsCookies(),
 		caps:        w.Caps, Issues: w.Issues != nil, MyServices: w.PrivateChecks != nil, AgentSignup: w.AgentSignup,
-		owned: w.Owned, sponsors: w.Sponsors, HasUsage: w.Usage != nil,
+		owned: w.Owned, sponsors: w.Sponsors, HasUsage: w.Usage != nil, HasStorage: w.Storage != nil,
 		PostHogKey: w.PostHogKey, PostHogHost: w.PostHogHost, PostHogAssets: w.PostHogAssets, PostHogUI: w.postHogUI,
 		Track: w.SitesOn(), Sites: w.SitesOn(), Appointments: w.Appointments,
 	}
@@ -832,6 +840,7 @@ func (p *Page) describe() {
 type authCity struct {
 	City  []cityLight
 	Signs string
+	Host  *catalog.Service
 }
 
 // authCity is nothing while our own monitoring runs late: a lit city would say
@@ -841,7 +850,7 @@ func (w *Web) authCity(p *Page) *authCity {
 		return nil
 	}
 
-	c := &authCity{City: w.cityOf(p.S.AI(), p.Now), Signs: w.signsURL()}
+	c := &authCity{City: w.cityOf(p.S.AI(), p.Now), Signs: w.signsURL(), Host: w.hostOf()}
 	if len(c.City) == 0 {
 		return nil
 	}
@@ -1386,6 +1395,8 @@ func (w *Web) Register(app *gofr.App) {
 	app.GET("/admin/spend", w.admin)
 	app.GET("/admin/config", w.admin)
 	app.GET("/admin/usage", w.adminUsage)
+	app.GET("/admin/storage", w.adminStorage)
+	app.POST("/admin/storage", w.adminStorageCheck)
 	app.POST("/admin/reload", w.adminReload)
 	app.POST("/admin/cause/{incident}/hide", w.adminHideCause)
 

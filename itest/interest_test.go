@@ -101,11 +101,13 @@ func TestPageCountsSurviveARestart(t *testing.T) {
 	}
 
 	// Two providers with a page that the board does not show: one to open,
-	// one to hold an old row.
+	// one to hold an old row. The other big services have a page of their own
+	// and never stand on the board, however often they are opened.
 	var hidden []string
 
 	for slug, s := range first.status() {
-		if !onBoard[slug] && s.Status == "operational" && first.ask("GET", "/status/"+slug, nil) == 200 {
+		if !onBoard[slug] && s.Status == "operational" &&
+			count(t, db, `SELECT COUNT(*) FROM services WHERE slug = ? AND category <> 'other'`, slug) == 1 && first.ask("GET", "/status/"+slug, nil) == 200 {
 			hidden = append(hidden, slug)
 		}
 	}

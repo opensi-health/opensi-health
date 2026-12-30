@@ -47,7 +47,7 @@
     };
     /* What moves on and on goes on from where it was when the live refresh
        swaps the page under it, instead of starting again every 30 seconds. */
-    var loops = ['.story', '.flow', '.wall-stage'], marks = ['data-wait', 'data-seen', 'data-in-view'], kept = [];
+    var loops = ['.wall-stage'], marks = ['data-wait', 'data-seen', 'data-in-view'], kept = [];
     var runs = function (el) { return el.getAnimations ? el.getAnimations({ subtree: true }) : []; };
     var button = function () { each('[data-pause]', function (b) { b.setAttribute('aria-pressed', root.hasAttribute('data-still')); }); };
     watch(true);

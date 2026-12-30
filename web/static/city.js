@@ -18,6 +18,10 @@
  * The number of logos is fixed: ten on a wide screen, five on a narrow one. A
  * service with a problem takes the place of a healthy one until it is over.
  *
+ * The company that hosts this site keeps the fourth place (data-host): nobody
+ * takes it, and the note under the city says who that is. Its ring shows its
+ * state like any other.
+ *
  * Up to three companies can pay for one of those places (#city-sponsor). Such a
  * sign stands on a dark tower, says "Sponsor", has no ring of state, and stays
  * where it is whatever happens round it. It hides nothing that has a problem. A
@@ -105,12 +109,20 @@ window.openSICity = function (box, stage) {
     var r = Math.max(z, rows.reduce(function (m, r) { return Math.max(m, r.w); }, 0)) / 2;
     var on = landmarks(all, mine, r);
     if (mine) slabs.push({ x: mine.x, z: mine.z, w: 1.75, e: 1.75 });
-    var seats = all.filter(function (s) { return s.sign; }).sort(known);
+    var seats = ranked(all.filter(function (s) { return s.sign; }));
     return { mine: mine, all: all, slabs: slabs, r: r, may: on, spare: spare, seats: seats, signs: seats, paid: [] };
   }
   /* The ones with a cell on the picture of signs come first, in its order, then
      others with a logo, the most used first. */
   function known(a, b) { return (b.cell > 0) - (a.cell > 0) || (a.cell > 0 ? a.cell - b.cell : b.logo - a.logo || b.up - a.up); }
+  /* The host of this site keeps the fourth place, which a narrow frame has too. */
+  var host = box.getAttribute('data-host') || '';
+  function keeps(s) { return !!host && !!s && s.s === host; }
+  function ranked(l) {
+    l.sort(known);
+    for (var i = 0; i < l.length; i++) if (keeps(l[i]) && l[i].logo) { l.splice(3, 0, l.splice(i, 1)[0]); break; }
+    return l;
+  }
   /* The towers with a sign stand apart from each other as the eye sees them,
      and each is tall enough that nothing before it hides its sign. A narrow
      frame has fewer signs, and larger ones beside its buildings. */
@@ -130,7 +142,7 @@ window.openSICity = function (box, stage) {
     if (mine) mine.x += Math.max(0, lo + 0.6 - u(mine)) / c;
     var apart = mine ? [mine] : [];
     function able(o) { return o !== mine && put.indexOf(o) < 0 && u(o) > lo && u(o) < hi && v(o) > back * 0.62; }
-    all.filter(function (s) { return s !== mine; }).sort(known).slice(0, few).forEach(function (s) {
+    ranked(all.filter(function (s) { return s !== mine; })).slice(0, few).forEach(function (s) {
       var to = null, bd = -1;
       all.forEach(function (o) {
         if (!able(o)) return;
@@ -207,12 +219,15 @@ window.openSICity = function (box, stage) {
     var home = city.seats, n = home.length, paid = places(n, l), out = [], i;
     if (n > 8 && desk && paid.length) desk.forEach(function (d) { home[d[0]].h = d[1]; });
     if (n !== tower) { held = {}; tower = n; }
-    var bad = city.all.filter(function (s) { return s.need > 0 && s.logo; }).sort(function (a, b) { return a.need - b.need; }).slice(0, n - paid.length);
+    var bad = city.all.filter(function (s) { return s.need > 0 && s.logo; }).sort(function (a, b) { return a.need - b.need; });
+    /* A host that is well has one of the places, so there is one fewer. */
+    var room = n - paid.length, at = home.findIndex(keeps);
+    bad = bad.slice(0, open(at) && bad.slice(0, room).indexOf(home[at]) < 0 ? room - 1 : room);
     function open(i) { return i >= 0 && i < n && !out[i] && !paid.some(function (q) { return q.at === i; }); }
     function free(s) { return out.indexOf(s) < 0; }
     bad.forEach(function (s) { if (open(held[s.s])) out[held[s.s]] = s; });
     bad.filter(free).forEach(function (s) { var at = home.indexOf(s); if (open(at)) out[at] = s; });
-    bad.filter(free).forEach(function (s) { for (i = n - 1; i >= 0; i--) if (open(i)) { out[i] = s; return; } });
+    bad.filter(free).forEach(function (s) { for (i = n - 1; i >= 0; i--) if (open(i) && !keeps(home[i])) { out[i] = s; return; } });
     /* Its own service again, unless that one has another place already. */
     for (i = 0; i < n; i++) if (open(i) && free(home[i])) out[i] = home[i];
     for (i = 0; i < n; i++) if (open(i)) out[i] = home.filter(free)[0];
@@ -677,7 +692,7 @@ window.openSICity = function (box, stage) {
     city.paid.forEach(function (s) {
       if (stands(s)) return;
       function swap(o) { trade(s, o, true); [['w', 'w'], ['e', 'e'], ['low', 'h'], ['sign', 'sign'], ['gap', 'gap']].forEach(function (k) { var was = s[k[0]]; s[k[0]] = o[k[1]]; o[k[1]] = was; }); }
-      for (var i = city.signs.length - 1; i >= 0; i--) { swap(city.signs[i]); if (stands(s)) return; swap(city.signs[i]); }
+      for (var i = city.signs.length - 1; i >= 0; i--) { if (keeps(city.signs[i])) continue; swap(city.signs[i]); if (stands(s)) return; swap(city.signs[i]); }
       s.h = s.low + s.sign * 0.45;
     });
     front = from.map(function (m) { M.set(m); return city.paid.reduce(function (l, s) { var t = block(s, s.h); return l.concat([board(s).concat(0), t]); }, []); });
@@ -947,7 +962,7 @@ window.openSICity = function (box, stage) {
     cv.style.cursor = s ? 'pointer' : '';
     tip.classList.toggle('on', !!s);
     if (!s) return;
-    var is = s.n + ' · ' + s.say; if (tip.dataset.s !== s.s || tip.textContent !== is) named(tip, s, is); tip.dataset.s = s.s; tip.href = s.sponsor ? s.url : '/status/' + s.s;
+    var is = s.n + ' · ' + s.say + (keeps(s) ? ' · hosts this site' : ''); if (tip.dataset.s !== s.s || tip.textContent !== is) named(tip, s, is); tip.dataset.s = s.s; tip.href = s.sponsor ? s.url : '/status/' + s.s;
     if (s.sponsor) { tip.target = '_blank'; tip.rel = 'sponsored noopener'; } else { tip.removeAttribute('target'); tip.removeAttribute('rel'); }
     point();
   }

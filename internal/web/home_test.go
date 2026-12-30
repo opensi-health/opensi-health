@@ -225,12 +225,24 @@ func TestAnUnreadServiceIsNotSaidToBeFine(t *testing.T) {
 
 	// The status that stands as a picture is one that was read.
 	tiles := tilesOf([]*engine.Service{numbered(3, "none", status.NoData), fine}, now, nil)
-	if got := shownTile(tiles); got == nil || got.V != fine {
+	if got := shownTile(tiles, nil); got == nil || got.V != fine {
 		t.Errorf("the picture of a status is of %+v", got)
 	}
 
-	if got := shownTile(tiles[:1]); got != nil {
+	if got := shownTile(tiles[:1], nil); got != nil {
 		t.Errorf("with nothing read the picture of a status is of %+v", got)
+	}
+
+	// Nor is it the service of the alert beside it, unless there is no other.
+	other := numbered(4, "other", status.Operational)
+	beside := &alertPicture{Name: fine.Def.Name}
+
+	if got := shownTile(tilesOf([]*engine.Service{fine, other}, now, nil), beside); got == nil || got.V != other {
+		t.Errorf("beside an alert of the first service the picture is of %+v", got)
+	}
+
+	if got := shownTile(tiles, beside); got == nil || got.V != fine {
+		t.Errorf("with no other service the picture is of %+v", got)
 	}
 }
 

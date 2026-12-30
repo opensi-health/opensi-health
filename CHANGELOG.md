@@ -5,6 +5,26 @@ first. A new section here, merged to `main`, is a release: CI tags it
 `vX.Y.Z` and pushes the image to `ghcr.io/opensi-health/opensi-health` as
 `:vX.Y.Z` and `:latest`.
 
+## v0.1.55 (2026-12-31)
+
+### Added
+
+- Admin: with a storage bucket attached (`S3_BUCKET_NAME`, `S3_REGION`,
+  `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY`), `/admin/storage` checks it. It
+  writes a small test file, reads it back, deletes it and says which step
+  failed. Without a bucket nothing changes.
+- Home: the company that hosts the site (`HOSTED_BY`) keeps a building with its
+  logo in the city, if it is a service we list, and the note under the city says
+  that it hosts the site.
+
+### Changed
+
+- Home is shorter and calmer. The week in three figures and seven bars comes
+  first, then the services, then what you can do here as three pictures side by
+  side that can be read at once. The turning ring, the drawing of the sources,
+  the two incident lists and the closing block are gone. The incidents page
+  lists every incident, and "How we measure" says where a status comes from.
+
 ## v0.1.54 (2026-12-31)
 
 More of Piyush Singh's design is on the public pages.

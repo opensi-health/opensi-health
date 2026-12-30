@@ -122,6 +122,7 @@
 {{end}}<div class="grp">System</div>
 {{template "sidenav" dict "Href" "/admin/spend" "Label" "Spend" "Icon" "coin" "On" (eq $s "admin-spend")}}
 {{if .AgentSignup}}{{template "sidenav" dict "Href" "/admin/agents" "Label" "Agents" "Icon" "key" "On" (eq $s "admin-agents")}}
+{{end}}{{if .HasStorage}}{{template "sidenav" dict "Href" "/admin/storage" "Label" "Storage" "Icon" "layers" "On" (eq $s "admin-storage")}}
 {{end}}{{template "sidenav" dict "Href" "/admin/config" "Label" "Config" "Icon" "sliders" "On" (eq $s "admin-config")}}
 {{template "sidenav" dict "Href" "/admin/audit" "Label" "Audit log" "Icon" "shield" "On" (eq $s "admin-audit")}}
 </nav>
