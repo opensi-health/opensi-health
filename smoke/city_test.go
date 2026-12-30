@@ -40,7 +40,7 @@ func TestTheCityWaitsUntilItIsBuilt(t *testing.T) {
 // TestTheCityHasAFixedNumberOfLogos: the picture shows ten logos on a wide
 // screen and five on a narrow one, whatever happens. A service with a problem
 // has its logo among them, also one that is not well known, and gives the place
-// back when it is over. Up to three sponsors' signs stay, one of them on a narrow
+// back when it is over. The host of the site keeps its place. Up to three sponsors' signs stay, one of them on a narrow
 // screen.
 func TestTheCityHasAFixedNumberOfLogos(t *testing.T) {
 	atBoth(t, func(t *testing.T, p *tab, vp string) {
@@ -80,7 +80,8 @@ func TestTheCityHasAFixedNumberOfLogos(t *testing.T) {
 			p.run(what, waitFor, script(`window.__say(`+bad+`, `+strconv.Itoa(sponsors)+`)`))
 			p.until("/ at "+vp+", "+what+": the number of logos", `window.__names().length === `+strconv.Itoa(logos))
 
-			for _, slug := range want {
+			// Who hosts the site keeps its place (HOSTED_BY in run.sh).
+			for _, slug := range append(want, "zopdev") {
 				if !p.is(`window.__names().includes(window.__of("` + slug + `"))`) {
 					failf(t, "/ at %s, %s: %s has no logo in the picture", vp, what, slug)
 				}
@@ -93,7 +94,7 @@ func TestTheCityHasAFixedNumberOfLogos(t *testing.T) {
 
 		says("all is well", `[]`, 0, "openai", "anthropic")
 		says("one that isn't well known is down", `["groq"]`, 0, "groq", "openai", "anthropic")
-		says("more are down than there are places", `["groq", "elevenlabs", "replicate", "cohere", "together", "runway", "pinecone", "fireworks", "stability", "deepseek", "cursor", "openai"]`, 1, "groq", "elevenlabs", "replicate", "cohere")
+		says("more are down than there are places", `["groq", "elevenlabs", "replicate", "cohere", "together", "runway", "pinecone", "fireworks", "stability", "deepseek", "cursor", "openai"]`, 1, []string{"groq", "elevenlabs", "replicate", "cohere"}[:min(4, seats-2)]...)
 		// One gives its place back to a service that has another by then.
 		says("three are down", `["groq", "elevenlabs", "replicate"]`, 0, "groq", "elevenlabs", "replicate")
 		says("another takes the first one's place", `["elevenlabs", "replicate", "gemini-api"]`, 0, "elevenlabs", "replicate", "gemini-api")

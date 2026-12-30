@@ -319,6 +319,7 @@ SERVER_ENV=(
 	# key without credit does), for smoke/deadkey_test.go. Simulated like
 	# everything else: no call is made.
 	"SIMULATE_DEAD_KEY_OF=$DEAD_KEY_SLUG"
+	"HOSTED_BY=ZopCloud"
 	"SESSION_SECRET=$(openssl rand -hex 32)"
 	"ENCRYPTION_KEY=$(openssl rand -hex 32)"
 	# The second address is for the test of the look: an address may ask for

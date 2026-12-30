@@ -280,6 +280,31 @@ func TestTheCityHasSigns(t *testing.T) {
 	}
 }
 
+// The company that hosts the site keeps a tower, and the page says that it is
+// the host. A host that isn't listed, or whose logo is off, has none.
+func TestTheHostKeepsATower(t *testing.T) {
+	t.Parallel()
+
+	w, _ := site(t)
+	mustLack(t, "/ with no host", do(t, w.home, in{}).body, "data-host", "hosts this site")
+
+	w, _ = site(t)
+	w.HostedBy = "ZopCloud"
+	mustHave(t, "/", do(t, w.home, in{}).body, ` data-host="zopdev"`, " ZopDev hosts this site.</p>")
+
+	if c := w.authCity(w.page("", "", "/")); c == nil || c.Host == nil || c.Host.Slug != "zopdev" {
+		t.Errorf("the city beside the sign-in form has %+v", c)
+	}
+
+	w, _ = site(t)
+	w.HostedBy = "Some Cloud"
+	mustLack(t, "/ with a host we don't list", do(t, w.home, in{}).body, "data-host", "hosts this site")
+
+	off, _ := logosOff(t, "zopdev")
+	off.HostedBy = "ZopCloud"
+	mustLack(t, "/ with the host's logo off", do(t, off.home, in{}).body, "data-host", "hosts this site")
+}
+
 // With one logo of the signs switched off its tower is a plain one, and the
 // picture that holds it is neither named nor served.
 func TestASignCanBeSwitchedOff(t *testing.T) {

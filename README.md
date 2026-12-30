@@ -709,7 +709,9 @@ goes to `CONTACT_EMAIL`. Nothing is sent from that page while it is empty.
 
 Set `HOSTED_BY` to the company that hosts the instance (for example
 "ZopCloud"). The privacy page then names it, beside the email service when
-mail is sent (Resend).
+mail is sent (Resend). If it is a service in the catalog that has a logo, by its
+slug or an alias, its tower also keeps a place in the city on the home page, and
+the note under the city says that it hosts the site.
 
 A host that stops an instance after a spell with no traffic (scale to zero)
 also stops its checks, and its next visitor waits for a start. `KEEP_WARM=5m`

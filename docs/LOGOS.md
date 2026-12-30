@@ -68,7 +68,9 @@ on a narrower one (up to about 1,140 pixels), never more. While all is well they
 problem takes the place of the least known one that is fine, and gives it back
 when it is over; with more problems than places the worst come first, and the
 others have a label. A service with no logo here has only the label. Sponsors
-have the last places.
+have the last places. The company that hosts the instance (`HOSTED_BY`), if it is
+in the catalog, keeps the fourth place, so a small screen has it too. Then the
+last service of the list has no sign.
 
 The logos of the ten are one picture, `web/static/city-signs.webp`: 640 by 256
 pixels, the files of `web/static/logos` side by side in the order of that list,

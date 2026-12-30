@@ -29,6 +29,7 @@ import (
 
 	"github.com/opensi-health/opensi-health/internal/account"
 	"github.com/opensi-health/opensi-health/internal/busy"
+	"github.com/opensi-health/opensi-health/internal/catalog"
 	"github.com/opensi-health/opensi-health/internal/config"
 	"github.com/opensi-health/opensi-health/internal/engine"
 	"github.com/opensi-health/opensi-health/internal/httpx"
@@ -839,6 +840,7 @@ func (p *Page) describe() {
 type authCity struct {
 	City  []cityLight
 	Signs string
+	Host  *catalog.Service
 }
 
 // authCity is nothing while our own monitoring runs late: a lit city would say
@@ -848,7 +850,7 @@ func (w *Web) authCity(p *Page) *authCity {
 		return nil
 	}
 
-	c := &authCity{City: w.cityOf(p.S.AI(), p.Now), Signs: w.signsURL()}
+	c := &authCity{City: w.cityOf(p.S.AI(), p.Now), Signs: w.signsURL(), Host: w.hostOf()}
 	if len(c.City) == 0 {
 		return nil
 	}

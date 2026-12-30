@@ -537,7 +537,7 @@ func (w *Web) homeOf(p *Page) *Page {
 	p.D = map[string]any{
 		"Fine": fineOf(s, line), "Basis": basisLine(s, w.Config.Get().Cost),
 		"Headline": heroHeadline, "What": whatWeSay(p.OwnApp()), "Tell": tellOf(p.OwnApp(), p.Can(account.FeatureAlerts)), "Channels": p.AlertChannels(), "Sentence": p.aiSentence(), "Now": line, "Board": board,
-		"All": all, "City": w.cityOf(s, p.Now), "Signs": w.signsURL(), "Apps": chooserApps(w.BaseURL+"/mcp", p.MyServices),
+		"All": all, "City": w.cityOf(s, p.Now), "Signs": w.signsURL(), "Host": w.hostOf(), "Apps": chooserApps(w.BaseURL+"/mcp", p.MyServices),
 		"Shown": shownTile(board.Watched), "Alert": alertShown(s, p.Now), "More": moreOf(p.S),
 		"Week": weekOf(listed, incidentRows(s), FirstRead(s), p.Now), "Latest": latestOf(listed),
 	}

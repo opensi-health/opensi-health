@@ -5,6 +5,8 @@ import (
 	"path"
 	"slices"
 	"strings"
+
+	"github.com/opensi-health/opensi-health/internal/catalog"
 )
 
 // Logos are the makers' own, one picture per name in web/static/logos: the
@@ -87,6 +89,18 @@ var signs = []string{
 }
 
 const signsFile = "city-signs.webp"
+
+// hostOf is the listed service of the company that hosts this instance
+// (HOSTED_BY), or nil. Its tower keeps its place in the city whatever happens,
+// and the city says why it is there.
+func (w *Web) hostOf() *catalog.Service {
+	s := w.Config.Get().Catalog.Resolve(strings.ToLower(strings.TrimSpace(w.HostedBy)))
+	if s == nil || !w.logos[s.Slug] {
+		return nil
+	}
+
+	return s
+}
 
 // signOf is what the city knows of a service's logo (cityLight).
 func (w *Web) signOf(slug string) int {
