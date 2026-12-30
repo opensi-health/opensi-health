@@ -1255,7 +1255,7 @@ main .night.pad:not(.first):not(.svc-first) { --host: var(--surface-1); --ground
 @media (min-width: 900px) { .story { grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); grid-template-rows: auto auto; row-gap: var(--space-5); } .story > li { grid-row: span 2; grid-template-rows: subgrid; } }
 .demo { display: grid; align-content: center; gap: var(--gap-row); min-width: 0; padding: var(--space-6); border-radius: var(--radius-md); background: var(--surface-1); --host: var(--surface-1); pointer-events: none; user-select: none; }
 .demo-tag { color: var(--ink-muted); font: var(--text-label-weight) var(--text-label-size)/var(--text-label-line) var(--font-ui); letter-spacing: var(--text-label-tracking); }
-.demo-field { display: flex; align-items: center; gap: var(--gap-control); min-height: var(--control-h); margin: 0; padding: 0 var(--space-3); border: var(--hairline) solid var(--line-control); border-radius: var(--radius-sm); background: var(--surface-0); color: var(--ink); }
+.demo-field { display: flex; align-items: center; gap: var(--gap-control); min-height: var(--control-h); margin: 0; padding: 0; border-radius: var(--radius-sm); color: var(--ink); }
 .demo-field > svg.i { flex: none; width: var(--icon-md); height: var(--icon-md); color: var(--ink-muted); }
 .demo-field .typed { display: inline-block; max-width: 24ch; overflow: hidden; white-space: nowrap; vertical-align: bottom; }
 .demo-answer { display: flex; align-items: center; gap: var(--gap-row); margin: 0; padding: var(--space-3); border-radius: var(--radius-sm); background: var(--surface-0); }
