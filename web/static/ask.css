@@ -1,0 +1,40 @@
+/* The box of the visitor chat (package ask), in home's first screen and in
+   Error help. Loaded only where the box is. */
+.ask { display: grid; gap: 12px; min-width: 0; } .ask [hidden] { display: none; }
+.ask p { margin: 0; max-width: none; overflow-wrap: anywhere; }
+.ask-in-page { gap: 16px; max-width: 760px; } .ask-in-page h2 { margin: 0; }
+
+.ask-form { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: end; gap: 8px; margin: 0; }
+.ask-form textarea { display: block; width: 100%; height: 52px; max-height: 144px; padding: 13px 16px; border: 1px solid var(--line-control); border-radius: 10px; background: var(--bg); color: var(--ink); font: 400 16px/24px var(--font-ui); resize: none; }
+.ask-form textarea::placeholder { color: var(--ink-faint); }
+.ask-form textarea:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
+.ask-form .btn, .ask-sign .btn { min-height: 52px; padding-inline: 20px; border-radius: 10px; }
+.ask-sign { display: flex; align-items: center; justify-content: space-between; gap: 16px; font-size: 15px; line-height: 1.45; color: var(--ink2); } .ask-sign .btn { flex: none; text-decoration: none; }
+.ask-say { color: var(--ink2); font-size: 15px; }
+
+.ask-try { list-style: none; display: flex; flex-wrap: wrap; gap: 8px; margin: 0; padding: 0; }
+.ask-try .btn2 { min-height: 44px; padding-inline: 14px; white-space: normal; text-align: left; font-size: 14px; font-weight: 400; }
+
+.ask-turns:empty { display: none; }
+.ask-turn { display: grid; gap: 10px; padding: 16px; border-radius: 12px; background: var(--surface-1); font-size: 16px; line-height: 1.5; color: var(--ink); }
+.ask-turn .ask-q { color: var(--ink-muted); font-size: 14px; white-space: pre-wrap; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; }
+.ask-t { white-space: pre-line; }
+.ask-more { display: flex; flex-wrap: wrap; align-items: center; gap: 0 16px; font-size: 14px; } .ask-more a { display: inline-flex; align-items: center; gap: 8px; min-height: 32px; color: var(--ink2); text-decoration: underline; text-decoration-color: var(--line2); text-underline-offset: 4px; } .ask-more a:hover { color: var(--ink); }
+.ask-more i { flex: none; width: 9px; height: 9px; border-radius: 50%; background: var(--line2); }
+.ask-more i.operational { background: var(--ok); } .ask-more i.degraded { background: var(--deg); } .ask-more i.partial-outage { background: var(--part); } .ask-more i.major-outage { background: var(--maj); }
+.ask-wait { color: var(--ink-muted); } .ask-wait::after { content: "…"; animation: ask-wait 1.2s steps(1) infinite; }
+@keyframes ask-wait { 0% { content: "."; } 33% { content: ".."; } 66% { content: "…"; } }
+@media (prefers-reduced-motion: reduce) { .ask-wait::after { animation: none; } }
+
+/* The answers before the newest one, and the way to take them all away. */
+.ask-old { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: start; font-size: 14px; } .ask-old > button { grid-column: 2; }
+.ask-old :is(summary, button) { display: inline-flex; align-items: center; min-height: 44px; padding: 0; border: 0; background: none; color: var(--ink2); font: inherit; cursor: pointer; text-decoration: underline; text-decoration-color: var(--line2); text-underline-offset: 4px; }
+.ask-old details[open] { grid-column: 1 / -1; } .ask-old details > div { display: grid; gap: 8px; max-height: 320px; overflow-y: auto; overscroll-behavior: contain; }
+
+.ask .fine { font-size: 13px; line-height: 1.45; color: var(--ink-muted); }
+
+/* With an answer on a phone's first screen, the box moves up to make room. */
+@media (max-width: 759px) { .first:has(#ask[data-on]) :is(.what, .now, h1 + p) { display: none; } .first:has(#ask[data-on]) h1 { font-size: 1.5rem; } }
+
+/* Without a script the box can do nothing. */
+@media (scripting: none) { .ask { display: none; } }

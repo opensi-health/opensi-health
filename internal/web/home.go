@@ -13,6 +13,7 @@ import (
 
 	"github.com/opensi-health/opensi-health/internal/account"
 	"github.com/opensi-health/opensi-health/internal/engine"
+	"github.com/opensi-health/opensi-health/internal/httpx"
 	"github.com/opensi-health/opensi-health/internal/incident"
 	"github.com/opensi-health/opensi-health/internal/status"
 )
@@ -468,8 +469,28 @@ func cityNeeds(s *engine.Snapshot, now time.Time, uses map[string]int) map[strin
 }
 
 func (w *Web) home(ctx *gofr.Context) (any, error) {
-	return w.public(ctx, "home", func() (string, *Page, error) {
-		return "home", w.homeOf(w.page("", "", "/")), nil
+	key, chat := "home", w.ChatOpen()
+
+	// A page that is open keeps the box it has, whatever became of the chat
+	// since: its refresh says which one that is, and nobody loses what they were
+	// typing or reading.
+	if ex := httpx.From(ctx); w.Chat != nil && ex.Header.Get("HX-Request") != "" {
+		if has := ex.Query.Get("ask"); has == "1" || has == "0" {
+			key, chat = "home, open with ask="+has, has == "1"
+		}
+	}
+
+	return w.public(ctx, key, func() (string, *Page, error) {
+		p := w.homeOf(w.page("", "", "/"))
+
+		if p.Chat = chat; w.Chat != nil {
+			p.LiveURL = "/?ask=0"
+			if chat {
+				p.LiveURL = "/?ask=1"
+			}
+		}
+
+		return "home", p, nil
 	})
 }
 

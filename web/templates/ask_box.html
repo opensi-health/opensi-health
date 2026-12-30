@@ -1,0 +1,14 @@
+{{/* The visitor chat (package ask): one box, and the answer under it. On the
+     first screen of home, under the headline and before the box for your own app,
+     and in Error help. It is on neither while the chat can't answer. "ph-no-capture" keeps
+     what is typed and read out of PostHog. static/ask.js does the rest, and
+     writes what is said as text, never as markup. */}}
+{{define "ask-box"}}<section id="ask" hx-preserve="true" class="ask ph-no-capture{{if not .Home}} ask-in-page{{end}}" aria-labelledby="ask-h">
+<h2 id="ask-h"{{if .Home}} class="sr"{{end}}>{{if .Home}}Ask OpenSI{{else}}Can’t find yours? Ask in your own words{{end}}</h2>
+<form class="ask-form" method="post" action="/ask/send" data-ask-form><label class="sr" for="ask-q">Ask about a service or an error</label><textarea id="ask-q" name="q" rows="1" maxlength="1000" placeholder="{{if .Home}}Ask, or paste an error{{else}}Your question{{end}}" autocomplete="off" aria-describedby="ask-fine" required></textarea><button type="submit" class="btn">Ask</button></form>
+<p class="ask-sign" data-ask-sign hidden><span></span><a class="btn" href="/signin?next={{.Next}}">Sign in</a></p>
+<p class="ask-say" data-ask-say role="status" hidden></p>
+<ul class="ask-try" data-ask-start aria-label="For example">{{if .Home}}<li><button type="button" class="btn2">Is Claude down?</button></li><li><button type="button" class="btn2">What is down right now?</button></li>{{end}}<li><button type="button" class="btn2">What does “529 overloaded” mean?</button></li>{{if not .Home}}<li><button type="button" class="btn2">Why do I get a 429 with credits left?</button></li>{{end}}</ul>
+<div class="ask-turns" data-ask-turns aria-live="polite"></div>
+<p class="fine" id="ask-fine">An AI writes the answer from our readings and can be wrong. Your question goes to Anthropic through ZopDev’s AI gateway. We don’t store it. <a href="/privacy#chat">Privacy</a></p>
+</section>{{end}}

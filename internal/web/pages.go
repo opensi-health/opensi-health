@@ -1526,6 +1526,9 @@ const (
 	// appointmentsPrivacy is when it first told of appointment alerts, which it
 	// does only where they are on.
 	appointmentsPrivacy = "30 December 2026"
+	// chatPrivacy is when it first told of the visitor chat, which it does only
+	// where there is one.
+	chatPrivacy = "31 December 2026"
 )
 
 // laterDay is the later of two such days.
@@ -2823,6 +2826,10 @@ func (w *Web) static_(name string) gofr.Handler {
 				d["Updated"] = privacyUpdated // later than agentsUpdated
 				if p.Appointments {
 					d["Updated"] = laterDay(d["Updated"].(string), appointmentsPrivacy)
+				}
+
+				if p.ChatRules != nil {
+					d["Updated"] = laterDay(d["Updated"].(string), chatPrivacy)
 				}
 			case "terms":
 				if p.AgentSignup {

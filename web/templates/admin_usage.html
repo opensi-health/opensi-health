@@ -42,6 +42,12 @@
 {{end}}</dl>{{else}}<div class="pane-b"><p class="help">Nobody has added a website or an API of their own yet.</p></div>{{end}}{{end}}
 </section>
 
+{{with $d.Chat}}<section class="pane" id="chat"><div class="pane-h"><h2>The chat</h2><span class="sub">Questions and cost. What people ask is not kept</span></div>
+<div class="pane-b"><p><span class="pill {{if .Good}}pill-operational{{else}}pill-degraded{{end}}">{{.State}}</span></p>{{with .Why}}<p class="help">{{.}}</p>{{end}}
+<p class="help">{{.Model}}, at most {{.Cap}} a day (UTC).</p></div>
+{{if .Days}}<dl class="dl near">{{range .Days}}<dt>{{.Label}}</dt><dd>{{count .Asked "question" "questions"}}, {{num .Free}} without an account. {{num .Answered}} answered, {{.Money}}{{with .Each}} <span class="help">({{.}} each)</span>{{end}}{{with .Turned}}<br><span class="help">Turned down: {{.}}</span>{{end}}</dd>
+{{end}}</dl>{{end}}</section>
+{{end}}
 <details class="pane" id="how"><summary class="pane-h"><h2>How this is counted</h2><span class="sub">And what is left out</span></summary>
 <div class="pane-b">
 <ul class="plain">
