@@ -1,6 +1,8 @@
 package web
 
 import (
+	"fmt"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -36,6 +38,103 @@ func TestTheHomePageHasTheWeek(t *testing.T) {
 		if got := strings.Contains(string(body), `id="week"`); got != (week != nil) {
 			t.Errorf("the week is shown: %v, with %v", got, week)
 		}
+	}
+}
+
+// The home page shows the newest incidents, each as the incidents page shows
+// it, and links to the whole list. With none it has no such list.
+func TestTheHomePageShowsTheNewestIncidents(t *testing.T) {
+	t.Parallel()
+
+	w, _ := site(t)
+	p := w.homeOf(w.page("", "", "/"))
+	d := p.D.(map[string]any)
+	d["Week"] = weekOf(nil, w.Now().Add(-8*24*time.Hour), w.Now())
+
+	latest := latestOf(w.listRows(w.Engine.Snapshot().Public(), listFilter{}, w.Now()))
+	if len(latest.Rows) == 0 {
+		t.Fatal("the fixture has no incident: the test needs one")
+	}
+
+	for _, l := range []homeLatest{latest, {}, {Rows: latest.Rows, More: 7}} {
+		d["Latest"] = l
+
+		body, err := w.html("home", p)
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		part := section(string(body), `id="week"`)
+		if got := strings.Contains(part, `id="latest"`); got != (len(l.Rows) > 0) {
+			t.Errorf("the latest are shown: %v, with %d", got, len(l.Rows))
+		}
+
+		if len(l.Rows) > 0 {
+			mustHave(t, "latest", part, `href="/incidents/`+strconv.FormatUint(l.Rows[0].I.ID, 10)+`"`)
+		}
+
+		if got := strings.Contains(part, "7 more incidents"); got != (l.More == 7) {
+			t.Errorf("the rest is told of: %v, with %d", got, l.More)
+		}
+	}
+}
+
+// The list is cut at homeRecentMax and keeps the order of the incidents page.
+// One whose start we didn't see is only one of the more: the page would say
+// "3 h ago" of what has been open for longer.
+func TestTheLatestIncidentsAreCut(t *testing.T) {
+	t.Parallel()
+
+	rows := make([]listRow, homeRecentMax+3)
+	for i := range rows {
+		rows[i].I = &incident.Incident{ID: uint64(i + 1)}
+	}
+
+	long, already := listRow{}, listRow{}
+	long.I, already.I = &incident.Incident{ID: 98}, &incident.Incident{ID: 99}
+	long.I.Detail.LongRunning, already.I.Detail.AlreadyOpen = true, true
+	rows = append([]listRow{long, already}, rows...)
+
+	got := latestOf(rows)
+	if len(got.Rows) != homeRecentMax || got.Rows[0].I.ID != 1 || got.Rows[homeRecentMax-1].I.ID != uint64(homeRecentMax) || got.More != 5 {
+		t.Errorf("the latest are %d rows from %d and %d more", len(got.Rows), got.Rows[0].I.ID, got.More)
+	}
+
+	if got := latestOf(rows[:4]); len(got.Rows) != 2 || got.More != 2 {
+		t.Errorf("two incidents make %d rows and %d more", len(got.Rows), got.More)
+	}
+}
+
+// The ranking is of the services with the most incidents of the week, most
+// first and among equals the one hit most lately, each with its share of the
+// largest; at most homeRankMax, and how many more were hit.
+func TestTheWeekRanksItsServices(t *testing.T) {
+	t.Parallel()
+
+	const day = 24 * time.Hour
+
+	now := time.Date(2026, 12, 30, 12, 0, 0, 0, time.UTC)
+	rows := []listRow{weekRow("Late", now, status.Degraded)}
+
+	for name, n := range map[string]int{"Three": 3, "Two": 2} {
+		for i := range n {
+			rows = append(rows, weekRow(name, now.Add(-day-time.Duration(i)*time.Hour), status.Degraded))
+		}
+	}
+
+	for _, name := range []string{"D", "E", "F"} {
+		rows = append(rows, weekRow(name, now.Add(-2*day), status.Degraded))
+	}
+
+	w := weekOf(append(rows, weekRow("Before", now.Add(-8*day), status.Major)), now.Add(-9*day), now)
+
+	var got []string
+	for _, r := range w.Rank {
+		got = append(got, fmt.Sprint(r.Name, " ", r.N, " ", r.Share))
+	}
+
+	if want := "Three 3 100, Two 2 67, Late 1 33, D 1 33, E 1 33"; strings.Join(got, ", ") != want || w.More != 1 {
+		t.Errorf("the ranking is %v and %d more, want %s and 1", got, w.More, want)
 	}
 }
 

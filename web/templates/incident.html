@@ -15,7 +15,7 @@
 <h1>{{title $d.Title}}</h1>
 <p class="lead">{{undated $i $.Now}}{{if $d.Server}} {{$d.ReachNote}}{{end}}</p>
 {{with $d.V}}{{if .Def.OfficialPage}}<p><a href="{{.Def.OfficialPage}}" rel="noopener nofollow" class="go wraps">The official {{.Def.OfficialOwner}} status page →</a></p>{{end}}{{end}}
-<p class="small dotted inc-meta"><span>{{$d.Name}}</span> <span><i>· </i>{{if $d.Official}}{{$d.LeadNote}}{{else if $d.Server}}Found by our own checks{{else}}Measured by us{{end}}</span>{{range $d.Started}} <span><i>· </i>{{.}}</span>{{end}}{{with $d.Ended}} <span><i>· </i>{{.}}</span>{{end}}</p>
+<p class="small dotted"><span>{{$d.Name}}</span> <span><i>· </i>{{if $d.Official}}{{$d.LeadNote}}{{else if $d.Server}}Found by our own checks{{else}}Measured by us{{end}}</span>{{range $d.Started}} <span><i>· </i>{{.}}</span>{{end}}{{with $d.Ended}} <span><i>· </i>{{.}}</span>{{end}}</p>
 {{with $d.Also}}<p class="small">{{if $i.Open}}Also affects{{else}}Also affected{{end}} {{range $n, $s := .}}{{if $n}}, {{end}}<a href="{{$s.URL}}">{{$s.Name}}</a>{{end}}</p>{{end}}
 </section>
 

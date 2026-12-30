@@ -12,6 +12,7 @@ import (
 	"gofr.dev/pkg/gofr/http/response"
 
 	"github.com/opensi-health/opensi-health/internal/account"
+	"github.com/opensi-health/opensi-health/internal/catalog"
 	"github.com/opensi-health/opensi-health/internal/engine"
 	"github.com/opensi-health/opensi-health/internal/incident"
 	"github.com/opensi-health/opensi-health/internal/status"
@@ -531,13 +532,14 @@ func (w *Web) homeOf(p *Page) *Page {
 
 	line := nowOf(s, hero, board, p.Now)
 	all := len(homeTiles(s, p.Now))
+	listed := w.listRows(s, listFilter{}, p.Now)
 
 	p.D = map[string]any{
 		"Fine": fineOf(s, line), "Basis": basisLine(s, w.Config.Get().Cost),
 		"Headline": heroHeadline, "What": whatWeSay(p.OwnApp()), "Tell": tellOf(p.OwnApp(), p.Can(account.FeatureAlerts)), "Channels": p.AlertChannels(), "Sentence": p.aiSentence(), "Now": line, "Board": board,
 		"All": all, "City": w.cityOf(s, p.Now), "Signs": w.signsURL(), "Apps": chooserApps(w.BaseURL+"/mcp", p.MyServices),
 		"Shown": shownTile(board.Watched), "Alert": alertShown(s, p.Now), "More": moreOf(p.S),
-		"Week": weekOf(w.listRows(s, listFilter{}, p.Now), FirstRead(s), p.Now),
+		"Week": weekOf(listed, FirstRead(s), p.Now), "Latest": latestOf(listed),
 	}
 
 	return p
@@ -562,13 +564,26 @@ func (d weekDay) Y() int { return 100 - d.Share }
 // weekDays is how many days "This week" is of.
 const weekDays = 7
 
+// weekRank is a service of the ranking: its incidents this week and their
+// share of the largest, in percent, for its meter.
+type weekRank struct {
+	Name, Slug string
+	D          *catalog.Service
+	N, Share   int
+}
+
 // homeWeek is "This week": the incidents of the last seven days, how many of
-// them were a major outage, how many services they hit, and the incidents of
-// each day.
+// them were a major outage, how many services they hit, the incidents of each
+// day, and the services with the most of them, with how many more were hit.
 type homeWeek struct {
 	Incidents, Major, Hit int
 	Days                  []weekDay
+	Rank                  []weekRank
+	More                  int
 }
+
+// homeRankMax is how many services the ranking of the week shows.
+const homeRankMax = 5
 
 // weekOf counts the week from the rows of the incidents list, so a vendor's
 // incident over several services counts as the list shows it, each from its
@@ -581,7 +596,10 @@ func weekOf(rows []listRow, first, now time.Time) *homeWeek {
 		return nil
 	}
 
-	w, hit, top := homeWeek{Days: make([]weekDay, weekDays)}, map[string]bool{}, 0
+	w, hit, top := homeWeek{Days: make([]weekDay, weekDays)}, map[string]int{}, 0
+
+	var order []listRow // the first row of each service hit
+
 	for i := range w.Days {
 		w.Days[i].End = week.Add(time.Duration(i+1) * 24 * time.Hour)
 	}
@@ -593,7 +611,12 @@ func weekOf(rows []listRow, first, now time.Time) *homeWeek {
 		}
 
 		w.Incidents++
-		hit[r.Name] = true
+
+		if hit[r.Name] == 0 {
+			order = append(order, r)
+		}
+
+		hit[r.Name]++
 
 		if r.I.Severity == status.Major { // at its worst: one that eased was still a major outage
 			w.Major++
@@ -612,5 +635,46 @@ func weekOf(rows []listRow, first, now time.Time) *homeWeek {
 		}
 	}
 
+	// Most first; among equals, the one hit most lately, as the list is newest first.
+	slices.SortStableFunc(order, func(a, b listRow) int { return hit[b.Name] - hit[a.Name] })
+
+	for _, r := range order[:min(len(order), homeRankMax)] {
+		n, most := hit[r.Name], hit[order[0].Name]
+		w.Rank = append(w.Rank, weekRank{Name: r.Name, Slug: r.I.Service, D: r.D, N: n, Share: (n*100 + most/2) / most})
+	}
+
+	w.More = len(order) - len(w.Rank)
+
 	return &w
+}
+
+// homeRecentMax is how many of the newest incidents the home page lists.
+const homeRecentMax = 5
+
+// homeLatest is the newest incidents and how many more the incidents page lists.
+type homeLatest struct {
+	Rows []listRow
+	More int
+}
+
+// latestOf is the newest incidents of the list, in its order: newest first.
+// One whose start we didn't see, as it was open before we first read the
+// service or runs for weeks in a region, has no "3 h ago" to say: it is one of
+// the more, which the incidents page tells of.
+func latestOf(rows []listRow) homeLatest {
+	out := homeLatest{Rows: make([]listRow, 0, homeRecentMax)}
+
+	for _, r := range rows {
+		if len(out.Rows) == homeRecentMax {
+			break
+		}
+
+		if !apartStart(r.I) {
+			out.Rows = append(out.Rows, r)
+		}
+	}
+
+	out.More = len(rows) - len(out.Rows)
+
+	return out
 }

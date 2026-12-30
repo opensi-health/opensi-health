@@ -5,6 +5,32 @@ first. A new section here, merged to `main`, is a release: CI tags it
 `vX.Y.Z` and pushes the image to `ghcr.io/opensi-health/opensi-health` as
 `:vX.Y.Z` and `:latest`.
 
+## v0.1.54 (2026-12-31)
+
+More of Piyush Singh's design is on the public pages.
+
+### Added
+
+- Home: the services people ask about drift past in two rows, each with its
+  status. What you can do here is a ring that goes round in three steps, and a
+  drawing shows where a status comes from and where it goes. Under the week's
+  figures stand the services with the most incidents and the latest incidents.
+- One small button stops everything that moves on the page. The rows also stop
+  under a pointer and for the keyboard, nothing moves out of view, and nothing
+  does with "reduce motion" set.
+
+### Changed
+
+- Words that can't be pressed no longer look like buttons: on home, an
+  incident, the incidents list, How we check, About, the error help, the API
+  page, the fastest API and the map.
+- Pricing and "Compare two services" are centred, and a plan's button stands
+  under its list.
+
+### Fixed
+
+- "That page isn’t here" has all its parts on one middle line.
+
 ## v0.1.53 (2026-12-30)
 
 ### Changed

@@ -3,7 +3,8 @@
 <div class="wrap stack page near pg fast-page">
 <section class="stack sm pg-hero">
 <h1>{{title $d.Heading}}</h1>
-<p class="lead">{{if $d.Fastest}}p95 time to first token over the last 15 minutes, from the same tiny streaming request sent to each provider we call.{{else}}There is no ranking right now: it needs a call to a provider’s own API in the last 15 minutes. What we measure is below.{{end}} {{template "look-sample" .S.Sample}}</p>
+<p class="lead">{{if $d.Fastest}}Time to the first token: 19 calls in 20 are faster than the times below.{{else}}There is no ranking right now: it needs a call to a provider’s own API in the last 15 minutes. What we measure is below.{{end}} {{template "look-sample" .S.Sample}}</p>
+{{if $d.Fastest}}<ul class="cmp-what" aria-label="How it is measured"><li>{{kicon "gauge"}}p95 first token</li><li>{{kicon "pulse"}}Last 15 minutes</li><li>{{kicon "send"}}Same tiny streaming request</li></ul>{{end}}
 </section>
 
 <section id="live" class="stack page"{{template "live" .}}>

@@ -3,9 +3,9 @@
   var root = document.documentElement;
   var each = function (q, f) { Array.prototype.forEach.call(document.querySelectorAll(q), f); };
 
-  /* A part drawn to move plays once, as it comes into view; the flow's dots
-     move only while the flow is on screen. Only a part marked as waiting is
-     held at its start, so a part the live refresh swaps in is simply there. */
+  /* A part drawn to move plays once, as it comes into view; what goes on and
+     on moves only while it is on screen. Only a part marked as waiting is held
+     at its start, so a part the live refresh swaps in is simply there. */
   if ('IntersectionObserver' in window && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
     var seen = new IntersectionObserver(function (es) {
       es.forEach(function (e) {
@@ -24,8 +24,55 @@
         seen.observe(p);
       });
     };
+    /* The services drift in two rows; the copies that close each loop are
+       hidden from readers and out of the tab order. */
+    var drift = function () {
+      var stage = document.querySelector('#watched .wall-stage'), ul = stage && stage.querySelector('.wall-of');
+      if (!ul || stage.hasAttribute('data-drift') || ul.children.length < 6) return;
+      var items = Array.prototype.slice.call(ul.children), half = Math.floor(items.length / 2);
+      var copy = function (li) {
+        var c = li.cloneNode(true);
+        c.setAttribute('aria-hidden', 'true');
+        Array.prototype.forEach.call(c.querySelectorAll('a'), function (a) { a.tabIndex = -1; });
+        return c;
+      };
+      items.forEach(function (li) { ul.appendChild(copy(li)); });
+      var row = document.createElement('ul'), turned = items.slice(half).concat(items.slice(0, half));
+      row.className = 'wall-of row-2';
+      row.setAttribute('aria-hidden', 'true');
+      turned.concat(turned).forEach(function (li) { row.appendChild(copy(li)); });
+      stage.appendChild(row);
+      stage.setAttribute('data-drift', '');
+      stage.addEventListener('focusout', function () { stage.scrollLeft = 0; });
+    };
+    /* What moves on and on goes on from where it was when the live refresh
+       swaps the page under it, instead of starting again every 30 seconds. */
+    var loops = ['.story', '.flow', '.wall-stage'], marks = ['data-wait', 'data-seen', 'data-in-view'], kept = [];
+    var runs = function (el) { return el.getAnimations ? el.getAnimations({ subtree: true }) : []; };
+    var button = function () { each('[data-pause]', function (b) { b.setAttribute('aria-pressed', root.hasAttribute('data-still')); }); };
     watch(true);
-    document.addEventListener('htmx:afterSwap', function () { watch(false); });
+    drift();
+    document.addEventListener('htmx:beforeSwap', function () {
+      kept = loops.map(function (q) {
+        var el = document.querySelector(q);
+        return el && { q: q, on: marks.filter(function (m) { return el.hasAttribute(m); }), at: runs(el).map(function (a) { return a.currentTime; }) };
+      });
+    });
+    document.addEventListener('htmx:afterSwap', function () {
+      watch(false);
+      drift();
+      button();
+      kept.forEach(function (k) {
+        var el = k && document.querySelector(k.q);
+        if (!el || el.hasAttribute('data-seen') || el.hasAttribute('data-wait')) return;
+        k.on.forEach(function (m) { el.setAttribute(m, ''); });
+        var now = runs(el);
+        if (now.length === k.at.length) now.forEach(function (a, i) { a.currentTime = k.at[i]; });
+      });
+    });
+    document.addEventListener('click', function (e) {
+      if (e.target.closest('[data-pause]')) { root.toggleAttribute('data-still'); button(); }
+    });
   }
 
   /* "/" goes to the search box, the page's own before the header's. */
