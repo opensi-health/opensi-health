@@ -553,13 +553,13 @@ main { display: flex; flex-direction: column; gap: var(--gap); padding-block: cl
 .nav a[aria-current] { color: var(--ink); font-weight: 500; } .nav a[aria-current]::after { content: ""; position: absolute; inset: auto 12px -12px; height: 2px; background: var(--ink); } .nav a { position: relative; }
 .nav svg.i { width: 16px; height: 16px; } .nav .more { position: relative; } .more[open] > summary svg { transform: rotate(180deg); }
 /* a menu under "More": its rows start where the word does, and Sign out, a button, is a row like the links */
-.menu { position: absolute; z-index: 50; left: -7px; top: calc(100% + 6px); min-width: 208px; width: max-content; padding: 6px; border: 0; border-radius: var(--radius-md); background: var(--surface-float); box-shadow: var(--shadow-float); display: grid; } .menu a, .menu button { min-height: 44px; } .menu form { display: grid; } .menu button { border: 0; background: none; cursor: pointer; } .menu a[aria-current]::after { display: none; } .menu a[aria-current] { background: var(--ground-selected); } .nav .more:has([aria-current]) > summary { color: var(--ink); font-weight: 500; }
+.menu { position: absolute; z-index: 50; left: -6px; top: calc(100% + 6px); min-width: 208px; width: max-content; padding: 6px; border: 0; border-radius: var(--radius-md); background: var(--surface-float); box-shadow: var(--shadow-float); display: grid; } .menu a, .menu button { min-height: 44px; } .menu form { display: grid; } .menu button { border: 0; background: none; cursor: pointer; } .menu a[aria-current]::after { display: none; } .menu a[aria-current] { background: var(--ground-selected); } .nav .more:has([aria-current]) > summary { color: var(--ink); font-weight: 500; }
 .find { position: relative; display: flex; align-items: center; } .find > svg.i { position: absolute; left: 13px; width: 18px; height: 18px; color: var(--sub); pointer-events: none; }
 .find input { width: 100%; height: var(--control-h); padding: 0 40px; border: var(--hairline) solid var(--line-control); border-radius: var(--radius-sm); background: transparent; font-size: var(--text-body-size); } .find input::placeholder { color: var(--ink-faint); opacity: 1; } .find input::-webkit-search-cancel-button { -webkit-appearance: none; }
 .find input:focus { border-color: var(--focus); outline: var(--focus-width) solid color-mix(in oklab, var(--focus) 24%, var(--surface-0)); outline-offset: 0; } .find kbd { position: absolute; right: 10px; padding: 0 7px; border: 1px solid var(--line2); border-radius: 4px; font: 400 13px/20px var(--font-ui); color: var(--sub); pointer-events: none; }
 .top .find { width: 220px; } .top .find input { padding-right: 12px; } .top .find:has(kbd) input { padding-right: 36px; } .find.big input { height: 44px; font-size: 1rem; padding-left: 42px; } .find.big > svg.i { left: 16px; width: 20px; height: 20px; }
 /* the way to the source: a mark in the grey of the text, darker under the pointer; its 40px box takes no more room than the mark needs */
-a.source { display: inline-flex; align-items: center; justify-content: center; min-width: 40px; min-height: 40px; margin-inline: -8px; border-radius: 8px; font-size: 15px; color: var(--sub); } a.source:hover { background: var(--hover); color: var(--ink); } a.source svg { width: 20px; height: 20px; fill: currentColor; } .nav a.source-row { display: none; }
+a.source { display: inline-flex; align-items: center; justify-content: center; min-width: 40px; min-height: 40px; margin-inline: -8px; border-radius: 8px; font-size: 15px; color: var(--sub); } a.source:hover { background: var(--hover); color: var(--ink); } a.source svg { width: 20px; height: 20px; fill: currentColor; } .nav .source-row { display: none; }
 @media (max-width: 899px) { .top .source { display: none; } .nav .source-row { display: inline-flex; } } @media (pointer: coarse) { a.source { min-width: 44px; min-height: 44px; margin-inline: -10px; } }
 /* The widest set of links, with "Add your app" and "More", needs this room taken in below 1600px. */
 @media (min-width: 1240px) and (max-width: 1599px) { .top > div { gap: 10px; } .nav { gap: 0; } .nav a, .nav summary, .nav .menu button { padding-inline: 8px; } .nav a[aria-current]::after { inset-inline: 8px; } .top .find kbd { display: none; } .top .find:has(kbd) input { padding-right: 10px; } }
@@ -786,7 +786,7 @@ main:has(#directory) { padding-bottom: 24px; } main:has(#down-checks[open]) { pa
 @media (min-width: 1200px) { #suggest { grid-template-columns: auto minmax(0, 1fr); align-items: center; } #suggest .fine { grid-column: 1 / -1; } }
 @media (max-width: 759px) { #suggest .ask-form .in, #suggest .ask-form .btn { flex: 1 1 100%; } }
 #down-checks { margin-top: 12px; }
-.folded > summary { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; min-height: 44px; } .folded > summary svg.i { color: var(--sub); transition: transform .12s var(--ease); } .folded[open] > summary svg.i { transform: rotate(180deg); } .folded > :not(summary) { margin-top: 14px; }
+.folded > summary { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; min-height: 44px; } .folded > summary svg.i { color: var(--sub); transition: transform .12s var(--ease); } .folded[open] > summary svg.i { transform: rotate(180deg); } .folded > :not(summary) { margin-top: 14px; } .folded > summary.go { flex-wrap: nowrap; white-space: normal; }
 
 /* 20. a service */
 /* a service, "is it down" and their neighbours */
@@ -840,7 +840,7 @@ fieldset { min-width: 0; } legend { padding: 0; } .fields { display: grid; grid-
 /* a full-size target wherever a thumb or a pointer may land */
 .top .btn, .go { min-height: 44px; }
 .tap { display: inline-flex; align-items: center; min-height: 44px; }
-.table .svc-c { margin-block: -8px; } @media (max-width: 759px) { .table .svc-c { margin-block: -12px; } }
+.table .svc-c { margin-block: -11px; } @media (max-width: 759px) { .table .svc-c { margin-block: -12px; } }
 /* on a narrow screen a long link takes a second line, not a wider page */
 @media (max-width: 759px) { .go { white-space: normal; } }
 /* the answer to the alerts form is no taller than the form it replaces */
@@ -877,7 +877,7 @@ fieldset { min-width: 0; } legend { padding: 0; } .fields { display: grid; grid-
 .page > nav[aria-label="On this page"] { margin-block: -20px; }
 /* on a phone the answer of a service comes before its buttons */
 @media (max-width: 759px) { section:has(> .title):has(> .verdict) { gap: 16px; } section:has(> .verdict) > .title { display: contents; } section:has(> .verdict) > .title > .mark { display: none; } section:has(> .verdict) > .title > .acts { order: 1; margin: 0; } section:has(> .title) > :not(.title, .verdict) { order: 2; } }
-.count-line { justify-content: space-between; min-height: 40px; } @media (max-width: 759px) { .count-line { margin-bottom: 8px; } #count { margin: 0; } .count-line .go { min-height: 44px; } }
+.count-line { justify-content: space-between; min-height: 40px; } @media (max-width: 759px) { .count-line { margin-bottom: 8px; } #count { margin: 0; } .count-line .go { min-height: 44px; } .dir .tools .count-line { margin-bottom: 24px; } }
 .ferr { font-size: 13px; color: var(--maj-fg); } .auth .err.notice { align-items: flex-start; }
 @media (max-width: 759px) { .plans .plan.night { order: -1; } }
 /* a source tag says its words. The key of the report needs no letters either. */
@@ -969,7 +969,8 @@ main:has(> #live > :is(.first, .svc-first)) { padding-top: 0; }
 .now > span { text-wrap: pretty; } .now b { font-weight: var(--text-strong-weight); } .now a { color: inherit; text-decoration: none; }
 .now > span a:hover, .now > span a:focus-visible { text-decoration: underline; text-decoration-color: var(--line-strong); text-underline-offset: 4px; }
 .now .rest { grid-column: 2; display: flex; flex-wrap: wrap; gap: 0 var(--space-4); font: var(--text-meta-weight) var(--text-meta-size) / var(--text-meta-line) var(--font-ui); color: var(--ink-muted); }
-.now .rest a { text-decoration: underline; text-decoration-color: var(--line-strong); text-underline-offset: 4px; } .now .rest a:hover { color: var(--ink); }
+/* a finger's height, most of it under the words */
+.now .rest a { display: inline-block; padding-block: 4px 23px; margin-block: -4px -23px; text-decoration: underline; text-decoration-color: var(--line-strong); text-underline-offset: 4px; } .now .rest a:hover { color: var(--ink); }
 .first-text .now.fine { margin-top: calc(var(--space-1) - 40px); font: var(--text-body-weight) var(--text-body-size) / var(--text-body-line) var(--font-ui); color: var(--ink-muted); }
 .now.fine > span:only-child { grid-column: 2; }
 .now.fine a { color: var(--ink); text-decoration: underline; text-decoration-color: var(--line-strong); text-underline-offset: 4px; }
@@ -1002,13 +1003,12 @@ main:has(> #live > :is(.first, .svc-first)) { padding-top: 0; }
   .first-text { flex: none; gap: 28px; width: 100%; } .first-text .now.fine { margin-top: calc(var(--space-1) - 28px); }
   .first h1 { font-size: clamp(2.25rem, 10.5vw, 2.75rem); }
   .first .what span, .now .why { display: none; }
-  .ai[data-app="Cursor"] { display: none; }
+  .ai-row p { flex: 0 0 100%; } .ai-row .ai:not(.more-ai) { flex: 1 1 0; min-width: 0; } .ai[data-app="Cursor"] { display: none; }
   .first:has([data-at="tell"]:not([hidden]), [data-at="done"]:not([hidden])) :is(.what, .now) { display: none; }
   .first > .city { flex: 1 0 360px; height: auto; margin: 0 calc(-1 * var(--side)); } .first .city-note { display: none; }
   .first:has(> .city[data-off]) { min-height: 0; padding-bottom: 32px; }
 }
 @media (max-width: 759px) and (max-height: 720px) { .first { padding-top: 20px; } .first-text { gap: 20px; } .first-text .now.fine { margin-top: calc(var(--space-1) - 20px); } .first > .city { flex-basis: 320px; } }
-@media (max-width: 359px) { .ai-row p { display: none; } }
 
 .home { display: grid; gap: 96px; }
 .watch [hidden] { display: none; } .busy .btn { opacity: .75; } .busy .btn::after { content: ""; width: 14px; height: 14px; margin-left: 10px; border: 2px solid currentColor; border-right-color: transparent; border-radius: 50%; animation: turn .7s linear infinite; } @keyframes turn { to { transform: rotate(1turn); } }
@@ -1300,6 +1300,7 @@ main .night.pad:not(.first):not(.svc-first) { --host: var(--surface-1); --ground
 
 /* The services: the ones people ask about, each with its status now */
 .home-services .find { flex: 0 1 20rem; }
+@media (min-width: 1160px) { .home-services .find { display: none; } /* the header has it */ }
 #watched .wall-of { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--space-3); margin: 0; }
 #watched .wall-of li { display: block; min-width: 0; }
 #watched .svc-tile { grid-template-columns: 44px minmax(0, 1fr); gap: var(--space-4); justify-items: stretch; align-content: center; align-items: center; min-height: 76px; padding: var(--space-4); border-radius: var(--radius-md); background: var(--surface-1); text-align: left; transition: background-color var(--dur-hover) var(--ease); }
@@ -1341,7 +1342,7 @@ main .night.pad:not(.first):not(.svc-first) { --host: var(--surface-1); --ground
 .svc-first .svc-text { gap: var(--space-10); }
 .svc-first .svc-from + .svc-from { margin-top: calc(-1 * var(--space-6)); }
 .svc-first .svc-means { display: flex; flex-wrap: wrap; gap: 0 var(--space-6); }
-.svc-first .svc-means a { margin: 0; font-size: var(--text-meta-size); }
+.svc-means a { display: inline-flex; align-items: center; min-height: 44px; margin: 0; font-size: var(--text-meta-size); }
 
 #live > .wrap.svc-notes { gap: var(--space-8); padding-top: var(--space-16); }
 .svc-key .facts { grid-template-columns: repeat(auto-fit, minmax(13rem, 1fr)); gap: var(--space-4); }
@@ -1395,9 +1396,12 @@ main > .wrap.svc-page { gap: 96px; padding-top: 96px; }
   .sa-reveal[data-seen] :is(.svc-meter i, .sa-bar i) { transition: transform 900ms var(--ease-heavy) 150ms; }
   .sa-reveal[data-wait] :is(.svc-meter i, .sa-bar i) { transform: scaleX(0); }
 
-  .sa-reveal :is(.strip.big, .chart > svg, .hours, .sa-wipe) { clip-path: inset(-200px -200px -200px -200px); }
-  .sa-reveal[data-seen] :is(.strip.big, .chart > svg, .hours, .sa-wipe) { transition: clip-path 1100ms var(--ease-heavy) 100ms; }
-  .sa-reveal[data-wait] :is(.strip.big, .chart > svg, .hours, .sa-wipe) { clip-path: inset(-200px 100% -200px -200px); }
+  .sa-reveal :is(.chart > svg, .sa-wipe) { clip-path: inset(-200px -200px -200px -200px); }
+  /* The bars with a hover box fade: cut off, they would not feel the pointer. */
+  .sa-reveal[data-seen] :is(.strip.big, .hours) { transition: opacity 700ms var(--ease) 100ms; }
+  .sa-reveal[data-seen] :is(.chart > svg, .sa-wipe) { transition: clip-path 1100ms var(--ease-heavy) 100ms; }
+  .sa-reveal[data-wait] :is(.strip.big, .hours) { opacity: 0; }
+  .sa-reveal[data-wait] :is(.chart > svg, .sa-wipe) { clip-path: inset(-200px 100% -200px -200px); }
   .sa-reveal[data-seen] :is(.rows > li, .sa-rise > *) { transition: opacity var(--dur-travel) var(--ease), transform var(--dur-travel) var(--ease); }
   .sa-reveal[data-wait] :is(.rows > li, .sa-rise > *) { opacity: 0; transform: translateY(var(--move-panel)); }
   .sa-reveal[data-seen] :is(.rows > li, .sa-rise > *):nth-child(2) { transition-delay: 50ms; } .sa-reveal[data-seen] :is(.rows > li, .sa-rise > *):nth-child(3) { transition-delay: 100ms; }
