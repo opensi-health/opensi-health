@@ -38,7 +38,7 @@ type Reading struct {
 
 const (
 	sayNothing = "I don’t have an answer to that. I can help with whether a service is down, what an error message means, and how to use OpenSI."
-	sayUnknown = "I found no service of that name among those we watch, so I can’t say how it is doing."
+	sayUnknown = "I can’t tell which service you mean, or we don’t watch it, so I can’t say how it is doing."
 	sayLate    = "Our own readings are late right now, so we can’t say how a service is doing."
 	sayThree   = "I can look at three services at a time."
 

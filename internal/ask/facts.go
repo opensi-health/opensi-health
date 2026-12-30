@@ -68,8 +68,8 @@ var (
 	asksPast    = regexp.MustCompile(`(?i)\b(when|last|yesterday|history|often|week|month|today|earlier|incidents?|since|recent|recently|ago|was|were|happened|why|reason|cause|long)\b`)
 	// A question about a status, and one about how something is done.
 	asksStatus = regexp.MustCompile(`(?i)\b(down|outages?|status|working|works?|broken|issues?|problems?|incidents?|offline|unavailable|slow|slower|degraded|happening|online|trouble|up|ok|okay|fail(?:s|ed|ing)?|errors?|respond\w*|respons\w*|hangs?|stuck|time[sd]? ?out|timing out|overloaded|[45]\d\d)\b`)
-	asksHow    = regexp.MustCompile(`(?i)\b(how (?:do|can|to|does|should|often|much)|can (?:i|we|you)|do (?:i|you|we)|does (?:it|this|opensi)|where (?:do|can|is|are)|set up|alerts?|notif\w+|tell me when|e-?mail me|subscribe|badge|api key|price|pricing|cost)\b`)
-	asksAll    = regexp.MustCompile(`(?i)\b(what|what’s|what's|which|anything|everything|any|all|services|who)\b`)
+	asksHow    = regexp.MustCompile(`(?i)\b(how (?:do|can|to|does|should|often|much)|can (?:i|we|you)|do (?:i|you|we)|does (?:it|this|opensi)|where (?:do|can|is|are)|set up|webhooks?|alerts?|notif\w+|tell me when|e-?mail me|subscribe|badge|api key|price|pricing|cost)\b`)
+	asksAll    = regexp.MustCompile(`(?i)\b(what|what’s|what's|which|anything|something|everything|any|all|services|who)\b`)
 	anAddress  = regexp.MustCompile(`https?://\S+`)
 	spaces     = regexp.MustCompile(`[ \t]+`)
 	rowSlug    = regexp.MustCompile(`^- (.+?) \([a-z0-9-]+\): `)
@@ -140,7 +140,7 @@ func (s Sources) Find(question string, before []string) Facts {
 			f.add(r.Name+": the reading now", said(r), "/status/"+r.Slug)
 		}
 
-		if r.Bad && !f.Late || asksPast.MatchString(question) {
+		if !f.Late && (r.Bad || asksPast.MatchString(question)) {
 			f.incidents(r, s.clean(s.MCP.ReadIncidents(slug, s.Now().Add(-7*24*time.Hour), 4)))
 		}
 	}
@@ -168,9 +168,11 @@ func (s Sources) Find(question string, before []string) Facts {
 	}
 
 	if len(slugs) == 0 && asksTrouble.MatchString(question) && !f.Late {
+		// A problem is told to any wide question. That there is none is said only to
+		// one that names nothing else.
 		general := ofAll(question)
-		if general && !how {
-			f.Lead = append(f.Lead, s.troubled(snap))
+		if said, some := s.troubled(snap); !how && !errorish.MatchString(question) && (general || some && asksAll.MatchString(question)) {
+			f.Lead = append(f.Lead, said)
 		}
 
 		f.Unknown = !general && about && len(f.List) == judged && !errorish.MatchString(question)
@@ -252,7 +254,7 @@ func (f *Facts) problems(text string) {
 
 // troubled says how many services have a problem now, and names a few. Where
 // some have no reading, it says so and gives no all-clear.
-func (s Sources) troubled(snap *engine.Snapshot) string {
+func (s Sources) troubled(snap *engine.Snapshot) (says string, some bool) {
 	var names []string
 
 	// Every service we have a way to read, whether or not a reading came yet.
@@ -290,9 +292,9 @@ func (s Sources) troubled(snap *engine.Snapshot) string {
 
 	switch n := len(names); {
 	case n == 0 && unread == 0:
-		return "Of the services we watch, none has a problem in our last readings."
+		return "Of the services we watch, none has a problem in our last readings.", false
 	case n == 0 && unread == all:
-		return "We have no readings right now, so we can’t say whether a service has a problem."
+		return "We have no readings right now, so we can’t say whether a service has a problem.", false
 	case n == 0:
 		said = "Of the services we have a reading of now, none has a problem."
 	case n == 1:
@@ -305,11 +307,11 @@ func (s Sources) troubled(snap *engine.Snapshot) string {
 
 	switch unread {
 	case 0:
-		return said
+		return said, len(names) > 0
 	case 1:
-		return said + " We have no reading of 1 service we watch right now."
+		return said + " We have no reading of 1 service we watch right now.", len(names) > 0
 	default:
-		return said + " We have no reading of " + strconv.Itoa(unread) + " services we watch right now."
+		return said + " We have no reading of " + strconv.Itoa(unread) + " services we watch right now.", len(names) > 0
 	}
 }
 
@@ -339,9 +341,9 @@ func said(r mcp.StatusRead) string {
 var ofEverything = map[string]bool{}
 
 func init() {
-	for _, w := range strings.Fields(`a ai all an and any anything api apis app apps are at being big broken companies currently degraded did does down else everything experiencing fine going happening has have having
-		here hey hi how i in incident incidents internet is issue issues it know list llm llms me model models moment now of offline ok okay on online open or other out outage outages please problem problems provider providers
-		right see service services show slow some something status still tell that the there these they this today together tool tools trouble unavailable up us was watch we web what whats what's which who with work working works you`) {
+	for _, w := range strings.Fields(`a ai all an and any anything api apis app apps are aren't at being big broken cause caused causing companies currently degraded did does down else everything experiencing fine going happening has have having
+		here hey hi how i in incident incidents internet is isn't issue issues it know list llm llms me model models moment not now of offline ok okay on online open or other out outage outages please problem problems provider providers
+		right see service services show slow some something status still tell that the there these they this today together tool tools trouble unavailable up us was watch we web went were why what whats what's which who with work working works yesterday you`) {
 		ofEverything[w] = true
 	}
 }
@@ -594,8 +596,17 @@ func (n *Names) In(text string) []string {
 
 // meant: is this everyday word the name of a service here?
 func meant(words []string, i, k int) bool {
+	// "Is anything down?" and "Is everything working together?" ask of all, not
+	// of the services with those names.
+	if k == 1 && (strings.EqualFold(words[i], "anything") || i > 0 && strings.EqualFold(words[i], "together") && strings.EqualFold(words[i-1], "working")) {
+		return false
+	}
+
+	// A capital marks a name, unless everything is in capitals.
+	loud := strings.Join(words, " ")
+
 	first := []rune(words[i])[0]
-	if i > 0 && unicode.IsUpper(first) {
+	if i > 0 && unicode.IsUpper(first) && loud != strings.ToUpper(loud) {
 		return true
 	}
 
@@ -607,11 +618,6 @@ func meant(words []string, i, k int) bool {
 	before := ""
 	if i > 0 {
 		before = strings.ToLower(words[i-1])
-	}
-
-	// "Is anything down?" asks of all, not of the service with that name.
-	if strings.EqualFold(words[i], "anything") && k == 1 {
-		return false
 	}
 
 	switch after {

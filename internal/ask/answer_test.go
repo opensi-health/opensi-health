@@ -148,7 +148,7 @@ func TestAC6NoAllClearWithoutReadings(t *testing.T) {
 		"Of the services we have a reading of now, none has":      readOf(t, "anthropic"),
 		"One service we watch has a problem now: OpenAI. We have": sources(t),
 	} {
-		got := s.troubled(s.MCP.Snapshot())
+		got, _ := s.troubled(s.MCP.Snapshot())
 		if !strings.HasPrefix(got, want) || strings.Contains(got, "none has a problem in our last") || !strings.Contains(got, "no reading") && !strings.Contains(got, "no readings") {
 			t.Errorf("shown: %q, want %q", got, want)
 		}
@@ -205,7 +205,8 @@ func shownOf(s Sources, q string) Answer {
 func TestAC6NoAllClearForANameWeDontKnow(t *testing.T) {
 	s := sources(t) // OpenAI has a problem in it
 
-	for _, q := range []string{"Is anything down?", "Is there anything down?", "Anything down?", "What is down right now?", "Which services have problems?", "Is everything working together?"} {
+	for _, q := range []string{"Is anything down?", "Is there anything down?", "Anything down?", "What is down right now?", "Which services have problems?", "Is everything working together?", "IS ANYTHING DOWN?", "Is Anything Down?",
+		"IS EVERYTHING WORKING TOGETHER", "Is something down?", "What went down yesterday?", "What isn’t working?", "What’s causing the outage?", "Which AI services are down in Europe?"} {
 		if got := shownOf(s, q).Text; !strings.Contains(got, "OpenAI") {
 			t.Errorf("%s: %q", q, got)
 		}
@@ -213,6 +214,12 @@ func TestAC6NoAllClearForANameWeDontKnow(t *testing.T) {
 
 	well := readOf(t, "anthropic")
 	well.Web = s.Web
+
+	for _, q := range []string{"Is something down?", "What isn’t working?"} {
+		if got := shownOf(well, q).Text; strings.Contains(got, sayUnknown) || !strings.Contains(got, "none has a problem") {
+			t.Errorf("%s: %q", q, got)
+		}
+	}
 
 	for _, q := range []string{"What about Sora, is it working?", "What is the status of Foobarly?", "Is Foobarly down?", "any problems with foobarly", "who is Foobarly and is it down"} {
 		if got := shownOf(well, q).Text; strings.Contains(got, "none has") || !strings.Contains(got, sayUnknown) {
@@ -228,6 +235,12 @@ func TestAC6LateReadingsAreNotShown(t *testing.T) {
 	for _, q := range []string{"Is Claude down?", "Are Claude and OpenAI down?", "What is down right now?"} {
 		if got := shownOf(s, q); got.Text != sayLate || len(got.Now) != 0 {
 			t.Errorf("%s: %+v", q, got)
+		}
+	}
+
+	for _, x := range s.Find("Can you tell me why OpenAI is down?", nil).List {
+		if strings.HasPrefix(x.Href, "/incidents/") {
+			t.Errorf("an incident of a late reading: %+v", x)
 		}
 	}
 
