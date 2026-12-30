@@ -267,3 +267,31 @@ func TestAC6TheServiceBeforeAnswersOnlyAFollowUp(t *testing.T) {
 		}
 	}
 }
+
+func TestAC6AnOrdinaryWordIsNoService(t *testing.T) {
+	s := sources(t)
+	names := NamesOf(s.MCP.Snapshot())
+
+	for q, want := range map[string]string{
+		"When did it go down?": "", "Did it go down?": "", "WHY DID IT FAIL": "", "Why Did It Fail?": "", "When did the outage start?": "",
+		"How is the stability of your API?": "", "What is the relevance of a 529?": "",
+		"Is D-ID down?": "d-id", "is d-id working": "d-id", "is stability down?": "stability", "Is Stability AI down?": "stability",
+	} {
+		got := strings.Join(names.In(q), " ")
+		if (want == "") != (got == "") || !strings.Contains(got, want) {
+			t.Errorf("%s: %q, want %q", q, got, want)
+		}
+	}
+
+	if got := shownOf(s, "When did the outage start?").Text; !strings.HasPrefix(got, sayUnknown) {
+		t.Errorf("shown: %q", got)
+	}
+
+	if a, _ := compose(Reply{Text: "none"}, s.Find("When did it go down?", []string{"Is Claude down?"})); !strings.Contains(a.Text, "Anthropic") {
+		t.Errorf("a follow-up: %q", a.Text)
+	}
+
+	if got := names.In("Why did Claude go down?"); len(got) != 1 {
+		t.Errorf("named: %v", got)
+	}
+}

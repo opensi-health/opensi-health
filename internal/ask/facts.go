@@ -353,7 +353,7 @@ func init() {
 var goingOn = map[string]bool{}
 
 func init() {
-	for _, w := range strings.Fields(`about after again ago already back before cause caused day days earlier ended fixed for happen happened history hour hours just last late lately long month more often reason recent recently resolved since so start started then time times until week weeks went when will yesterday yet`) {
+	for _, w := range strings.Fields(`about after again ago already back before cause caused day days earlier ended fixed for happen happened history hour hours just last late lately long month more often reason recent recently resolved since so start started go goes then time times until week weeks went when will yesterday yet`) {
 		goingOn[w] = true
 	}
 }
@@ -511,6 +511,7 @@ type Names struct {
 // everyday are names of services that are also words. One alone is a name only
 // where it is written as one, or asked about as one.
 var everyday = map[string]bool{
+	"did": true, "assembly": true, "elicit": true, "flux": true, "glean": true, "metaphor": true, "ray": true, "relevance": true, "sonar": true, "stability": true, "voyage": true,
 	"ada": true, "amp": true, "anything": true, "arcade": true, "beam": true, "bolt": true, "bubble": true, "daily": true, "dust": true, "extend": true,
 	"factory": true, "fathom": true, "freed": true, "gamma": true, "gong": true, "hex": true, "inception": true, "kernel": true, "make": true, "mem": true, "modal": true,
 	"neon": true, "parallel": true, "plain": true, "reclaim": true, "render": true, "replicate": true, "speak": true, "temporal": true, "together": true, "writer": true,
@@ -640,6 +641,11 @@ func meant(words []string, i, k int) bool {
 		return false
 	}
 
+	// "Did it go down?" is no question about D-ID, which has its line.
+	if k == 1 && strings.EqualFold(words[i], "did") {
+		return false
+	}
+
 	// A capital marks a name, unless everything is in capitals.
 	loud := strings.Join(words, " ")
 
@@ -656,6 +662,10 @@ func meant(words []string, i, k int) bool {
 	before := ""
 	if i > 0 {
 		before = strings.ToLower(words[i-1])
+	}
+
+	if strings.Contains(words[i], "-") {
+		return true
 	}
 
 	switch after {
