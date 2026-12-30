@@ -767,6 +767,7 @@ Set `S3_BUCKET_NAME`, `S3_REGION`, `S3_ACCESS_KEY_ID` and
 small test file to the bucket, reads it back and deletes it, and says which
 step failed. The key needs `s3:PutObject`, `s3:GetObject` and
 `s3:DeleteObject`. Nothing else uses the bucket yet.
+A bucket that keeps old versions keeps one of each test file.
 
 ### Analytics
 

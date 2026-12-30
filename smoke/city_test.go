@@ -92,6 +92,10 @@ func TestTheCityHasAFixedNumberOfLogos(t *testing.T) {
 			}
 		}
 
+		if !p.is(`(function(){ var n = document.querySelector("#city .city-note"), b = n.getBoundingClientRect(), c = document.getElementById("city").getBoundingClientRect(); return n.textContent.includes("ZopDev hosts this site") && b.height > 0 && b.left >= 0 && b.right <= innerWidth && b.bottom <= c.bottom; })()`) {
+			failf(t, "/ at %s: the host has a building and the page doesn't say why", vp)
+		}
+
 		says("all is well", `[]`, 0, "openai", "anthropic")
 		says("one that isn't well known is down", `["groq"]`, 0, "groq", "openai", "anthropic")
 		says("more are down than there are places", `["groq", "elevenlabs", "replicate", "cohere", "together", "runway", "pinecone", "fireworks", "stability", "deepseek", "cursor", "openai"]`, 1, []string{"groq", "elevenlabs", "replicate", "cohere"}[:min(4, seats-2)]...)

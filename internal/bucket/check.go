@@ -68,9 +68,9 @@ func (b *Bucket) Check(ctx context.Context) *Result {
 		})
 	}
 
-	// After a refused write there is nothing to delete. After no answer there
-	// may be. The visitor may have left: the file goes all the same.
-	if wrote || refused == nil {
+	// After a refused write there is nothing to delete. After no answer, or a
+	// fault of S3's own, there may be. The visitor may have left: the file goes all the same.
+	if wrote || refused == nil || refused.Status >= 500 {
 		r.Left = !step("Delete it", func() string { return words(b.Delete(context.WithoutCancel(ctx), r.Key)) })
 	}
 
@@ -84,7 +84,7 @@ var known = map[string]string{
 	"SignatureDoesNotMatch":        EnvSecret + " does not belong to " + EnvKeyID,
 	"NoSuchBucket":                 "there is no bucket of that name",
 	"PermanentRedirect":            "the bucket is in another region than " + EnvRegion + " says",
-	"AuthorizationHeaderMalformed": "the bucket is in another region than " + EnvRegion + " says",
+	"AuthorizationHeaderMalformed": "the bucket is probably in another region than " + EnvRegion + " says",
 	"RequestTimeTooSkewed":         "the clock of this server is wrong",
 }
 

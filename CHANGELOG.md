@@ -13,6 +13,9 @@ first. A new section here, merged to `main`, is a release: CI tags it
   `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY`), `/admin/storage` checks it. It
   writes a small test file, reads it back, deletes it and says which step
   failed. Without a bucket nothing changes.
+- Home: the company that hosts the site (`HOSTED_BY`) keeps a building with its
+  logo in the city, if it is a service we list, and the note under the city says
+  that it hosts the site.
 
 ## v0.1.54 (2026-12-31)
 

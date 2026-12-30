@@ -179,3 +179,27 @@ func TestNoAnswerStillDeletes(t *testing.T) {
 		t.Errorf("%+v", r)
 	}
 }
+
+// A fault of S3's own on the write doesn't say that nothing was written.
+func TestAFaultOnTheWriteStillDeletes(t *testing.T) {
+	var calls []string
+
+	s := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		calls = append(calls, r.Method)
+
+		if r.Method == http.MethodPut {
+			w.WriteHeader(http.StatusInternalServerError)
+			return
+		}
+
+		w.WriteHeader(http.StatusNoContent)
+	}))
+	defer s.Close()
+
+	b := New(env(full()))
+	b.base = s.URL
+
+	if r := b.Check(t.Context()); r.OK() || r.Left || strings.Join(calls, " ") != "PUT DELETE" {
+		t.Errorf("%+v after %v", r, calls)
+	}
+}

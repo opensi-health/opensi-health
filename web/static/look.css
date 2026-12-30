@@ -1011,7 +1011,7 @@ main:has(> #live > :is(.first, .svc-first)) { padding-top: 0; }
   .first .what span, .now .why { display: none; }
   .ai-row p { flex: 0 0 100%; } .ai-row .ai:not(.more-ai) { flex: 1 1 0; min-width: 0; } .ai[data-app="Cursor"] { display: none; }
   .first:has([data-at="tell"]:not([hidden]), [data-at="done"]:not([hidden])) :is(.what, .now) { display: none; }
-  .first > .city { flex: 1 0 360px; height: auto; margin: 0 calc(-1 * var(--side)); } .first .city-note { display: none; }
+  .first > .city { flex: 1 0 360px; height: auto; margin: 0 calc(-1 * var(--side)); } .first .city:not([data-host]) .city-note { display: none; }
   .first:has(> .city[data-off]) { min-height: 0; padding-bottom: 32px; }
 }
 @media (max-width: 759px) and (max-height: 720px) { .first { padding-top: 20px; } .first-text { gap: 20px; } .first-text .now.fine { margin-top: calc(var(--space-1) - 20px); } .first > .city { flex-basis: 320px; } }
