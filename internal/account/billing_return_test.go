@@ -14,6 +14,7 @@ func TestBillingReturn(t *testing.T) {
 		{BillingPath, "period=year&offer=friends&msg=&status=active", BillingPath + "?offer=friends&period=year"},
 		{BillingPath, "msg=billing_ok", ""},
 		{BillingPath, "period=year", ""},
+		{BillingPath, "guide=open", ""},
 		{BillingPath, "status=", ""},
 		{BillingPath, "", ""},
 		{"/app/alerts", "status=active&msg=added", ""},

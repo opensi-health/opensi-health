@@ -2441,7 +2441,7 @@ func billingReturn(path string, q url.Values) string {
 		v := q.Get(k)
 
 		switch k {
-		case "msg", "period", "offer", "ours":
+		case "msg", "period", "offer", "ours", "guide":
 			if v != "" {
 				kept.Set(k, v)
 			}

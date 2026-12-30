@@ -972,6 +972,8 @@ main:has(> #live > :is(.first, .svc-first)) { padding-top: 0; }
 /* a finger's height, most of it under the words */
 .now .rest a { display: inline-block; padding-block: 4px 23px; margin-block: -4px -23px; text-decoration: underline; text-decoration-color: var(--line-strong); text-underline-offset: 4px; } .now .rest a:hover { color: var(--ink); }
 .first-text .now.fine { margin-top: calc(var(--space-1) - 40px); font: var(--text-body-weight) var(--text-body-size) / var(--text-body-line) var(--font-ui); color: var(--ink-muted); }
+/* below a link of the line of now, clear of the height it has for a finger */
+.now:has(.rest a) + .now.fine { padding-top: 20px; }
 .now.fine > span:only-child { grid-column: 2; }
 .now.fine a { color: var(--ink); text-decoration: underline; text-decoration-color: var(--line-strong); text-underline-offset: 4px; }
 /* the one action: a field and the ink button beside it, then the apps */
