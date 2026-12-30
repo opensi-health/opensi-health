@@ -28,7 +28,7 @@
 <section class="dm-box ph-no-capture" id="dm-box" data-others="{{.D.Others}}" data-notyet="{{.D.NotYet}}" hidden>
 <div class="stack sm">
 <label for="dm-text">Paste the error message</label>
-<p class="small" id="dm-keys"><b>Take out keys, passwords and private text first.</b> The message is read in your browser. We don’t get it, and we don’t save it.</p>
+<p class="small" id="dm-keys"><b>Take out keys, passwords and private text first.</b> What you paste here is read in your browser. We don’t get it, and we don’t save it.</p>
 </div>
 <textarea id="dm-text" class="in" rows="4" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" aria-describedby="dm-keys" placeholder="API Error: Repeated 529 Overloaded errors"></textarea>
 <p id="dm-took" class="notice notice-warn" role="alert" hidden>That looked like a key, so we took it out of the box. If you’ve shared it anywhere, replace it.</p>
@@ -39,6 +39,7 @@
 </div>
 <div id="dm-answer" role="status"></div>
 </section>
+{{if .Chat}}{{template "ask-box" dict "Next" "/down-or-me#ask"}}{{end}}
 
 <section class="stack lg">
 <h2>How sure is this?</h2>

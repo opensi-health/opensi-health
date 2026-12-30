@@ -9,7 +9,7 @@
 <h1 class="hero-title">{{tie $d.Headline}}</h1>
 <p class="what">{{$d.What}}{{with $d.Tell}}<span> {{.}}</span>{{end}}</p>
 </div>
-<div class="home-ask">{{/* The place for a question box. Empty, it takes no room; filled, it is the first thing to do here and the box to watch an app is the second. */}}</div>
+<div class="home-ask">{{if .Chat}}{{template "ask-box" dict "Next" "/#ask" "Home" true}}{{end}}</div>
 {{template "now-line" $d.Now}}
 {{template "now-fine" $d.Fine}}
 {{template "look-sample" .S.Sample}}
