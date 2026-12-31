@@ -40,6 +40,44 @@ document.addEventListener('htmx:afterSwap', function () {
   kept = null;
 });
 
+/* A tab that was open when a new version went live holds the old styles and
+   scripts, and the timed refresh would put the new page's markup under them.
+   Each of our files carries its hash (?v=), so a refresh whose file of the same
+   name has another hash comes from another version. The page then loads again,
+   where it was. With something typed, or a form in use, nothing is lost: only
+   the styles are changed for the new ones, and the page loads again later. */
+var filesOf = function (doc) {
+  var out = {};
+  doc.querySelectorAll('link[rel="stylesheet"][href*="/static/"], script[src*="/static/"]').forEach(function (f) {
+    var at = (f.getAttribute('href') || f.getAttribute('src')).split('?v=');
+    if (at[1]) out[at[0]] = { el: f, v: at[1] };
+  });
+  return out;
+};
+var loadedFiles = filesOf(document);
+var busyHere = function () {
+  if (document.querySelector('dialog[open]')) return true;
+  var at = document.activeElement;
+  if (at && /^(INPUT|TEXTAREA|SELECT)$/.test(at.tagName)) return true;
+  return Array.prototype.some.call(document.querySelectorAll('input, textarea'), function (i) {
+    return !/^(hidden|submit|button|checkbox|radio)$/.test(i.type) && i.value !== i.defaultValue;
+  });
+};
+document.addEventListener('htmx:beforeSwap', function (e) {
+  var d = e.detail, elt = d && d.requestConfig && d.requestConfig.elt;
+  if (!d || !d.xhr || d.xhr.status !== 200 || !elt || !elt.getAttribute) return;
+  /* Only the timed refresh: what a visitor asked for is never replaced. */
+  if ((elt.getAttribute('hx-trigger') || '').indexOf('every ') !== 0) return;
+  var next = filesOf(new DOMParser().parseFromString(d.xhr.responseText, 'text/html'));
+  var old = Object.keys(next).filter(function (n) { return loadedFiles[n] && loadedFiles[n].v !== next[n].v; });
+  if (!old.length) return;
+  if (!busyHere()) { d.shouldSwap = false; location.reload(); return; }
+  old.forEach(function (n) {
+    var el = loadedFiles[n].el, href = n + '?v=' + next[n].v;
+    if (el.tagName === 'LINK' && el.getAttribute('href') !== href) el.setAttribute('href', href);
+  });
+});
+
 /* Somebody is here: they moved, scrolled, touched or typed. That is told to
    our own server once for each page, and nothing else is: it counts visits by
    people (/privacy#usage). A browser driven by a program says so and

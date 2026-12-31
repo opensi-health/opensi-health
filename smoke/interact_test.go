@@ -251,6 +251,46 @@ func TestLiveRegionsRefresh(t *testing.T) {
 	}
 }
 
+// TestOpenTabTakesNewVersion: a tab that was open when a new version went live
+// does not get the new page's markup under the old styles. The old version is
+// this page with another hash on its stylesheet.
+func TestOpenTabTakesNewVersion(t *testing.T) {
+	discover(t)
+
+	const (
+		sheet = `document.querySelector('link[rel="stylesheet"][href*="look.css"]')`
+		older = `loadedFiles["/static/look.css"].v = "older"; ` + sheet + `.setAttribute("href", "/static/look.css?v=older")`
+		fresh = sheet + ` && !` + sheet + `.getAttribute("href").endsWith("older")`
+	)
+
+	p := open(t, fastPoll())
+	p.goTo("/")
+
+	born := p.born()
+
+	p.run("/ becomes an older version", waitFor, chromedp.Evaluate[chromedp.Void](older))
+	p.until("/ after a release: the open tab loads the new version", `window.__smokeBorn && window.__smokeBorn !== `+q(born)+` && `+fresh)
+	p.clean("/ after a release")
+
+	// With a word typed the page stays, and only its styles are new.
+	p.goTo("/")
+
+	born = p.born()
+
+	box := p.homeSearch()
+	p.fill("/ search", box, "yourapp")
+	p.run("/ becomes an older version, word typed", waitFor, chromedp.Evaluate[chromedp.Void](older))
+	p.until("/ after a release, word typed: the styles are the new ones", fresh)
+
+	if p.born() != born {
+		failf(t, "/ after a release: the page loaded again under a visitor who was typing")
+	}
+
+	if got := p.str(`document.querySelector(` + q(box) + `).value`); got != "yourapp" {
+		failf(t, "/ after a release: the typed word is %q, want it kept", got)
+	}
+}
+
 // TestHomeSearch: the search box goes straight to a service it knows and to
 // the directory otherwise.
 func TestHomeSearch(t *testing.T) {
