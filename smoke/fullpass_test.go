@@ -30,7 +30,7 @@ func TestMoreHoldsTheRest(t *testing.T) {
 	s := discover(t)
 	p := open(t)
 
-	rest := "Who uses whom=/map|Monthly report=/reports/" + s.month + "|Fastest API=/fastest-llm-api|Model changes=/drift|Connect your AI=/ai|API=/docs/api|Guides=/guides"
+	rest := "Who uses whom=/map|Monthly report=/reports/" + s.month + "|Fastest API=/fastest-llm-api|Model changes=/drift|Connect your SI=/ai|API=/docs/api|Guides=/guides"
 	talk := "|Talk to us=/contact"
 
 	for _, c := range []struct {
@@ -50,7 +50,7 @@ func TestMoreHoldsTheRest(t *testing.T) {
 		}
 	}
 
-	for href, heading := range map[string]string{"/map": "Who uses whom", "/drift": "Did your model quietly change?", "/ai": "Which AI do you use?", "/guides": "Guides"} {
+	for href, heading := range map[string]string{"/map": "Who uses whom", "/drift": "Did your model quietly change?", "/ai": "Which SI do you use?", "/guides": "Guides"} {
 		p.wide(1440)
 		p.goTo("/about")
 		p.click("More", `header .more > summary`)

@@ -272,7 +272,7 @@ func usedFeatures(u store.Usage, known func(store.UsageCount) bool, days int) (u
 	// The days on which a service was checked are kept for a time: of a longer
 	// period than half of it, the one before is not all there.
 	add("My services", u.OwnTeams, "account", "accounts", "", time.Duration(2*days)*24*time.Hour <= myservices.Keep)
-	add("AI apps connected", u.Apps, "person", "people", on(u.AppsOn, "have one now"), true)
+	add("SI apps connected", u.Apps, "person", "people", on(u.AppsOn, "have one now"), true)
 	add("The weekly email", u.Weekly, "sign-up", "sign-ups", on(u.WeeklyOn, "get it now"), true)
 	add("Report an issue or Talk to us", u.Letters, "message", "messages", "", true)
 	add("Waitlists", u.Waitlist, "person", "people", "", true)

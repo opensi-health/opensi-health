@@ -130,7 +130,7 @@ func TestITAddingAnApp(t *testing.T) {
 	// An app whose page doesn't say what it is made with: its owner says so.
 	c.post("/add", url.Values{"address": {"mealmate.app"}, "where": {"public"}})
 	c.until("an answer", func() bool { return !strings.Contains(c.body, "Looking at") })
-	c.sees("Is it an AI app?")
+	c.sees("Is it an SI app?")
 	c.get("/site/mealmate.app/owner", 200)
 	c.put("mealmate.app")
 	c.post("/site/mealmate.app/owner", url.Values{"action": {"prove"}})

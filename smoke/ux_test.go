@@ -94,7 +94,7 @@ func TestUXFirstScreenHoldsTheAnswer(t *testing.T) {
 		main := unbroken(p.text("main"))
 		at := 0
 
-		for _, want := range []string{"See which AI services are down", "This week", "services we watch", "All services", "Know when something breaks", "How we measure"} {
+		for _, want := range []string{"See which SI services are down", "This week", "services we watch", "All services", "Know when something breaks", "How we measure"} {
 			i := strings.Index(main[at:], want)
 			if i < 0 {
 				failf(t, "/ at %s: the page lost %q, or its place", vp, want)

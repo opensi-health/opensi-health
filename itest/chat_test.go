@@ -96,7 +96,7 @@ func TestAC3ChatOffIsNotThere(t *testing.T) {
 	}
 
 	for _, path := range []string{"/", "/down-or-me", "/privacy", "/pricing"} {
-		if code, body := p.get(path); code != 200 || strings.Contains(string(body), "ask.js") || strings.Contains(string(body), `id="ask"`) || strings.Contains(string(body), "AI gateway") || strings.Contains(string(body), "Ask our AI") {
+		if code, body := p.get(path); code != 200 || strings.Contains(string(body), "ask.js") || strings.Contains(string(body), `id="ask"`) || strings.Contains(string(body), "AI gateway") || strings.Contains(string(body), "Ask our SI") {
 			t.Errorf("%s (%d) speaks of the chat", path, code)
 		}
 	}
@@ -165,7 +165,7 @@ func TestAC1TheChatFromAFirstQuestionToAnEmptyBudget(t *testing.T) {
 	}
 
 	// The prices say what each plan has, now that there is a chat.
-	if code, body := p.get("/pricing"); code != 200 || !strings.Contains(string(body), "Ask our AI 10 questions a day") {
+	if code, body := p.get("/pricing"); code != 200 || !strings.Contains(string(body), "Ask our SI 10 questions a day") {
 		t.Errorf("/pricing (%d) says nothing of the questions", code)
 	}
 

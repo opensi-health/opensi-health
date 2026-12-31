@@ -31,7 +31,7 @@ func TestHowAHeldNameWaitsAndEnds(t *testing.T) {
 		{sites.Result{Outcome: sites.Lapsed, Why: "name"}, "acmebot.ai got no page The name is close to one people know, or is written in another script, and nobody showed us in time that it is theirs. Its owner still can.", `href="/site/acmebot.ai/owner"`},
 		{sites.Result{Outcome: sites.Lapsed, Why: "unsure"}, "acmebot.ai got no page Nobody here got to it in time. You can add it again.", `name="address" value="acmebot.ai"`},
 		{sites.Result{Outcome: sites.Lapsed, Why: "filter"}, "acmebot.ai got no page Our safety filter never answered for it. You can add it again.", `name="address" value="acmebot.ai"`},
-		{sites.Result{Outcome: sites.DoesntFit, Firm: true}, "We found no AI app at acmebot.ai A person here looked at it.", ""},
+		{sites.Result{Outcome: sites.DoesntFit, Firm: true}, "We found no SI app at acmebot.ai A person here looked at it.", ""},
 	} {
 		c.r.Host = "acmebot.ai"
 		got := do(t, func(ctx *gofr.Context) (any, error) { return r.addPage(ctx, c.r, 200) }, in{})

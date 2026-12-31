@@ -52,7 +52,7 @@
 {{if .HasReports}}{{template "look-link" dict "Href" .ReportsHref "Label" "Monthly report" "On" (eq .Nav "reports")}}{{end}}
 {{if .HasFastest}}{{template "look-link" dict "Href" "/fastest-llm-api" "Label" "Fastest API" "On" (eq .Nav "fastest")}}{{end}}
 {{if .DriftReady}}{{template "look-link" dict "Href" "/drift" "Label" "Model changes" "On" (eq .Nav "drift")}}{{end}}
-{{template "look-link" dict "Href" "/ai" "Label" "Connect your AI" "On" (eq .Nav "ai")}}
+{{template "look-link" dict "Href" "/ai" "Label" "Connect your SI" "On" (eq .Nav "ai")}}
 {{template "look-link" dict "Href" "/docs/api" "Label" "API" "On" (eq .Nav "docs_api")}}
 {{template "look-link" dict "Href" "/guides" "Label" "Guides" "On" (eq .Nav "guides")}}
 <a class="source-row" href="{{.Repo}}" rel="noopener">Source on GitHub</a>
@@ -76,7 +76,7 @@
 <p class="small">If OpenSI helps you, you can <a href="{{.Repo}}" rel="noopener">give it a star on GitHub</a>.</p></div>
 <div class="foot-cols">
 <nav aria-label="Footer, status"><h2>Status</h2><ul><li><a href="/tools">Services</a></li><li><a href="/incidents">Incidents</a></li><li><a href="/down-or-me">Error help</a></li><li><a href="/problem-days">Problem days</a></li>{{if .HasReports}}<li><a href="{{.ReportsHref}}">Monthly report</a></li>{{end}}<li><a href="/map">Who uses whom</a></li>{{if .HasSpeed}}<li><a href="/fastest-llm-api">{{if .HasFastest}}Fastest API{{else}}Measured now{{end}}</a></li>{{end}}{{if .HasCompare}}<li><a href="/compare">Compare two</a></li>{{end}}{{if .DriftReady}}<li><a href="/drift">Model changes</a></li>{{end}}</ul></nav>
-<nav aria-label="Footer, how to use it"><h2>Use it</h2><ul>{{if .Track}}<li><a href="/add">Add your app</a></li>{{end}}<li><a href="/ai">Connect your AI</a></li><li><a href="/docs/api">API</a></li><li><a href="/guides">Guides</a></li><li><a href="{{.WeeklyHref}}">Weekly email{{if not (.Can "weekly_email")}} (coming soon){{end}}</a></li><li><a href="/rss/incidents.xml">RSS</a></li></ul></nav>
+<nav aria-label="Footer, how to use it"><h2>Use it</h2><ul>{{if .Track}}<li><a href="/add">Add your app</a></li>{{end}}<li><a href="/ai">Connect your SI</a></li><li><a href="/docs/api">API</a></li><li><a href="/guides">Guides</a></li><li><a href="{{.WeeklyHref}}">Weekly email{{if not (.Can "weekly_email")}} (coming soon){{end}}</a></li><li><a href="/rss/incidents.xml">RSS</a></li></ul></nav>
 <nav aria-label="Footer, about"><h2>OpenSI</h2><ul><li><a href="/pricing">Pricing</a></li><li><a href="/about">About</a></li><li><a href="/methodology">How we measure</a></li><li><a href="/contribute">Contribute</a></li><li><a href="{{.Repo}}" rel="noopener">Source on GitHub</a></li>{{if .Issues}}<li><a href="/contact">Talk to us</a></li><li><a href="/report-an-issue">Report an issue</a></li>{{end}}</ul></nav>
 </div>
 {{if ne .Canonical (print .Base "/")}}{{with .Popular}}<nav class="asked" aria-label="Footer, popular checks"><h2>Popular checks</h2><ul>{{range .}}<li><a href="/is-{{.Slug}}-down">Is {{.Name}} down?</a></li>{{end}}</ul></nav>{{end}}{{end}}
@@ -103,7 +103,7 @@
 <div class="night">
 <div class="auth-says"><p class="huge">Know when something breaks</p>
 {{if .Can "alerts"}}<p class="lead">{{if .MyServices}}The services you depend on, and your own app.{{else}}Pick the services you depend on. We tell you.{{end}}</p>{{end}}</div>
-{{with .AuthCity}}<div id="city" class="city" role="group" aria-label="The services we watch, as a city"{{with .Signs}} data-signs="{{.}}"{{end}}{{with .Host}} data-host="{{.Slug}}"{{end}}><canvas aria-hidden="true"></canvas><div class="city-tags" aria-hidden="true"></div><a class="city-tip" href="/tools" tabindex="-1" aria-hidden="true">All services</a><span class="sr" aria-live="polite"></span><p class="city-note">Each building is an AI service{{with .Host}}. {{.Name}} hosts this site.{{end}}</p></div>
+{{with .AuthCity}}<div id="city" class="city" role="group" aria-label="The services we watch, as a city"{{with .Signs}} data-signs="{{.}}"{{end}}{{with .Host}} data-host="{{.Slug}}"{{end}}><canvas aria-hidden="true"></canvas><div class="city-tags" aria-hidden="true"></div><a class="city-tip" href="/tools" tabindex="-1" aria-hidden="true">All services</a><span class="sr" aria-live="polite"></span><p class="city-note">Each building is an SI service{{with .Host}}. {{.Name}} hosts this site.{{end}}</p></div>
 <script type="application/json" id="city-data">{{.City}}</script>{{end}}
 </div>
 </body>

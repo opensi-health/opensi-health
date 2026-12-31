@@ -421,7 +421,7 @@ func TestTheSiteOverHTTP(t *testing.T) {
 			ct   string
 			has  string
 		}{
-			{"/", 200, "text/html", "See which AI services are down"},
+			{"/", 200, "text/html", "See which SI services are down"},
 			{"/status/openai", 200, "text/html", "<h1"},
 			{"/status/" + dashed, 200, "text/html", "<h1"},
 			{"/status/openai/" + model, 200, "text/html", "<h1"},

@@ -5,7 +5,7 @@
 <h1 align="center">OpenSI Health</h1>
 
 <p align="center">
-  <b>See which AI services are down</b><br>
+  <b>See which SI services are down</b><br>
   One page with the live status of Super Intelligence (AI) services, and of
   other big services.
 </p>

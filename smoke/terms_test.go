@@ -9,8 +9,8 @@ import (
 )
 
 // The wording rule of the site, as a browser shows it. What a visitor reads
-// names the subject "Super Intelligence": two words, both capitalised, in
-// full. It never says "AI", "artificial intelligence" or "SI", and never
+// names the subject "Super Intelligence": two words, both capitalised, or
+// "SI" for short. It never says "AI" or "artificial intelligence", and never
 // spells the term another way. A provider's own name stays as its owner
 // spells it. (The words people search by are in the description tags, which
 // a browser does not show; internal/web/terms_test.go holds those.)
@@ -19,20 +19,15 @@ const term = "Super Intelligence"
 
 var (
 	slipRes = []*regexp.Regexp{
-		regexp.MustCompile(`\bAI\b`), regexp.MustCompile(`\bSI\b`), regexp.MustCompile(`(?i)artificial[\s-]+intelligence`),
+		regexp.MustCompile(`\bAI\b`), regexp.MustCompile(`(?i)artificial[\s-]+intelligence`),
 	}
 	anySpelling = regexp.MustCompile(`(?i)super[\s-]*intelligen[a-z]*`)
 
 	// Names of others that carry "AI" as a word of their own; the names the
 	// status API lists are added to these.
-	// The few texts of ours that say it, word for word (wording.Allowed).
-	allowedTexts = []string{
-		"See which AI services are down", "We watch the AI services your app depends on, and your app too.", "Each building is an AI service",
-		// The line under the headline where only the services are watched.
-		"We watch the AI services your app depends on.",
-		"AI services we watch", "AI services down? ChatGPT, Claude, Cursor", "Use your AI", "Which AI do you use?", "Another AI app", "See if an AI service you use has a problem.",
-		"Connect your AI",
-	}
+	// The one text of ours that says it: a setting's name in another app
+	// (wording.Allowed).
+	allowedTexts = []string{"open Settings, then AI, then MCP Servers"}
 
 	thirdPartyNames = []string{
 		"Azure OpenAI", "Vercel AI Gateway", "Cloudflare AI Gateway", "Together AI", "Mistral AI", "Fireworks AI", "Google AI Studio", "Workers AI",
@@ -180,17 +175,17 @@ func TestHomeHeroIntroducesTheTerm(t *testing.T) {
 		p := open(t, opts...)
 		where := "/ hero at " + name
 
-		p.see(where, p.goTo("/"), 200, "See which AI services are down")
+		p.see(where, p.goTo("/"), 200, "See which SI services are down")
 
-		says, tells := "We watch the AI services your app depends on.", " We tell you when one breaks."
+		says, tells := "We watch the Super Intelligence (SI) services your app depends on.", " We tell you when one breaks."
 		if sitesOn {
-			says, tells = "We watch the AI services your app depends on, and your app too.", " We tell you when either breaks."
+			says, tells = "We watch the Super Intelligence (SI) services your app depends on, and your app too.", " We tell you when either breaks."
 		}
 
 		for sel, want := range map[string]string{
 			// The owner's words. A phone has room for the first sentence of
 			// the line; the next heading says the second.
-			"section.first h1": "See which AI services are down",
+			"section.first h1": "See which SI services are down",
 			"section.first .what": map[string]string{
 				"1280px": says + tells,
 				"390px":  says,

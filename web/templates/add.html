@@ -35,12 +35,12 @@
 {{template "add-form" $d}}
 {{else if eq $d.State "no-fit"}}
 <section class="stack lg" id="answer">
-<h1>{{if or $d.R.Whole $d.R.Firm}}We found no AI app at {{$d.Host}}{{else}}Is it an AI app?{{end}}</h1>
+<h1>{{if or $d.R.Whole $d.R.Firm}}We found no SI app at {{$d.Host}}{{else}}Is it an SI app?{{end}}</h1>
 {{if $d.R.Leaves}}<p class="lead">The home page of {{$d.Host}} only sends visitors on to another address, so there was nothing to read.</p>
 {{else if $d.R.Unread}}<p class="lead">{{$d.Host}} answered, but not in a form we could read.</p>
 {{else if $d.R.Firm}}<p class="lead">A person here looked at it.{{with $d.Contact}} If that is wrong, write to <a href="mailto:{{.}}">{{.}}</a>.{{end}}</p>
 {{else if $d.R.Whole}}<p class="lead">We read all of its home page, and it doesn’t say so. Its owner can still add it.</p>
-{{else}}<p class="lead">Public pages are for AI apps and what they run on. The title and description of {{$d.Host}} don’t say that it is one.</p>{{end}}
+{{else}}<p class="lead">Public pages are for SI apps and what they run on. The title and description of {{$d.Host}} don’t say that it is one.</p>{{end}}
 </section>
 <section class="stack lg">
 {{if and $d.Prove (not $d.R.Firm)}}<div class="stack sm"><h2>It’s mine</h2>
@@ -135,7 +135,7 @@
 </fieldset>{{else}}<input type="hidden" name="where" value="public">{{end}}
 <div class="stack">
 <div><button type="submit" class="btn big">Add it</button></div>
-<p class="small">Public pages are for AI apps and what they run on. We keep the name of the site, not who sent it. <a href="/bot">How we check</a> · <a href="/privacy#websites">Privacy</a></p>
+<p class="small">Public pages are for SI apps and what they run on. We keep the name of the site, not who sent it. <a href="/bot">How we check</a> · <a href="/privacy#websites">Privacy</a></p>
 </div>
 </form>
 {{end}}

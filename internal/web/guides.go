@@ -704,7 +704,7 @@ func (w *Web) useCases(p *Page) []howto {
 	}, Links: []guideLink{{"Set up your first alert", "/guides/first-alert"}}})
 
 	people := ready(p, howto{
-		Slug: "everyday", Name: "People who use these tools every day", Short: "People who use AI tools every day",
+		Slug: "everyday", Name: "People who use these tools every day", Short: "People who use SI tools every day",
 		Problem: "Your assistant stops answering. Is it down for everyone?",
 		Desc:    "Check whether a Super Intelligence (AI) app such as ChatGPT, Claude or Cursor is down, and get a free alert.",
 		Steps:   everyDay,
@@ -817,7 +817,7 @@ func (w *Web) registerHowtos(app *gofr.App) {
 // watched (SITES_PRIVATE), that is what most of them come for.
 func mcpProblem(own bool) string {
 	if own {
-		return "Let the AI app you use watch your website, and ask whether a service is down before it blames your code."
+		return "Let the SI app you use watch your website, and ask whether a service is down before it blames your code."
 	}
 
 	return "Let your coding agent ask whether a service is down before it blames your code."

@@ -221,7 +221,7 @@ func (w *Web) withChat(plans []Plan) []Plan {
 	for i, n := range map[string]int{account.Name(account.Free): r.Free, account.Name(account.Pro): r.Pro} {
 		for k := range plans {
 			if plans[k].Name == i && len(plans[k].Features) > 0 {
-				plans[k].Features = append(plans[k].Features[:len(plans[k].Features):len(plans[k].Features)], "Ask our AI "+Count(n, "question", "questions")+" a day")
+				plans[k].Features = append(plans[k].Features[:len(plans[k].Features):len(plans[k].Features)], "Ask our SI "+Count(n, "question", "questions")+" a day")
 			}
 		}
 	}

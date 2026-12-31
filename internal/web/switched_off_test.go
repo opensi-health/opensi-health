@@ -31,7 +31,7 @@ func TestNothingOffersWhatIsSwitchedOff(t *testing.T) {
 	paths = append(paths, w.SitemapPaths(w.Engine.Snapshot().Public())...)
 
 	// The line under the headline is about the services an app depends on.
-	allowed := strings.NewReplacer("We watch the AI services your app depends on.", "")
+	allowed := strings.NewReplacer("We watch the Super Intelligence (SI) services your app depends on.", "")
 
 	for _, path := range paths {
 		var body string
@@ -184,7 +184,7 @@ func TestTheHomePageWithoutTheBox(t *testing.T) {
 	off := with(t, w, capsMail, w.home, nil)
 
 	mustLack(t, "home", off, `id="watch"`, `id="watch-url"`, "Your app", "or use")
-	mustHave(t, "home", off, `<p>Add to</p>`, `<p class="city-note">Each building is an AI service</p>`)
+	mustHave(t, "home", off, `<p>Add to</p>`, `<p class="city-note">Each building is an SI service</p>`)
 
 	css := do(t, w.asset, in{path: map[string]string{"path": "look.css"}}).body
 	for _, class := range []string{".ai-after", ".ai-row"} {
@@ -196,7 +196,7 @@ func TestTheHomePageWithoutTheBox(t *testing.T) {
 
 	w.PrivateChecks = func() float64 { return 0 }
 	on := with(t, w, capsMail, w.home, nil)
-	mustHave(t, "home", on, `id="watch-url"`, `<p>or use</p>`, "Each building is an AI service. The one in front is yours.")
+	mustHave(t, "home", on, `id="watch-url"`, `<p>or use</p>`, "Each building is an SI service. The one in front is yours.")
 }
 
 // A tab switched away stops the frames of the picture. The count of them

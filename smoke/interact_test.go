@@ -64,7 +64,7 @@ func TestHeaderAndFooterNavigation(t *testing.T) {
 
 	// The footer's lists, and the small print on its last line.
 	if got, want := p.str(`[...document.querySelectorAll('nav[aria-label^="Footer"] a, footer .foot-end a')].map(a => a.textContent.trim()).join("|")`),
-		"Services|Incidents|Error help|Problem days|Monthly report|Who uses whom|Fastest API|Compare two|Model changes|Connect your AI|API|Guides|Weekly email|RSS|Pricing|About|How we measure|Contribute|Source on GitHub|Talk to us|Report an issue|"+
+		"Services|Incidents|Error help|Problem days|Monthly report|Who uses whom|Fastest API|Compare two|Model changes|Connect your SI|API|Guides|Weekly email|RSS|Pricing|About|How we measure|Contribute|Source on GitHub|Talk to us|Report an issue|"+
 			"Is ChatGPT down?|Is Claude down?|Is Gemini down?|Is GitHub Copilot down?|Is Cursor down?|Privacy|Terms|Built with GoFr"; got != want {
 		failf(t, "footer: the menu is %q, want %q", got, want)
 	}
@@ -113,7 +113,7 @@ func TestHeaderAndFooterNavigation(t *testing.T) {
 		{"Is ChatGPT down?", "/is-chatgpt-down", "Is ChatGPT down"},
 		{"Problem days", "/problem-days", ""},
 		{"Compare two", "/compare", "Compare two services"},
-		{"Connect your AI", "/ai", "Which AI do you use?"},
+		{"Connect your SI", "/ai", "Which SI do you use?"},
 		{"About", "/about", ""},
 		{"Contribute", "/contribute", "Help us measure more"},
 		{"Talk to us", "/contact", "Talk to us"},
@@ -164,8 +164,8 @@ func TestHeaderAndFooterNavigation(t *testing.T) {
 	p.goTo("/about")
 	p.see("header link Sign in", p.clickThrough("header link Sign in", `header a[href="/signin"]`), 200, "Sign in")
 	// Sign-in stands on its own: no site header, its logo leads home.
-	p.see("sign-in logo", p.clickThrough("sign-in logo", `.auth > a.brand[href="/"]`), 200, "See which AI services are down")
-	p.see("header logo", p.clickThrough("header logo", `header a.brand[href="/"]`), 200, "See which AI services are down")
+	p.see("sign-in logo", p.clickThrough("sign-in logo", `.auth > a.brand[href="/"]`), 200, "See which SI services are down")
+	p.see("header logo", p.clickThrough("header logo", `header a.brand[href="/"]`), 200, "See which SI services are down")
 	p.clean("header")
 
 	// The links that leave the site, the source and GoFr, are checked, not
@@ -1388,7 +1388,7 @@ func TestNewsletter(t *testing.T) {
 	}
 
 	p.shot("newsletter confirmed")
-	p.see("message page: Go to the status page", p.clickThrough("message page: Go to the status page", `main a[href="/"]`), 200, "See which AI services are down")
+	p.see("message page: Go to the status page", p.clickThrough("message page: Go to the status page", `main a[href="/"]`), 200, "See which SI services are down")
 	p.clean("newsletter confirm")
 
 	// An address already subscribed is answered the same way and is not mailed again.

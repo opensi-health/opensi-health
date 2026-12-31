@@ -54,7 +54,7 @@ func TestPagesFollowTheSwitchOfMyServices(t *testing.T) {
 		"/docs/api":         {"GET /my/services"},
 		"/pricing":          {"and so is watching your own website or API."},
 		"/about":            {`and so is <a href="/watch">watching your own website or API</a>.`},
-		"/guides":           {`<a href="/watch" class="row one">`, "Let the AI app you use watch your website"},
+		"/guides":           {`<a href="/watch" class="row one">`, "Let the SI app you use watch your website"},
 		"/guides/channels":  {"service.failing, service.recovered and service.paused"},
 		"/guides/own-calls": {"You find them under “My services”. Pro includes 100 services, these checks among them."},
 	} {

@@ -408,7 +408,7 @@ func TestTheFormOfAdd(t *testing.T) {
 
 	form := b.get("/add")
 	r.says(form, "Add your app", "Yours, or one you use. We check whether it answers and give it a page of its own, with a badge. Free.",
-		"The app’s address", "Add it", "Public pages are for AI apps and what they run on. We keep the name of the site, not who sent it.")
+		"The app’s address", "Add it", "Public pages are for SI apps and what they run on. We keep the name of the site, not who sent it.")
 	r.lacks(form, "Who can see its page?", "Only me")
 
 	if !strings.Contains(form.body, `<input type="hidden" name="where" value="public">`) || strings.Contains(form.body, `value="private"`) {
@@ -584,7 +584,7 @@ func TestAHeldAppHasThreeWaysOn(t *testing.T) {
 
 	b := r.guest("203.0.113.1")
 	got := b.add("tulipshop.com")
-	r.says(got, "Is it an AI app?", "The title and description of tulipshop.com don’t say that it is one.",
+	r.says(got, "Is it an SI app?", "The title and description of tulipshop.com don’t say that it is one.",
 		"It’s mine Add one line to your site and pick what it runs on. Its page goes live at once. Show me the line",
 		"It’s someone else’s We can read all of its home page. That takes a minute. Read the whole page",
 		"Only for you Watch it privately instead. Nobody else sees it. Watch it privately")
@@ -616,7 +616,7 @@ func TestAHeldAppHasThreeWaysOn(t *testing.T) {
 	}
 
 	got = b.get("/add/tulipshop.com")
-	r.says(got, "We found no AI app at tulipshop.com We read all of its home page, and it doesn’t say so. Its owner can still add it.", "It’s mine", "Watch it privately")
+	r.says(got, "We found no SI app at tulipshop.com We read all of its home page, and it doesn’t say so. Its owner can still add it.", "It’s mine", "Watch it privately")
 	r.lacks(got, "It’s someone else’s", "Read the whole page")
 
 	if r.has("tulipshop.com") {
@@ -868,7 +868,7 @@ func TestReportingAPage(t *testing.T) {
 
 	b := r.guest("203.0.113.2")
 	page := b.get("/site/acmebot.ai")
-	r.says(page, "The website is harmful", "It is not an AI app", "It uses a name that isn’t theirs", "What this page says is wrong")
+	r.says(page, "The website is harmful", "It is not an SI app", "It uses a name that isn’t theirs", "What this page says is wrong")
 
 	reasons := regexp.MustCompile(`name="why" value="([a-z_]+)"`).FindAllStringSubmatch(page.body, -1)
 	if len(reasons) != 4 {
@@ -1091,7 +1091,7 @@ func TestAnOwnerAddsAnAppWeCouldNotTell(t *testing.T) {
 	r.home("mealmate.app", "MealMate: plan your week")
 
 	b, own := r.guest("203.0.113.1"), "/site/mealmate.app/owner"
-	r.says(b.add("mealmate.app"), "Is it an AI app?")
+	r.says(b.add("mealmate.app"), "Is it an SI app?")
 	r.says(b.prove("mealmate.app"), "Add mealmate.app", "Up to 8. Pick at least one.", "Add my app", "Never check it")
 
 	got := b.post(own, url.Values{"action": {"say"}, "name": {"MealMate"}})

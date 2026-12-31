@@ -73,7 +73,7 @@ func TestHomeCountsProvidersEverywhere(t *testing.T) {
 	// names the ones with a problem, and the list has at most twelve of the
 	// rest.
 	list := section(home, `id="watched"`)
-	mustHave(t, "the list", list, fmt.Sprintf(">%d AI services we watch</h2>", all), ">All services →</a>")
+	mustHave(t, "the list", list, fmt.Sprintf(">%d SI services we watch</h2>", all), ">All services →</a>")
 
 	if said := counted.FindAllString(visible(mainOf(t, home)), -1); len(said) != 1 {
 		t.Errorf("the page counts services %d times, want once: %q", len(said), said)

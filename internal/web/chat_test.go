@@ -67,7 +67,7 @@ func TestAC4TheBoxComesAndGoesWithTheChat(t *testing.T) {
 		t.Error("the window is not there for a line to paste alone")
 	}
 
-	for _, said := range []string{"An AI picks the answer.", "go to Anthropic", `href="/privacy#chat"`} {
+	for _, said := range []string{"An SI picks the answer.", "go to Anthropic", `href="/privacy#chat"`} {
 		if !strings.Contains(first, said) {
 			t.Errorf("before the first question nobody reads %q", said)
 		}
@@ -122,7 +122,7 @@ func TestAC2ThePricesNameTheQuestionsWhileThereIsAChat(t *testing.T) {
 	pricing := func() string { w.cache = map[string]cached{}; return do(t, w.static_("pricing"), in{}).body }
 
 	before := pricing()
-	if strings.Contains(before, "Ask our AI") {
+	if strings.Contains(before, "Ask our SI") {
 		t.Fatal("the prices speak of a chat that is switched off")
 	}
 
@@ -136,7 +136,7 @@ func TestAC2ThePricesNameTheQuestionsWhileThereIsAChat(t *testing.T) {
 	offered = true
 	on := pricing()
 
-	for _, want := range []string{"Ask our AI 10 questions a day", "Ask our AI 100 questions a day"} {
+	for _, want := range []string{"Ask our SI 10 questions a day", "Ask our SI 100 questions a day"} {
 		if !strings.Contains(on, want) {
 			t.Errorf("no %q", want)
 		}

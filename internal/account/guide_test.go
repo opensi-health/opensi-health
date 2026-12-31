@@ -216,7 +216,7 @@ func TestTheGuideIsAboutThePageItIsOn(t *testing.T) {
 	}
 
 	contains(t, r.open("/app/alerts"), `href="#add-alert">Pick services</a>`)
-	contains(t, r.open("/app/keys"), `href="/app#popular">Pick services</a>`, `href="/app/channels#add-channel"`, `href="/ai">Connect an AI app</a>`, `href="/app/keys#no-key"`, `id="no-key"`)
+	contains(t, r.open("/app/keys"), `href="/app#popular">Pick services</a>`, `href="/app/channels#add-channel"`, `href="/ai">Connect an SI app</a>`, `href="/app/keys#no-key"`, `id="no-key"`)
 
 	r.approvals(newApprovalSite(t))
 	contains(t, r.open("/app/channels"), `href="/connect/slack">Add Slack</a>`)

@@ -98,7 +98,7 @@ func TestThisMonthsReportListsEveryProviderTheBoardCounts(t *testing.T) {
 		t.Errorf("the report does not say %q", want)
 	}
 
-	if !regexp.MustCompile(fmt.Sprintf(`\b%d AI services\b`, board.All)).MatchString(home) {
+	if !regexp.MustCompile(fmt.Sprintf(`\b%d SI services\b`, board.All)).MatchString(home) {
 		t.Fatalf("the home page does not count %d services", board.All)
 	}
 

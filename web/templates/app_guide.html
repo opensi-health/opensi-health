@@ -27,7 +27,7 @@
 {{else if eq .Key "app"}}<p>Give us the address of your website or API. You hear from us when it stops answering.</p>
 <div class="gw-acts"><a class="bt bt-p" href="/app/services#add-service">Add its address</a>
 {{else}}<p>Ask Claude, ChatGPT or Cursor what is down, or read it from your code. Both work now, with no key.</p>
-<div class="gw-acts"><a class="bt bt-p" href="/ai">Connect an AI app</a><a class="bt bt-s" href="/app/keys#no-key">Use the API</a>
+<div class="gw-acts"><a class="bt bt-p" href="/ai">Connect an SI app</a><a class="bt bt-s" href="/app/keys#no-key">Use the API</a>
 {{end}}</div></section>
 {{end}}
 {{if gt (len .Todo) 1}}<button class="gw-later" type="button" data-script hidden>Show another step</button>{{end}}
@@ -35,7 +35,7 @@
 </aside>
 {{end}}{{end}}{{end}}
 
-{{define "guide-name"}}{{if eq . "services"}}Get your first alert{{else if eq . "place"}}See an alert arrive{{else if eq . "app"}}Watch your own app{{else}}Ask from your AI app or code{{end}}{{end}}
+{{define "guide-name"}}{{if eq . "services"}}Get your first alert{{else if eq . "place"}}See an alert arrive{{else if eq . "app"}}Watch your own app{{else}}Ask from your SI app or code{{end}}{{end}}
 
 {{/* Popular services as they are now, for who has few alerts. guide.js turns
      one on in place, so that several can be pressed one after another. */}}

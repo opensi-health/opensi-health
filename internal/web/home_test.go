@@ -319,7 +319,7 @@ func TestThePictureHasEachServiceOnce(t *testing.T) {
 		}
 	}
 
-	mustHave(t, "the count", section(home, `id="watched"`), fmt.Sprintf(`<h2 id="watched-title">%s AI services we watch</h2>`, Num(len(city))))
+	mustHave(t, "the count", section(home, `id="watched"`), fmt.Sprintf(`<h2 id="watched-title">%s SI services we watch</h2>`, Num(len(city))))
 }
 
 // The alert on the home page is one we would send now: of the worst open
@@ -499,7 +499,7 @@ func TestYourOwnAppIsOfferedOnlyWhereItCanBeAdded(t *testing.T) {
 
 	off := with(t, w, capsMail, w.home, nil)
 	mustLack(t, "while off", off, own...)
-	mustHave(t, "while off", off, append(apps, "We watch the AI services your app depends on.", `data-ask="Which model APIs have a problem right now?"`)...)
+	mustHave(t, "while off", off, append(apps, "We watch the Super Intelligence (SI) services your app depends on.", `data-ask="Which model APIs have a problem right now?"`)...)
 
 	w.PrivateChecks = func() float64 { return 0 }
 	on := with(t, w, capsMail, w.home, nil)

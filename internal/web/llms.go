@@ -77,7 +77,7 @@ func (w *Web) llms(ctx *gofr.Context) (any, error) {
 	b.WriteString("- [Is a service down right now?](" + w.BaseURL + "/): the home page answers for every Super Intelligence service we track; `/is-{service}-down` answers for one, for example " + w.BaseURL + "/is-chatgpt-down\n")
 	if w.PrivateChecks != nil {
 		b.WriteString("- [Is my own website or API down?](" + w.BaseURL + "/watch): one check at once with no account; with a free one we check again on a schedule and send an alert when it stops answering\n")
-		b.WriteString("- [Connect your AI](" + w.BaseURL + AIPath + "): how to add this site to Claude, ChatGPT, Cursor and other apps\n")
+		b.WriteString("- [Connect your SI](" + w.BaseURL + AIPath + "): how to add this site to Claude, ChatGPT, Cursor and other apps\n")
 	}
 
 	b.WriteString("- [Outages and incidents](" + w.BaseURL + "/incidents): each incident with its start, its end and what was affected\n")

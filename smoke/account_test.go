@@ -1274,7 +1274,7 @@ func TestSignOut(t *testing.T) {
 			p.click(where+": More", `header details.more summary`)
 		}
 
-		p.see(where, p.clickThrough(where, c.button), 200, "See which AI services are down")
+		p.see(where, p.clickThrough(where, c.button), 200, "See which SI services are down")
 
 		p.shot(where + ", signed out")
 		if p.location() != "/" || !p.has(`header a[href="/signin"]`) || p.has(`header form[action="/signout"]`) {
