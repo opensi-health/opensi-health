@@ -5,6 +5,14 @@ first. A new section here, merged to `main`, is a release: CI tags it
 `vX.Y.Z` and pushes the image to `ghcr.io/opensi-health/opensi-health` as
 `:vX.Y.Z` and `:latest`.
 
+## v0.1.57 (2026-12-31)
+
+### Fixed
+
+- A tab left open while a new version went live could show new parts with old
+  styles, such as a very large icon under "This week". It now loads the new
+  version by itself, and keeps what you were typing.
+
 ## v0.1.56 (2026-12-31)
 
 ### Added
