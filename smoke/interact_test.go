@@ -272,21 +272,22 @@ func TestOpenTabTakesNewVersion(t *testing.T) {
 	p.until("/ after a release: the open tab loads the new version", `window.__smokeBorn && window.__smokeBorn !== `+q(born)+` && `+fresh)
 	p.clean("/ after a release")
 
-	// With an address typed the page stays, and only its styles are new.
+	// With a word typed the page stays, and only its styles are new.
 	p.goTo("/")
 
 	born = p.born()
 
-	p.fill("/ your app's address", "#watch-url", "yourapp.example")
-	p.run("/ becomes an older version, address typed", waitFor, chromedp.Evaluate[chromedp.Void](older))
-	p.until("/ after a release, address typed: the styles are the new ones", fresh)
+	box := p.homeSearch()
+	p.fill("/ search", box, "yourapp")
+	p.run("/ becomes an older version, word typed", waitFor, chromedp.Evaluate[chromedp.Void](older))
+	p.until("/ after a release, word typed: the styles are the new ones", fresh)
 
 	if p.born() != born {
 		failf(t, "/ after a release: the page loaded again under a visitor who was typing")
 	}
 
-	if got := p.str(`document.getElementById("watch-url").value`); got != "yourapp.example" {
-		failf(t, "/ after a release: the typed address is %q, want it kept", got)
+	if got := p.str(`document.querySelector(` + q(box) + `).value`); got != "yourapp" {
+		failf(t, "/ after a release: the typed word is %q, want it kept", got)
 	}
 }
 
