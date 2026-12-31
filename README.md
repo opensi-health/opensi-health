@@ -6,7 +6,7 @@
 
 <p align="center">
   <b>See which SI services are down</b><br>
-  One page with the live status of Super Intelligence (AI) services, and of
+  One page with the live status of Super Intelligence (SI) services, and of
   other big services.
 </p>
 
@@ -19,9 +19,9 @@
 </p>
 
 <p align="center">
-  <a href="https://opensi.health"><img src="docs/assets/home.webp" width="860" alt="The home page of an instance with watching your own website turned on (SITES_PRIVATE=on): which services have a problem, a box for the address of your own app, and a city at night with a building for each service"></a>
+  <a href="https://opensi.health"><img src="docs/assets/home.webp" width="860" alt="The home page, run with sample data: the headline, how many services have a problem, a box for the address of your own app, and a city with a building for each service"></a>
 </p>
-<p align="center"><sub>The home page with the statuses of 25 December 2026, on an instance with <code>SITES_PRIVATE=on</code>. Without it there is no box for your own app.</sub></p>
+<p align="center"><sub>The home page of v0.1.59 with sample data, so its status is not a real one. The box for your own app needs <code>SITES_PRIVATE=on</code>.</sub></p>
 
 OpenSI stands for Open Super Intelligence. The status is open, and the code is
 source available.
@@ -680,10 +680,10 @@ Everything is in `configs/.env.example`. The ones that matter first:
 | `CLIENT_IP_HOPS` | for a header that holds a list, like `X-Forwarded-For`: the visitor's place in it, counted from the right. That is how many addresses your own proxies add: usually one each, but some add two and a TCP load balancer adds none. Empty is 1. `/admin/config` lists what each value gives for your own request, so read it off there |
 | `SITES_PUBLIC` | `on` lets anyone add an app at `/add`: it gets a public page at `/site/{host}` and a badge. Off by default. It needs `SESSION_SECRET`, and `ADMIN_EMAILS` for the few names and reports that need a person, `/admin/sites`. The limits count by the visitor's address, so see on `/admin/config` first that the server reads your own |
 | `SITES_MAX` | how many public pages are kept at most, 1000 when empty |
-| `SITES_PRIVATE` | `on` lets a team add websites and endpoints of its own, which only that team sees, on the page and from an AI app (`/watch`, `/ai`, and a sign-in at `/mcp`, which needs `SESSION_SECRET`). Off by default |
+| `SITES_PRIVATE` | `on` lets a team add websites and endpoints of its own, which only that team sees, on the page and from an SI app (`/watch`, `/ai`, and a sign-in at `/mcp`, which needs `SESSION_SECRET`). Off by default |
 | `AGENT_SIGNUP` | `on` lets an agent open an account by itself at `/mcp` when nobody is there to sign in (the tool `create_account`). Off by default. It needs `SITES_PRIVATE=on`, `SESSION_SECRET` and `ENCRYPTION_KEY`. Its limits count by the visitor's address, so see on `/admin/config` first that the server reads your own |
-| `AI_CHAT` | `on` puts the visitor chat, a box for a question, on the home page and in Error help. An AI picks the answer from our pages and readings, and can pick the wrong one; it writes nothing a visitor reads. Questions go to Anthropic through ZopDev’s AI gateway and are not stored. Off by default. It needs `AI_GATEWAY_KEY` and sign-in, and shows itself only while the gateway answers and the day's budget lasts. Only questions about services, errors and this site are answered. Its limits count by the visitor's address, so see on `/admin/config` first that the server reads your own |
-| `AI_GATEWAY_KEY`, `AI_GATEWAY_URL` | the inference key and the address of an AI gateway that takes `POST /chat/completions` in OpenAI's format. The address is ZopDev's when empty |
+| `AI_CHAT` | `on` puts the visitor chat, a box for a question, on the home page and in Error help. An SI model picks the answer from our pages and readings, and can pick the wrong one; it writes nothing a visitor reads. Questions go to Anthropic through ZopDev’s SI gateway and are not stored. Off by default. It needs `AI_GATEWAY_KEY` and sign-in, and shows itself only while the gateway answers and the day's budget lasts. Only questions about services, errors and this site are answered. Its limits count by the visitor's address, so see on `/admin/config` first that the server reads your own |
+| `AI_GATEWAY_KEY`, `AI_GATEWAY_URL` | the inference key and the address of an SI gateway that takes `POST /chat/completions` in OpenAI's format. The address is ZopDev's when empty |
 | `AI_CHAT_MODEL`, `AI_CHAT_DAILY_USD` | the model, `claude-haiku-5-5` when empty, which needs a price in `configs/cost.yaml`; and the most a UTC day of the chat can cost, 1 when empty. The checks of the providers have a budget of their own |
 | `AI_CHAT_GUEST_QUESTIONS`, `AI_CHAT_FREE_QUESTIONS`, `AI_CHAT_PRO_QUESTIONS` | how many questions a browser has before the sign-in, 1 when empty, and how many a Free account and one on Pro have each UTC day, 10 and 100. The last fifth of the day's budget is for Pro |
 | `ROLE`, `REGION`, `MAIN_URL`, `INGEST_SECRET` | extra probe regions |
