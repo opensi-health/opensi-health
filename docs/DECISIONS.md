@@ -454,3 +454,4 @@ reading, so it can read a minute long.
 | Admins, their `+word` addresses, test domains and every browser on a network an admin signed in from that day don't count; `?ours=1` keeps a browser out for a day | Our own checks were most of the visits |
 | People's own services show as sums. A listed service that they depend on is named once 3 accounts name it | "Only you see it" is on their page |
 | At most 20,000 visitors are held at a time, and one write a minute at most | The server is small. A day that was too full is marked on the page |
+| From v0.1.60 the code is under AGPL-3.0-only, in place of PolyForm Noncommercial 1.0.0 (the owner, 2026-12-31) | It is open source, and who hosts a changed version shares the changes |

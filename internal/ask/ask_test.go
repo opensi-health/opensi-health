@@ -382,6 +382,9 @@ func TestAC4AGatewayThatStaysAwayIsAskedLessAndLess(t *testing.T) {
 
 func TestAGatewayOutOfReach(t *testing.T) {
 	f := newFixture(t, 1)
+	// No connection is kept: a question sent on one that is just closing was
+	// sent, and may cost something. This is about one that never left.
+	f.gw.Config.SetKeepAlivesEnabled(false)
 	f.Tick(bg)
 	f.gw.Close()
 
