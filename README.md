@@ -14,7 +14,7 @@
   <a href="https://opensi.health"><img src="https://img.shields.io/website?url=https%3A%2F%2Fopensi.health&label=opensi.health&up_message=live&up_color=2F6B5E" alt="opensi.health is live"></a>
   <a href="https://github.com/opensi-health/opensi-health/actions/workflows/release.yml"><img src="https://github.com/opensi-health/opensi-health/actions/workflows/release.yml/badge.svg?branch=main" alt="Release"></a>
   <img src="https://img.shields.io/badge/Go-1.27-00ADD8?logo=go&logoColor=white" alt="Go 1.27">
-  <a href="LICENSE"><img src="https://img.shields.io/badge/licence-PolyForm%20Noncommercial%201.0.0-2F6B5E" alt="PolyForm Noncommercial 1.0.0 licence"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/licence-AGPL--3.0-2F6B5E" alt="AGPL-3.0 licence"></a>
   <a href="CONTRIBUTING.md"><img src="https://img.shields.io/badge/pull%20requests-welcome-2F6B5E" alt="Pull requests welcome"></a>
 </p>
 
@@ -24,7 +24,7 @@
 <p align="center"><sub>The home page with the statuses of 25 December 2026, on an instance with <code>SITES_PRIVATE=on</code>. Without it there is no box for your own app.</sub></p>
 
 OpenSI stands for Open Super Intelligence. The status is open, and the code is
-source available.
+open source.
 
 ## What it does
 
@@ -852,9 +852,17 @@ Adding a service is a YAML change. See [`CONTRIBUTING.md`](CONTRIBUTING.md).
 
 ## Licence
 
-Source-available: free to self-host for non-commercial use under the
-[PolyForm Noncommercial 1.0.0](LICENSE) licence. Commercial use needs a
-licence: contact [aryan@opensi.health](mailto:aryan@opensi.health).
+Copyright (c) 2026 Aryan Mehrotra (OpenSI Health)
+
+Open source under the [GNU Affero General Public License, version 3
+only](LICENSE) (AGPL-3.0-only). You can use it, change it and host it, also
+in a business. When you pass on a copy, or let others use a changed version
+over a network, you have to offer them its source code under the same
+licence. The site links to its source at the foot of each page: in a changed
+version, let `RepoURL` in `internal/web/web.go` name your own.
+
+To use it without these terms you need a commercial licence: contact
+[aryan@opensi.health](mailto:aryan@opensi.health).
 
 The logos in `web/static/logos` are not part of it: they are trademarks of
 their owners, and no licence to use them is given here. See
@@ -864,5 +872,5 @@ The fonts and icons made by others keep their own licences: see
 [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).
 
 Releases up to and including v0.1.5 were published under the MIT licence
-and stay under it. From v0.1.6 on, releases are under PolyForm
-Noncommercial 1.0.0.
+and stay under it. v0.1.6 to v0.1.59 are under PolyForm Noncommercial 1.0.0.
+From v0.1.60 on, releases are under AGPL-3.0-only.

@@ -5,6 +5,15 @@ first. A new section here, merged to `main`, is a release: CI tags it
 `vX.Y.Z` and pushes the image to `ghcr.io/opensi-health/opensi-health` as
 `:vX.Y.Z` and `:latest`.
 
+## v0.1.60 (2026-12-31)
+
+### Changed
+
+- **Licence:** from this release the code is open source under the GNU AGPL,
+  version 3 only (AGPL-3.0-only). Who hosts a changed version offers its source
+  to the people who use it. Releases up to v0.1.59 keep the licence they came
+  with.
+
 ## v0.1.59 (2026-12-31)
 
 ### Changed

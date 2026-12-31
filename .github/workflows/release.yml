@@ -166,7 +166,7 @@ jobs:
             org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
             org.opencontainers.image.revision=${{ github.sha }}
             org.opencontainers.image.version=${{ env.TAG }}
-            org.opencontainers.image.licenses=PolyForm-Noncommercial-1.0.0
+            org.opencontainers.image.licenses=AGPL-3.0-only
             org.opencontainers.image.description=OpenSI Health: status and latency checks for Super Intelligence (AI) model providers
       - name: publish the GitHub Release
         env:

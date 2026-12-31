@@ -6,8 +6,7 @@ import (
 )
 
 // The way to the source is on every page, once in each of the three places,
-// quiet: no number of stars and never the words "open source", which the
-// licence is not.
+// quiet: no number of stars.
 func TestTheWayToTheSource(t *testing.T) {
 	t.Parallel()
 
@@ -41,10 +40,6 @@ func TestTheWayToTheSource(t *testing.T) {
 
 	if !strings.Contains(rest, `If OpenSI helps you, you can <a href="`+RepoURL+`" rel="noopener">give it a star on GitHub</a>.`) {
 		t.Error("the footer has no line about a star")
-	}
-
-	if strings.Contains(strings.ToLower(home), "open source") || strings.Contains(strings.ToLower(home), "open-source") {
-		t.Error("the licence is source-available: the page says open source")
 	}
 
 	// Turned off with the other logos, the mark is a word.

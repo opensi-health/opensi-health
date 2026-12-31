@@ -167,7 +167,7 @@ const reachOnlyTests = "That check tests that the server answers, not that a mod
 const licenceContact = "aryan@opensi.health"
 
 // licenceURL is the text of the licence the code is under.
-const licenceURL = "https://polyformproject.org/licenses/noncommercial/1.0.0/"
+const licenceURL = "https://www.gnu.org/licenses/agpl-3.0.html"
 
 // reachTitle names a figure of reachability checks in place of "Uptime".
 const reachTitle = "API endpoint answered"

@@ -76,7 +76,7 @@ func TestLicenceAndItsContactAreLinks(t *testing.T) {
 	for _, path := range []string{"/about", "/contribute"} {
 		body := page(t, w, path)
 
-		if !strings.Contains(body, `<a href="`+licenceURL+`" rel="noopener">PolyForm Noncommercial 1.0.0</a>`) {
+		if !strings.Contains(body, `<a href="`+licenceURL+`" rel="noopener">AGPL-3.0</a>`) {
 			t.Errorf("%s: the licence name is not a link to the licence", path)
 		}
 
