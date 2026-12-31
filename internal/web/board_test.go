@@ -297,7 +297,7 @@ func TestHomeWithNothingDown(t *testing.T) {
 		t.Errorf("the hero says %q, the board counts %d", w.hero(s, now).Sub, all)
 	}
 
-	mustHave(t, "the list", list, fmt.Sprintf(">%d AI services we watch</h2>", all))
+	mustHave(t, "the list", list, fmt.Sprintf(">%d SI services we watch</h2>", all))
 
 	// Twelve, in catalog order while nothing is counted: model providers
 	// first.

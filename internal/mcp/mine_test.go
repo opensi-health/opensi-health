@@ -329,7 +329,7 @@ func TestWatchSaysWhatHappensNext(t *testing.T) {
 	_, c, _ := f.as(t, "good", toolWatch, map[string]any{"address": "myapp.example"})
 	mustSay(t, "watch", c, "Now watching https://myapp.example, every 5 minutes: it answers, in 184 ms at the last check",
 		"after 3 failed checks in a row", "Alerts go by email to ada@example.com. Up to 4 emails a day go out at once; Slack and Discord have no such limit: https://opensi.health/app/channels",
-		"which AI services does it use?")
+		"which SI services does it use?")
 
 	if p.in.Address != "myapp.example" || p.in.Uses != nil {
 		t.Errorf("asked for %+v", p.in)

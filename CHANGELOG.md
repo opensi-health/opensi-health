@@ -5,6 +5,14 @@ first. A new section here, merged to `main`, is a release: CI tags it
 `vX.Y.Z` and pushes the image to `ghcr.io/opensi-health/opensi-health` as
 `:vX.Y.Z` and `:latest`.
 
+## v0.1.59 (2026-12-31)
+
+### Changed
+
+- The site says SI, for Super Intelligence, where it said AI: the headline, the
+  menu, the buttons and the picture shown when a link is shared. The names of
+  other companies' products stay as they are.
+
 ## v0.1.58 (2026-12-31)
 
 ### Changed

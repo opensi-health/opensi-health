@@ -41,7 +41,7 @@ var Features = []Feature{
 	{"city", "The city on the home page", Visits},
 	{"map", "Who depends on whom", Visits},
 	{"guides", "Guides", Visits},
-	{"ai", "The pages for AI apps", Visits},
+	{"ai", "The pages for SI apps", Visits},
 	{"docs", "API docs", Visits},
 	{"weekly", "The weekly email’s page", Visits},
 	{"tell", "Report a problem", Visits},
@@ -49,7 +49,7 @@ var Features = []Feature{
 	{"try", "Trying an address of your own", Visits},
 	{"pricing", "Pricing", Visits},
 	{"api", "The API", Callers},
-	{"mcp", "MCP, asked from an AI app", Callers},
+	{"mcp", "MCP, asked from an SI app", Callers},
 	{"badge", "Badges and widgets on other sites", Callers},
 	{"feed", "RSS feeds", Callers},
 }
@@ -77,7 +77,7 @@ var Ways = []Way{
 	{"alerts", "Get alerts", []Step{{"Came to the site"}, {"Looked at a service"}, {"Opened alerts"}, {"Signed in, or picked a chat"}, {"Saved an alert"}}},
 	{"pay", "Buy a plan", []Step{{"Looked at the prices"}, {"Went to pay"}}},
 	{"add", "Add your app", []Step{{"Opened Add your app"}, {"Sent an address"}, {"Got a page"}}},
-	{"ai", "Connect an AI app", []Step{{"Opened the page of AI apps"}, {"Opened an app’s page"}, {"Was asked to allow it"}, {"Allowed it"}}},
+	{"ai", "Connect an SI app", []Step{{"Opened the page of SI apps"}, {"Opened an app’s page"}, {"Was asked to allow it"}, {"Allowed it"}}},
 	{"own", "Watch your own service", []Step{{"Opened Watch"}, {"Tried an address"}, {"Signed in"}, {"Saved it"}}},
 }
 

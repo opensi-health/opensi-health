@@ -158,7 +158,7 @@ func TestJourneyGetStarted(t *testing.T) {
 		t.Fatalf("%d alerts, want 1", n)
 	}
 
-	b.open("/app/channels").form("/app/start/test").press("Send a test").at("/app/channels?msg=mail_tested").sees("Look in your inbox", "Ask from your AI app or code", "2 of 3")
+	b.open("/app/channels").form("/app/start/test").press("Send a test").at("/app/channels?msg=mail_tested").sees("Look in your inbox", "Ask from your SI app or code", "2 of 3")
 
 	tests := 0
 
@@ -173,6 +173,6 @@ func TestJourneyGetStarted(t *testing.T) {
 	}
 
 	// Closed, it stays away until it is asked for.
-	b.form("/app/start/close", "Close Get started").press("").at("/app/channels").lacks("Ask from your AI app or code").open("/app").lacks("Ask from your AI app or code").
-		open("/start").at("/app").sees("Ask from your AI app or code", "2 of 3")
+	b.form("/app/start/close", "Close Get started").press("").at("/app/channels").lacks("Ask from your SI app or code").open("/app").lacks("Ask from your SI app or code").
+		open("/start").at("/app").sees("Ask from your SI app or code", "2 of 3")
 }

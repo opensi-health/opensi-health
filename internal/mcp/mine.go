@@ -526,7 +526,7 @@ func (s *Server) watch(ctx context.Context, who *account.Session, raw json.RawMe
 	}
 
 	if len(p.Uses) == 0 {
-		b.WriteString("\nNext, ask the user: which AI services does it use? Call watch again with uses, and each alert says what those report at that moment.\n")
+		b.WriteString("\nNext, ask the user: which SI services does it use? Call watch again with uses, and each alert says what those report at that moment.\n")
 	}
 
 	return told(b.String(), map[string]any{"project": p, "added": w.Added, "unknown_services": w.Unknown, "watching": len(list.Projects), "limit": list.Limit, "email_used_up_today": list.Mail.Out, "alerts_go_to": goTo(its)})

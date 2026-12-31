@@ -946,7 +946,7 @@ func siteAsk(e sites.Entry) string {
 	many := Count(e.N, "person", "people")
 
 	if e.Why == store.ReviewReport {
-		as := map[string]string{"harmful": " as harmful", "off_topic": " as not about AI", "name": " for a name that isn’t theirs", "wrong": " for wrong data"}[e.Said]
+		as := map[string]string{"harmful": " as harmful", "off_topic": " as not about SI", "name": " for a name that isn’t theirs", "wrong": " for wrong data"}[e.Said]
 
 		return "Reported by " + many + as + "."
 	}

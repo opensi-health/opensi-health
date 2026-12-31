@@ -53,7 +53,7 @@
 <ul class="plain">
 <li><b>A visit</b> is one browser on one day (UTC) in which a person moved, scrolled, touched or typed. Somebody who comes on three days is three visits. A phone and a computer are two. One network brings {{$d.PerNetwork}} visits a day at most, so a large office can count too few.</li>
 <li><b>A step</b> counts for a visit that came at least that far on the same day, also when it skipped one before. Who opens a sign-in link in another browser, or comes back the next day, starts again. The last line of each way is of accounts, and can happen later.</li>
-<li><b>A program</b> is one network that asked our API, MCP server, badges or feeds on one day. Everybody who asks through the same AI app on the web can look like one.</li>
+<li><b>A program</b> is one network that asked our API, MCP server, badges or feeds on one day. Everybody who asks through the same SI app on the web can look like one.</li>
 <li><b>After an update of the site</b> somebody who comes back the same day counts again.</li>
 <li><b>Accounts</b> are counted from what is there now: what was deleted since is not in it. An alert that was set without an account counts as one.</li>
 <li><b>Coming back</b> is known from every day an account was used {{if $d.Began.IsZero}}once the count starts{{else}}since {{$d.Began.Format "2 January 2006"}}{{end}}. Before that day, coming back is known from sign-ins and changes only, so those weeks are too low.</li>

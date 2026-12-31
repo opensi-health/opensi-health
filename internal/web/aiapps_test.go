@@ -18,7 +18,7 @@ func TestEveryAIAppHasItsPage(t *testing.T) {
 	w.PrivateChecks = func() float64 { return 0 }
 
 	list := do(t, w.aiIndex, in{url: AIPath}).body
-	mustHave(t, AIPath, list, "Which AI do you use?", `href="/watch"`)
+	mustHave(t, AIPath, list, "Which SI do you use?", `href="/watch"`)
 
 	paths := strings.Join(w.aiPaths(), " ")
 	seen := map[string]bool{}

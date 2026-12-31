@@ -1,8 +1,8 @@
 // Package wording states the site's wording rule in a form every package's
 // tests can call. Text a visitor, a screen reader, a feed reader or a mail
 // reader can read names the subject "Super Intelligence": two words, both
-// capitalised, in full. It never uses "AI", "artificial intelligence" or the
-// abbreviation "SI" as a word of ours, and never another spelling of the term
+// capitalised, or "SI" for short. It never uses "AI" or "artificial
+// intelligence" as a word of ours, and never another spelling of the term
 // (one word, a hyphen, lower case). A third party's own name ("Mistral AI",
 // "Vercel AI Gateway") stays as its owner spells it; "OpenAI", "xAI" and
 // "OpenSI" are single words and are not matched at all. Allowed lists the
@@ -26,27 +26,14 @@ var ThirdParty = []string{
 	"Google AI Studio", "Vertex AI", "Workers AI", "Notion AI",
 }
 
-// Allowed is the few texts of ours that say "AI" to a visitor, word for word
-// (the owner’s decision, 2026-12-24/25). Any other use is still a slip.
+// Allowed is the texts that say "AI" to a visitor, word for word: only the
+// name of a setting in somebody else's app. Any other use is a slip.
 var Allowed = []string{
-	// The first screen, its picture and the title.
-	"See which AI services are down", "We watch the AI services your app depends on, and your app too.",
-	"Each building is an AI service", "AI services down? ChatGPT, Claude, Cursor",
-	// The ways in from an AI app.
-	"Use your AI", "Which AI do you use?", "Another AI app",
-	// What we do.
-	"See if an AI service you use has a problem.",
-	"Connect your AI", "Or ask the AI you use", "another AI app", "open Settings, then AI, then MCP Servers",
-	"We watch the AI services your app depends on.",
-	// Over the list: the big services beside them are not in its count.
-	"AI services we watch",
-	// Adding an app.
-	"Is it an AI app?", "We found no AI app at", "Public pages are for AI apps and what they run on.", "It is not an AI app",
+	"open Settings, then AI, then MCP Servers",
 }
 
 var banned = []*regexp.Regexp{
 	regexp.MustCompile(`\bAI\b`),
-	regexp.MustCompile(`\bSI\b`),
 	regexp.MustCompile(`(?i)artificial[\s-]+intelligence`),
 }
 

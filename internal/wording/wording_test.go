@@ -24,8 +24,8 @@ func TestSlips(t *testing.T) {
 		{"Open Super Intelligence", nil, 0},
 		{"Acme AI is down.", nil, 1},
 		{"An AI service", nil, 1},
-		{"AI (SI) status", nil, 2},
-		{"All SI services", nil, 1},
+		{"AI (SI) status", nil, 1},
+		{"All SI services", nil, 0},
 		{"what most people call artificial intelligence", nil, 1},
 		{"Artificial\nIntelligence", nil, 1},
 		{"AI-powered", nil, 1},
@@ -61,7 +61,7 @@ func TestOnlyTheAllowedTextsMaySayAI(t *testing.T) {
 		}
 	}
 
-	for _, text := range []string{"See which AI tools are down", "Ask your AI app", "Use it with your AI"} {
+	for _, text := range []string{"See which AI services are down", "Ask your AI app", "Use it with your AI"} {
 		if got := Slips(text); len(got) != 1 {
 			t.Errorf("Slips(%q) = %q, want one", text, got)
 		}

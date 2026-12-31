@@ -62,8 +62,8 @@ func TestTheFirstScreenSaysWhatTheSiteDoes(t *testing.T) {
 
 	body := with(t, w, capsAll, w.home, nil)
 	for class, want := range map[string]string{
-		"hero-title": "See which AI services are down",
-		"what":       "We watch the AI services your app depends on, and your app too. We tell you when either breaks.",
+		"hero-title": "See which SI services are down",
+		"what":       "We watch the Super Intelligence (SI) services your app depends on, and your app too. We tell you when either breaks.",
 	} {
 		if got := strings.Join(heroPart(body, class), "\n"); got != want {
 			t.Errorf("%s reads %q, want %q", class, got, want)
@@ -86,7 +86,7 @@ func TestTheFirstScreenSaysWhatTheSiteDoes(t *testing.T) {
 	}
 
 	title := meta(body, `<title>([^<]*)</title>`)
-	if want := "AI services down? ChatGPT, Claude, Cursor" + shortTail; title != want {
+	if want := "SI services down? ChatGPT, Claude, Cursor" + shortTail; title != want {
 		t.Errorf("the title is %q, want %q", title, want)
 	}
 

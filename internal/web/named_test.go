@@ -243,7 +243,7 @@ func TestTheTitleAndPopularChecksUseTheNamesPeopleSearch(t *testing.T) {
 	w, _ := site(t)
 	s := w.Engine.Snapshot().Public()
 
-	if got := heroTitle(s.Catalog().Asked); got != "AI services down? ChatGPT, Claude, Cursor" {
+	if got := heroTitle(s.Catalog().Asked); got != "SI services down? ChatGPT, Claude, Cursor" {
 		t.Errorf("the title asks %q", got)
 	}
 
@@ -253,7 +253,7 @@ func TestTheTitleAndPopularChecksUseTheNamesPeopleSearch(t *testing.T) {
 	}
 
 	home := do(t, w.home, in{}).body
-	mustHave(t, "home", home, "See which AI services are down")
+	mustHave(t, "home", home, "See which SI services are down")
 
 	foot := footOf(t, do(t, w.tools, in{}).body)
 

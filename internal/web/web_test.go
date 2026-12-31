@@ -281,7 +281,7 @@ func TestEveryPublicPageRenders(t *testing.T) {
 		query string
 		want  []string
 	}{
-		{"home", w.home, nil, "", []string{"See which AI services are down", "No problems reported right now", "services we watch", `"@type":"WebSite"`, "Sample data", "Not affiliated with any provider"}},
+		{"home", w.home, nil, "", []string{"See which SI services are down", "No problems reported right now", "services we watch", `"@type":"WebSite"`, "Sample data", "Not affiliated with any provider"}},
 		{"status", w.status, map[string]string{"slug": "openai"}, "", []string{"<h1", "OpenAI", "Time to first token", "Models we call", "via OpenRouter", "badge/openai.svg", `rel="canonical" href="https://opensi.health/status/openai"`, `"@type":"BreadcrumbList"`}},
 		// The fixture holds two hours of data, too little for a 7-day line;
 		// what must hold is that the 7-day tab is the selected one.

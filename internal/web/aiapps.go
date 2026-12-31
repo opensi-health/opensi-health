@@ -129,7 +129,7 @@ func aiApps(mcpURL string, mine bool) []aiApp {
 		{Slug: "perplexity", Name: "Perplexity", Mark: "Pe", Steps: append([]string{
 			"In Perplexity, open Connectors, then “Add custom”, then “Add MCP connector”, and choose Remote.",
 		}, perplexity...), SignIn: "You sign in once.", Need: "In an organization an admin has to allow it."},
-		{Slug: "other", Name: "Another AI app", Mark: "+", Other: true, Steps: []string{
+		{Slug: "other", Name: "Another SI app", Mark: "+", Other: true, Steps: []string{
 			"In your app’s settings, look for MCP servers or connectors.",
 			"Add a remote one (Streamable HTTP) and paste this address.",
 		}, SignIn: "The app opens our sign-in when it needs to. There is no key to copy."},
@@ -158,7 +158,7 @@ func (w *Web) aiIndex(ctx *gofr.Context) (any, error) {
 		all := aiApps(w.BaseURL+"/mcp", w.PrivateChecks != nil)
 		first, rest, other := all[:aiFirst], all[aiFirst:len(all)-1], all[len(all)-1:]
 
-		p := w.page(titled("Connect your AI"), "", AIPath)
+		p := w.page(titled("Connect your SI"), "", AIPath)
 		then := "ask it what is down."
 		if p.MyServices {
 			then = "ask it to watch your website."
@@ -166,7 +166,7 @@ func (w *Web) aiIndex(ctx *gofr.Context) (any, error) {
 
 		p.Desc = "Add our Super Intelligence health check to the AI tool you use (Claude, ChatGPT, Cursor, VS Code, Codex and more), then " + then
 		p.Nav = "ai"
-		p.crumbs(Crumb{"Connect your AI", ""})
+		p.crumbs(Crumb{"Connect your SI", ""})
 		p.D = map[string]any{"First": first, "Rest": rest, "Other": other, "Count": len(rest), "Sentence": p.aiSentence()}
 
 		return "ai", p, nil
@@ -184,7 +184,7 @@ func (w *Web) aiPage(ctx *gofr.Context) (any, error) {
 		return w.public(ctx, "ai|"+a.Slug, func() (string, *Page, error) {
 			title, to := "Connect "+a.Name, a.Name
 			if a.Other {
-				title, to = "Connect another AI app", "it"
+				title, to = "Connect another SI app", "it"
 			}
 
 			as := ", as with any AI tool"
@@ -200,14 +200,14 @@ func (w *Web) aiPage(ctx *gofr.Context) (any, error) {
 
 			p.Desc = title + " to our Super Intelligence health check" + as + ". Then ask it " + then
 			p.Nav = "ai"
-			p.crumbs(Crumb{"Connect your AI", AIPath}, Crumb{a.Name, ""})
+			p.crumbs(Crumb{"Connect your SI", AIPath}, Crumb{a.Name, ""})
 			p.D = map[string]any{"App": a, "To": to, "Title": title, "Address": w.BaseURL + "/mcp", "Sentence": p.aiSentence()}
 
 			return "ai_app", p, nil
 		})
 	}
 
-	return w.fail(ctx, httpx.NotFound("We have no page for that app. “Connect your AI” lists the ones we have."))
+	return w.fail(ctx, httpx.NotFound("We have no page for that app. “Connect your SI” lists the ones we have."))
 }
 
 func (w *Web) aiPaths() []string {

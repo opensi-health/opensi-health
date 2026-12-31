@@ -90,10 +90,10 @@ func TestUsageSaysWhatWasUsed(t *testing.T) {
 	for _, want := range []string{
 		"in the last 30 days",
 		"Visits by people 1,200 900 before", "New accounts 12 5 before", "Accounts that set an alert 4 4 before", "Own services added 2 0 before", "Paying accounts 1 +1 in this time",
-		"A service’s page 300 visits +20", "The city on the home page 9 visits −3", "The API 80 answers 2 programs same", "Alerts by email 3 accounts +2", "AI apps connected 2 have one now 1 person +1",
+		"A service’s page 300 visits +20", "The city on the home page 9 visits −3", "The API 80 answers 2 programs same", "Alerts by email 3 accounts +2", "SI apps connected 2 have one now 1 person +1",
 		"Nobody used: The list of services · Search ·", "Alerts in Slack",
 		"Looked at a service Most stop before this 300 25%", "Opened alerts 30 10%", "Signed in, or picked a chat 12 40%", "Saved an alert 9 of 12", "Got a first alert 2 of 4 accounts that set one",
-		"Connect an AI app Few so far", "Buy a plan Looked at the prices",
+		"Connect an SI app Few so far", "Buy a plan Looked at the prices",
 		"3 of 8 people who used their account in the week from",
 		"Watched now 5, by 2 accounts", "2 every minute, 3 every 5 min", "OpenAI (3) and 1 other",
 	} {

@@ -36,16 +36,15 @@ const (
 	howEndpoint            // the provider's API answers; no model call is judged
 )
 
-// The words of the first screen, in one place. They are the only texts of
-// the site, besides the title, that say "AI" to a visitor (the owner's
-// decision, 2026-12-24/25), with a few in home.html: wording.Allowed names them.
+// The words of the first screen, in one place. The headline says "SI", and the
+// line under it says what that is, once.
 const (
-	heroHeadline = "See which AI services are down"
+	heroHeadline = "See which SI services are down"
 
 	// saysWatch stands under the headline: who we are and what for. saysOnly
 	// is the same where nobody can add an app of their own.
-	saysWatch = "We watch the AI services your app depends on, and your app too."
-	saysOnly  = "We watch the AI services your app depends on."
+	saysWatch = "We watch the Super Intelligence (SI) services your app depends on, and your app too."
+	saysOnly  = "We watch the Super Intelligence (SI) services your app depends on."
 	// weTell goes on from it where there is room; on a phone the next heading
 	// says it.
 	weTell    = "We tell you when either breaks."
@@ -67,7 +66,7 @@ func heroTitle(asked func(slug string) string) string {
 		names = append(names, name)
 	}
 
-	return "AI services down? " + strings.Join(names, ", ")
+	return "SI services down? " + strings.Join(names, ", ")
 }
 
 // whatHere is what a visitor gets on the home page. /about says it.
