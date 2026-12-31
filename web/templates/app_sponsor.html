@@ -1,64 +1,66 @@
 {{define "app_sponsor"}}{{$ := .}}
-<div class="stack xl ph-no-capture">
-<section class="stack">
+<div class="sign-page ph-no-capture">
+<section class="sign-top">
+<div class="stack">
 <h1>Put your logo in the city</h1>
-<p class="lead">Get your own lit sign in the 3D city on our home page. There are three places. You pay once, for a fixed time.</p>
+<p class="lead">Your own lit sign in the 3D city at the top of our home page. You pay once, for a fixed time.</p>
 {{if .Test}}<p class="notice notice-warn">Test mode: only operators see this page, and only test cards pay.</p>{{end}}
-<figure class="sign-shot night"><img src="{{asset "sponsor-city.webp"}}" width="1200" height="640" alt="The city on the home page. Between the towers stands a tall sign with room for a logo, marked “Sponsor”."><span class="sign-here" data-sign-here><b>Your logo</b><img alt="" hidden></span></figure>
+<a class="btn big start" href="#ask">Get your sign</a>
 <p class="small" id="sign-up">{{if not .Free}}All three places are taken or booked now.{{else if eq .Free .Seats}}All three places are free now.{{else if eq .Free 1}}One of the three places is free now.{{else}}Two of the three places are free now.{{end}}{{range .Up}} {{.Name}} is up until {{.To}}{{if .Secured}}, with days that are secured{{end}}.{{end}}</p>
+</div>
+<figure class="sign-shot night"><img src="{{asset "sponsor-city.webp"}}" width="1200" height="640" alt="The city on the home page. Between the towers stands a tall sign with room for a logo, marked “Sponsor”."><span class="sign-here" data-sign-here><b>Your logo</b><img alt="" hidden></span></figure>
 </section>
 
-<section class="stack" aria-labelledby="get"><h2 id="get">What you get</h2>
-<ul class="ticks">
-<li>A lit sign with your logo on its own tower in the city at the top of the home page.</li>
-<li>On a phone or a tablet there is room for one sponsor’s sign. When more than one is up, they take turns there, each for the same time. A visitor who turned motion off sees one of them per visit.</li>
-<li>A tap on it opens your website.</li>
-<li>It keeps its place for your whole time, also while services have problems. It never hides one that has.</li>
-<li>It goes up when you pay, or on the date we show you. It goes dark by itself on its last day.</li>
-<li>Subscribers on our Pro plan don’t see it. Everybody else does.</li>
-</ul></section>
+<section class="stack lg" aria-labelledby="get"><h2 id="get">What you get</h2>
+<ul class="sign-gets">
+<li><b>A tower of your own</b><span>Your logo stands lit over the city, marked “Sponsor”.</span></li>
+<li><b>A link to you</b><span>A tap on it opens your website.</span></li>
+<li><b>No renewal</b><span>It goes dark by itself on its last day.</span></li>
+</ul>
+<p class="small">Paying never changes a status, a ranking or what we track.</p>
+</section>
 
-<section class="stack" aria-labelledby="cost"><h2 id="cost">What it costs</h2>
+<section class="stack lg" aria-labelledby="ask"><h2 id="ask">Get your sign</h2>
+{{if .Error}}<p class="err notice notice-warn" id="ask-error" role="alert" tabindex="-1" autofocus>{{.Error}}</p>{{end}}
+<div class="sign-buy">
+<div class="stack" id="cost">
+<h3>1. Pick how long</h3>
 <fieldset class="fs sign-prices"><legend class="sr">How long should your sign be up?</legend>
 {{range .Offers}}<label class="sign-price"><input type="radio" name="length" value="{{.Key}}" form="sponsor-form"{{if .On}} checked{{end}}>
 <span class="t"><b>{{.Name}}</b><small>{{if .Secured}}Nobody can take your place for {{.Days}}.{{else}}{{.Days}}.{{end}} {{if .Starts}}Starts on {{.Starts}}.{{else}}Starts when you pay.{{end}}</small></span>
 <b class="num">{{.Price}}</b></label>
 {{end}}</fieldset>
-<p class="fine"><b>A sign for 1 week or 1 month can be replaced</b>, but only while all three places are taken or booked. A sponsor who then pays for a secured week takes the place of the sign with the fewest days left that isn’t secured. If that is yours, you get back what you paid for every day you didn’t use.</p>
-<p class="fine"><b>The secured week</b> is the price of a week, {{.Week}}, and {{.Secure}} more. It matters only while all three places are taken or booked: then it starts at once, and nobody can take it from you. If your sign is up already, you can secure it later for the {{.Secure}} alone. While all three are secured, the next one starts after the first of them.</p>
+<p class="small">While all three places are taken or booked, a secured week can replace a sign for a week or a month. Its sponsor gets the unused days back.</p>
 <p class="fine">Prices are before tax. Dodo Payments, our merchant of record, adds sales tax or VAT where it applies and shows the total before you pay.</p>
-</section>
-
-<section class="stack" aria-labelledby="ask"><h2 id="ask">Get the sign</h2>
-<p>Type your website. We check it in seconds and show you the sign with your logo. You pay nothing before that.</p>
-{{if .Error}}<p class="err notice notice-warn" id="ask-error" role="alert" tabindex="-1" autofocus>{{.Error}}</p>{{end}}
+</div>
+<div class="stack">
+<h3>2. See your sign</h3>
 <form id="sponsor-form" method="post" action="/sponsor" class="card pad stack">
 <div class="stack sm"><label for="sp-url">Your website</label>
 <input class="in" id="sp-url" name="url" required maxlength="{{.URLMax}}" inputmode="url" autocapitalize="none" autocomplete="url" spellcheck="false" placeholder="acme.com" value="{{.Form.URL}}"></div>
 <div class="stack sm"><label for="sp-email">Your work email</label>
 <input class="in" id="sp-email" name="email" type="email" required maxlength="254" autocomplete="email" placeholder="you@acme.com" aria-describedby="sp-email-help" value="{{.Form.Email}}">
-<p class="small" id="sp-email-help">We write to it about your sign. If it is admin@, administrator@, webmaster@, hostmaster@ or postmaster@ at your website’s domain, a code sent there shows us that the website is yours. With another one, you put a line on your website or in its DNS.</p></div>
+<p class="small" id="sp-email-help">With admin@ or webmaster@ at your website’s domain, a code by email shows us that the website is yours. With another address, you add a line to your website.</p></div>
 <div class="sr" aria-hidden="true"><label for="sp-trap">Leave this empty</label><input id="sp-trap" name="company_fax" tabindex="-1" autocomplete="off"></div>
 <div class="stack sm"><div><button class="btn big" type="submit" data-wait="Checking your website…">Check my website</button></div>
 <p class="small" role="status" data-waiting hidden>This can take up to half a minute.</p>
-<p class="fine">We keep what you send to make the sign and to write to you about it. <a href="/privacy#sponsor">Privacy</a></p></div>
+<p class="fine">You pay nothing yet. We keep this to make your sign and write to you about it. <a href="/privacy#sponsor">Privacy</a></p></div>
 </form>
+</div>
+</div>
 </section>
 
-<section class="stack" aria-labelledby="rules"><h2 id="rules">The rules</h2>
-<ol class="sign-rules">
-<li>Paying never changes a status, a ranking or what we track.</li>
-<li>Only a real company or product with a working website of its own. Nobody whose status we show can buy the sign.</li>
-<li>No gambling, adult content, crypto, scams or politics, and no logo that isn’t yours.</li>
-<li>A still logo, marked “Sponsor”. No text ads, no popups, no tracking.</li>
-<li>Three sponsors at a time at most, each in its own place. While one is free for your days, you start when you pay. If not, you start when one is, in the order paid. One website has one place at a time: when you buy again, your new days start after the ones you have.</li>
-<li>When all three places are taken or booked, a secured week goes ahead: it takes the place of the sign with the fewest days left that isn’t secured. Days that come free can go to a later buyer. Once you have your dates, only a secured week can make them later.</li>
-<li>It ends on its date and never renews.</li>
-<li>You pay only once your logo and your website have passed our checks. They run by themselves and take seconds.</li>
-<li>We check your website again every day. When it has not opened for a day, or breaks a rule, your sign goes dark until that is right. When three checks in a row end with no answer, your sign is dark until one passes. After three dark days it is over, and you get back the days that are left. When we could not check your website, you get back the dark days too.</li>
-<li>No check sees everything, so we can still take a sign down. For a reason of our own, you get the unused days back. If it breaks these rules, nothing is paid back.</li>
-</ol>
-{{with .Contact}}<p class="small">Questions, or a check that is wrong about your website? Write to <a href="mailto:{{.}}">{{.}}</a>.</p>{{end}}
+<section class="sign-rows" aria-labelledby="rules"><div class="stack"><h2 id="rules">The rules</h2>
+{{with .Contact}}<p class="small">Questions, or a check that is wrong about your website? Write to <a href="mailto:{{.}}">{{.}}</a>.</p>{{end}}</div>
+<div class="faq sign-faq">
+<details><summary><span>Who can buy a sign?</span>{{icon "down"}}</summary><p>Only a real company or product with a working website of its own. Nobody whose status we show can buy the sign.</p><p>No gambling, adult content, crypto, scams or politics, and no logo that isn’t yours. It is a still logo: no text ads, no popups, no tracking.</p></details>
+<details><summary><span>How do I show that the website is mine?</span>{{icon "down"}}</summary><p>With admin@, administrator@, webmaster@, hostmaster@ or postmaster@ at your website’s domain, we send a code to that address. With another one, you put a line on your website or in its DNS.</p><p>You pay only once your logo and your website have passed our checks. They run by themselves and take seconds.</p></details>
+<details><summary><span>Who sees it?</span>{{icon "down"}}</summary><p>Everybody on the home page, except subscribers on our Pro plan. It keeps its place for your whole time, also while services have problems, and never hides one that has.</p><p>On a phone or a tablet there is room for one sponsor’s sign. When more than one is up, they take turns there, each for the same time. A visitor who turned motion off sees one of them per visit.</p></details>
+<details><summary><span>When does it start?</span>{{icon "down"}}</summary><p>There are three places, and one website has one of them at a time. While one is free for your days, you start when you pay. If not, you start when one is, in the order paid. When you buy again, your new days start after the ones you have.</p></details>
+<details><summary><span>Can somebody take my place?</span>{{icon "down"}}</summary><p><b>A sign for 1 week or 1 month can be replaced</b>, but only while all three places are taken or booked. A sponsor who then pays for a secured week takes the place of the sign with the fewest days left that isn’t secured. If that is yours, you get back what you paid for every day you didn’t use. Days that come free can go to a later buyer. Once you have your dates, only a secured week can make them later.</p></details>
+<details><summary><span>What is a secured week?</span>{{icon "down"}}</summary><p>It is the price of a week, {{.Week}}, and {{.Secure}} more. It matters only while all three places are taken or booked: then it starts at once, and nobody can take it from you. If your sign is up already, you can secure it later for the {{.Secure}} alone. While all three are secured, the next one starts after the first of them.</p></details>
+<details><summary><span>What if my website is down, or you take the sign down?</span>{{icon "down"}}</summary><p>We check your website again every day. When it has not opened for a day, or breaks a rule, your sign goes dark until that is right. When three checks in a row end with no answer, your sign is dark until one passes. After three dark days it is over, and you get back the days that are left. When we could not check your website, you get back the dark days too.</p><p>No check sees everything, so we can still take a sign down. For a reason of our own, you get the unused days back. If it breaks these rules, nothing is paid back.</p></details>
+</div>
 </section>
 <script src="{{asset "sponsor.js"}}" defer></script>
 </div>

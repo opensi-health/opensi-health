@@ -5,6 +5,13 @@ first. A new section here, merged to `main`, is a release: CI tags it
 `vX.Y.Z` and pushes the image to `ghcr.io/opensi-health/opensi-health` as
 `:vX.Y.Z` and `:latest`.
 
+## v0.1.58 (2026-12-31)
+
+### Changed
+
+- The sponsor page uses the whole width, with more space: the picture beside the
+  headline, the prices beside the form, and the rules folded by question.
+
 ## v0.1.57 (2026-12-31)
 
 ### Fixed
